@@ -342,6 +342,7 @@ def fetch_eastmoney_weighted_oi(symbol: str, now: datetime) -> dict[str, Any]:
         "series_name": str(data.get("name") or f"{symbol}加权"), "series_code": code,
         "contract_count": None, "coverage_pct": 100.0, "constituents": [],
         "as_of": rows[-1]["datetime"],
+        "week_dates": [row["datetime"] for row in rows[-6:]],
         "method": "优先直接读取东方财富品种加权合约的持仓量字段；该字段为品种各分月合约汇总持仓，连续合约不重复计入",
         "source": "东方财富期货加权合约日线",
     }
@@ -393,7 +394,13 @@ def _aggregate_open_interest_changes(symbol: str, now: datetime) -> dict[str, An
             "week_change_pct": percentage_change([bar["hold"] for bar in bars], 5),
             "as_of": bars[-1]["datetime"],
         })
+    # The warning layer requires the same six observed dates in every month.
+    calendars = {tuple(b["datetime"] for b in item["bars"][-6:]) for item in series}
+    comparable = not failures and len(calendars) == 1 and all(
+        len(item["bars"]) >= 6 and item["bars"][-6]["hold"] > 0 for item in series
+    )
     return {
+        "week_dates": list(next(iter(calendars))) if comparable else [],
         "day": aggregate_oi_change(series, 1),
         "week": aggregate_oi_change(series, 5),
         "month": aggregate_oi_change(series, 20),
@@ -657,6 +664,9 @@ def technical_snapshot(bars: list[dict[str, Any]]) -> dict[str, Any]:
     macd_line = [fast - slow for fast, slow in zip(ema12, ema26)]
     macd_signal = ema(macd_line, 9)
     macd_hist = (macd_line[-1] - macd_signal[-1]) * 2
+    # As in ta.momentum, seed the PPO signal EMA at the first valid slow EMA.
+    ppo = [100 * diff / slow for diff, slow in zip(macd_line[25:], ema26[25:])]
+    ppo_signal = ema(ppo, 9)
     atr14 = rolling_atr(bars, 14)[-1] or 0.0
     rsi14 = rolling_rsi(closes, 14)[-1]
 
@@ -731,6 +741,48 @@ def technical_snapshot(bars: list[dict[str, Any]]) -> dict[str, Any]:
             ],
         },
         "values": {"ma20": ma20, "ma60": ma60, "atr14": atr14, "boll_upper": boll_upper, "boll_lower": boll_lower, "adx14": adx14},
+        "ppo_recent": ppo[-3:],
+        "ppo_hist": [p - s for p, s in zip(ppo[-3:], ppo_signal[-3:])],
+    }
+
+
+def trend_diagnostics(bars: list[dict[str, Any]], technical: dict[str, Any], oi: dict[str, Any]) -> dict[str, Any]:
+    """Evaluate two descriptive warnings on completed daily observations."""
+    ppo = technical["ppo_recent"]
+    hist = technical["ppo_hist"]
+    fading_up = min(ppo) > 0 and hist[0] > hist[1] > hist[2]
+    fading_down = max(ppo) < 0 and hist[0] < hist[1] < hist[2]
+    pace = "上行动能减弱" if fading_up else "下行动能减弱" if fading_down else "未触发动能减弱"
+    pace_note = "PPO {:.3f}% · 近三日柱值 {} 个百分点".format(
+        ppo[-1], " → ".join(f"{value:+.3f}" for value in hist)
+    )
+
+    values = technical["values"]
+    width = values["boll_upper"] - values["boll_lower"]
+    pband = (bars[-1]["close"] - values["boll_lower"]) / width if width > 0 else None
+    dates = [b["datetime"][:10] for b in bars[-6:]]
+    source = {"weighted_contract": "品种加权", "aggregate_all_contracts": "挂牌分月汇总"}.get(oi.get("mode"))
+    week = oi.get("week")
+    aligned = bool(source and oi.get("week_dates") == dates and week is not None and math.isfinite(week))
+    pband_text = "带宽为零" if pband is None else f"%B {pband:.3f}"
+    oi_text = f"{source}持仓5日 {week:+.2f}%" if aligned else "缺少同期可比的品种总持仓"
+    extension = "收盘在带内"
+    outside = pband is not None and (pband > 1 or pband < 0)
+    expanded = bool(outside and aligned and week > 0)
+    if pband is None:
+        extension = "%B 无法计算"
+    elif outside:
+        band = "上轨外" if pband > 1 else "下轨外"
+        extension = band + ("增仓" if expanded else " · 未增仓" if aligned else " · 持仓待核")
+    elif not aligned:
+        extension = "带内 · 持仓待核"
+    return {
+        "date": dates[-1], "ppo": ppo[-1], "ppo_hist": hist, "pband": pband,
+        "oi_week_pct": week if aligned else None, "oi_mode": oi.get("mode"),
+        "momentum": {"name": "PPO 柱（12/26/9）", "value": pace, "alert": fading_up or fading_down,
+                     "note": pace_note, "signal": "neutral"},
+        "positioning": {"name": "布林 %B 与总持仓", "value": extension, "alert": expanded,
+                        "note": f"{pband_text} · {oi_text}", "signal": "neutral"},
     }
 
 
@@ -1415,6 +1467,11 @@ def build_operation_research_view(asset: dict[str, Any]) -> dict[str, Any]:
 
     conflicts: list[str] = []
     risk_warnings: list[str] = []
+    diagnostics = asset.get("trend_diagnostics", {})
+    for key in ("momentum", "positioning"):
+        reading = diagnostics.get(key, {})
+        if reading.get("alert"):
+            risk_warnings.append(f"{reading['value']}（{diagnostics['date']}） · {reading['note']}")
     if not technical_side:
         conflicts.append("综合技术尚未形成明确多空方向")
     else:
@@ -2945,7 +3002,7 @@ def analyze_asset(asset: dict[str, Any], config: dict[str, Any], generated_at: d
         returns = {"day": percentage_change(daily_closes, 1), "week": percentage_change(daily_closes, 5), "month": percentage_change(daily_closes, 20)}
         continuous_position_changes = {"day": percentage_change(holds, 1), "week": percentage_change(holds, 5), "month": percentage_change(holds, 20)}
         position_changes = cached_position_changes(asset["id"], daily[-1]["datetime"])
-        if position_changes and position_changes.get("mode") == "weighted_contract":
+        if position_changes and position_changes.get("mode") == "weighted_contract" and position_changes.get("week_dates"):
             position_changes["cache_status"] = "same_day_weighted_reuse"
             position_changes["continuous_proxy"] = continuous_position_changes
         else:
@@ -2981,6 +3038,9 @@ def analyze_asset(asset: dict[str, Any], config: dict[str, Any], generated_at: d
             if calendar_spread.get("status") == "ok":
                 calendar_spread["live_error"] = str(spread_exc)
         technical = technical_snapshot(daily)
+        diagnostics = trend_diagnostics(daily, technical, position_changes)
+        technical["groups"]["momentum"].append(diagnostics["momentum"])
+        technical["groups"]["volume_position"].append(diagnostics["positioning"])
         oi_week = position_changes.get("week")
         oi_mode = "加权合约" if position_changes.get("mode") == "weighted_contract" else "全合约汇总" if position_changes.get("mode") == "aggregate_all_contracts" else "主连降级"
         technical["groups"]["volume_position"].append({
@@ -3051,6 +3111,7 @@ def analyze_asset(asset: dict[str, Any], config: dict[str, Any], generated_at: d
             "calendar_spread": calendar_spread,
             "capital_bucket": capital_bucket(returns["month"], position_changes["week"]),
             "technical_methods": technical["groups"],
+            "trend_diagnostics": diagnostics,
             "volatility_control": volatility_control,
             "trend_quality": trend_quality,
             "strategy_selection": strategy_selection,
@@ -3137,7 +3198,7 @@ def scan_once() -> dict[str, Any]:
                 strategy.pop("return_series", None)
         signal_changes = update_signal_change_log(results, generated_at)
         payload = {
-            "schema_version": 20,
+            "schema_version": 21,
             "generated_at": generated_at.isoformat(timespec="seconds"),
             "interval_seconds": int(config["scan_interval_seconds"]),
             "summary": counts,

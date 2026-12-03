@@ -51,6 +51,13 @@
       <div class="section-head"><div><p class="eyebrow">CONFIRMED CLOSE / NEXT OPEN</p><h2>交易机会 · 开仓与止损计划</h2></div><span id="opportunityTime" class="scope-note">等待确认日线</span></div>
       <div class="opportunity-toolbar"><div class="filters" role="group" aria-label="筛选交易机会"><button class="opportunity-filter active" data-opportunity-filter="all">全部</button><button class="opportunity-filter" data-opportunity-filter="ready">开仓信号</button><button class="opportunity-filter" data-opportunity-filter="watch">观察</button><button class="opportunity-filter" data-opportunity-filter="blocked">未达门槛</button></div><span id="opportunityCount"></span></div>
       <div id="opportunityCards" class="opportunity-cards" aria-live="polite"></div>
+      <details class="opportunity-diagnostics"><summary>怎样读 PPO 柱和布林 %B</summary>
+        <p>PPO 衡量12日与26日指数均线的差，占26日均线的百分比。PPO 柱等于 PPO 减去其9日指数均线。最近三根确认日线的 PPO 均为正、柱值连续两次下降，提示上行动能减弱。PPO 均为负、柱值连续两次上升，提示下行动能减弱。</p>
+        <p>%B 用20日均线和两倍总体标准差确定布林带。收盘 %B 大于1或小于0，同时品种总持仓较5个交易日前增加，标注“上轨外增仓”或“下轨外增仓”。总持仓衡量参与规模，持仓方向归属需要分组多空数据。持仓交易日对不上或分月汇总不全时标注“持仓待核”。</p>
+        <p>这两项是收盘观察规则。连续合约换月可能影响价格指标，提示的预测效果有待前向检验。
+        <a href="https://github.com/bukosabino/ta/blob/565478298cb1d9c8461d69b0296d28e999c1b0ae/ta/momentum.py#L638-L657">PPO 源码</a> ·
+        <a href="https://github.com/bukosabino/ta/blob/565478298cb1d9c8461d69b0296d28e999c1b0ae/ta/volatility.py#L140-L152">%B 源码</a></p>
+      </details>
       <p class="panel-note">开仓信号须有已确认日线的明确方向，且技术方向、达标适配方法、风险调整趋势一致并允许配置仓位。信号日收盘价仅作参考；模拟成交按下一交易时段观测开盘价记录，夜盘品种可能先在前一晚开盘。计划止损是统一的2×ATR风险参考线，按最小变动价位向风险外侧取整；它不等同于各适配方法的回测退出规则。持仓止损与模拟入场均价取自独立模拟盘，其跟踪止损采用1.5×ATR，初建账本的入场均价按确认收盘价初始化。止损以日线收盘确认，下一交易时段开盘退出，因此跳空亏损可能超过卡片中的每手参考风险。仅使用主力连续合约研究，不能把连续合约代码当作可委托的月份合约。</p>
     </section>
 
