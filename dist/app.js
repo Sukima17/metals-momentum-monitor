@@ -53,42 +53,63 @@ function renderCapital(){
 }
 function renderOperation(){
   const rows=document.querySelector("#operationRows"), filter=document.querySelector("#operationFilter");
-  // Keep open evidence panels while the snapshot refreshes automatically.
+  const toggle=document.querySelector("#operationToggle");
   const opened=new Set([...rows.querySelectorAll("details[open]")].map(d=>d.dataset.asset));
   const e=escapeHtml, all=state.data.assets, key=filter.value;
   const visible=all.filter(a=>{
-    const view=a.operation_view, checks=Object.values(view?.risk_checks||{});
-    if(key==="ready")return view?.entry_ready===true;
+    const checks=Object.values(a.operation_view?.risk_checks||{});
+    if(key==="ready")return a.operation_view?.entry_ready===true;
     if(key==="alert")return checks.some(c=>c.status==="alert");
     if(key==="unavailable")return checks.length!==2||checks.some(c=>c.status==="unavailable");
     return true;
   });
-  document.querySelector("#operationCount").textContent=`显示 ${visible.length} / ${all.length} 个品种`;
+  document.querySelector("#operationCount").textContent=`${visible.length} / ${all.length} 个品种`;
+  const dates=[...new Set(visible.map(a=>a.daily_date).filter(Boolean))].sort();
+  document.querySelector("#operationDate").textContent=dates.length===1?`确认日K · ${dates[0]}`:dates.length>1?`确认日K · ${dates[0]} 至 ${dates.at(-1)}`:"";
   filter.onchange=renderOperation;
+
+  const meta=text=>text?`<small class="op-meta">${e(text)}</small>`:"";
+  const sideClass=side=>side>0?"is-long":side<0?"is-short":"";
+  const cell=(name,value,sub,cls="")=>`<span class="op-vote"><span class="op-field">${e(name)}</span><b class="${cls}">${e(value)}</b>${meta(sub)}</span>`;
   rows.innerHTML=visible.map(a=>{
     const v=a.operation_view, url=`asset.html?id=${encodeURIComponent(a.id)}`;
-    const assetTitle=`<a class="audit-asset" href="${url}">${e(a.short_name||a.name)} <small>${e(a.symbol)}</small></a>`;
-    if(a.status==="missing"||!v?.risk_checks)return `<article class="audit-card" data-asset="${e(a.id)}">${assetTitle}<p>逐项核验待更新 · ${e(a.status==="missing"?"行情缺失":"此快照尚无完整核验记录")}</p></article>`;
-    const votes=v.votes, checks=v.risk_checks, spread=v.calendar_spread||{};
-    const voteCell=(title,vote)=>`<div class="audit-vote"><small>${e(title)}</small><b>${e(vote.label)}</b><span>${e(vote.detail)}</span></div>`;
-    const observed=[checks.momentum,checks.positioning];
-    const flags=observed.map(r=>`<div class="audit-reading ${e(r.status)}"><small>${e(r.name)}</small><b>${e(r.label)}</b></div>`).join("");
-    const blockers=(v.conflicts||[]).map(r=>`<li>${e(r)}</li>`).join("");
-    const spreadDetail=spread.near_symbol&&spread.far_symbol?`${spread.near_symbol} − ${spread.far_symbol} = ${fmt(spread.spread,a.decimals)} · ${spread.as_of||"时刻待核"}`:"缺少可比近远月报价";
-    const oi=a.trend_diagnostics?.oi_week_pct, capitalOk=v.capital_alignment!=="待核";
+    const instrument=`<b class="op-name">${e(a.short_name||a.name)}</b> <small class="op-meta op-symbol">${e(a.symbol)}</small>`;
+    if(a.status==="missing"||!v?.risk_checks||!v.votes)return `<div class="op-missing">${instrument} · 核验待更新（${a.status==="missing"?"行情缺失":"旧快照"}）</div>`;
+    const {technical,method,trend,volatility}=v.votes, {momentum,positioning}=v.risk_checks;
+    const blockers=v.conflicts||[], spread=v.calendar_spread||{}, oi=a.trend_diagnostics?.oi_week_pct;
     const flowLabel=v.capital_alignment==="确认"?"同向参考":v.capital_alignment;
-    const preview=[v.calendar_alignment==="风险提示"?"月差背离":"",flowLabel==="背离"?"价格与总持仓背离":""].filter(Boolean).join(" · ");
-    return `<article class="audit-card" data-asset="${e(a.id)}">
-      <header>${assetTitle}<span class="audit-action ${v.entry_ready?"ready":""}">${e(v.action)}</span><small>日K ${e(a.daily_date||"待核")}${a.status==="stale"?" · 盘中行情陈旧":""}</small></header>
-      <div class="audit-votes">${voteCell("① 技术方向与强度",votes.technical)}${voteCell("② 适配方法目标",votes.method)}${voteCell("③ 风险调整趋势",votes.trend)}${voteCell("④ 波动仓位",votes.volatility)}</div>
-      ${blockers?`<div class="audit-blockers"><b>未达开仓条件</b><ul>${blockers}</ul></div>`:'<p class="audit-pass">达到研究开仓条件 · 同向延续不等于再次开仓</p>'}
-      <div class="audit-readings" aria-label="两项非方向风险观察">${flags}</div>
-      <details data-asset="${e(a.id)}" ${opened.has(a.id)?"open":""}><summary>读数、资金与月差${preview?` <strong>· ${e(preview)}</strong>`:""}</summary>
-        <p>${e(checks.momentum.name)}：${e(checks.momentum.detail)}</p><p>${e(checks.positioning.name)}：${e(checks.positioning.detail)}</p>
-        <p>资金结构（${e(flowLabel)}）：${e(v.capital_reference)}${capitalOk?` · 20日价格 ${pct(a.returns?.month)} / 5日总持仓 ${pct(oi)}`:""}。</p>
-        <p>近月月差（${e(v.calendar_alignment)}）：${e(v.calendar_reference)} · ${e(spreadDetail)}。</p><a href="${url}">查看该品种的方法与回测 →</a>
-      </details></article>`;
-  }).join("")||'<p class="empty-detail">当前筛选没有符合的品种。</p>';
+    const spreadDetail=spread.near_symbol&&spread.far_symbol?`${spread.near_symbol} − ${spread.far_symbol} = ${fmt(spread.spread,a.decimals)} · ${spread.as_of||"时刻待核"}`:"缺少可比近远月报价";
+    const observe=(name,r)=>`<span class="${r.status==="alert"?"noted":""}"><i>${e(name)}</i>${e(r.label)}</span>`;
+    const trendValue=v.risk_adjusted_trend;
+    const trendText=trendValue==null?"待核":`${trendValue>0?"+":""}${fmt(trendValue,2)}`;
+    return `<details class="op-line" data-asset="${e(a.id)}" ${opened.has(a.id)?"open":""}>
+      <summary class="op-grid">
+        <span class="op-instrument">${instrument}${dates.length>1?meta(a.daily_date):""}${a.status==="stale"?meta("盘中行情陈旧"):""}</span>
+        <span class="op-verdict"><span class="op-action ${v.entry_ready?sideClass(technical.side):""}">${e(v.action)}</span>${meta(blockers.length?`${blockers.length} 项未过`:"条件已满足")}</span>
+        ${cell("技术方向",technical.label,"",sideClass(technical.side))}
+        ${cell("适配方法",method.label,v.selected_method?.name,sideClass(method.side))}
+        ${cell("风险调整趋势",trendText,trendValue==null?"":trend.label,"op-number")}
+        ${cell("波动仓位",v.position_multiplier>0?`×${fmt(v.position_multiplier,2)}`:"不可用",volatility.detail,"op-number")}
+        <span class="op-observe">${observe("PPO",momentum)}${observe("%B / OI",positioning)}</span><span class="op-caret" aria-hidden="true"></span>
+      </summary>
+      <div class="op-detail"><div><h3>开仓核验 · ${e(a.daily_date||"日期待核")}</h3>
+        ${blockers.length?`<ul>${blockers.map(s=>`<li>${e(s)}</li>`).join("")}</ul>`:"<p>达到研究开仓条件，同向延续不等于再次开仓。</p>"}
+        <p>技术：${e(technical.detail)}。适配：${e(method.detail)}。</p>
+        <p>趋势：${e(trend.detail)}。仓位：${e(volatility.label)}。</p><a href="${url}">品种方法与回测 →</a></div>
+        <div><h3>盘面观察 · 不决定多空</h3>
+        <p>${e(momentum.name)}：${e(momentum.label)}。${e(momentum.detail)}</p><p>${e(positioning.name)}：${e(positioning.label)}。${e(positioning.detail)}</p>
+        <p>资金结构（${e(flowLabel)}）：${e(v.capital_reference)}${v.capital_alignment!=="待核"?` · 20日价格 ${pct(a.returns?.month)} / 5日总持仓 ${pct(oi)}`:""}。</p>
+        <p>近月月差（${e(v.calendar_alignment)}）：${e(v.calendar_reference)} · ${e(spreadDetail)}。</p></div>
+      </div></details>`;
+  }).join("")||'<p class="op-empty">当前筛选没有符合的品种。</p>';
+  const lines=[...rows.querySelectorAll(".op-line")];
+  function updateToggle(){
+    toggle.disabled=!lines.length;
+    toggle.textContent=lines.length&&lines.every(d=>d.open)?"收起全部核验":"展开全部核验";
+  }
+  lines.forEach(d=>d.ontoggle=updateToggle);
+  toggle.onclick=()=>{const open=lines.some(d=>!d.open);lines.forEach(d=>d.open=open);updateToggle()};
+  updateToggle();
 }
 function opportunityDiagnostics(asset) {
   const readings = asset.trend_diagnostics;

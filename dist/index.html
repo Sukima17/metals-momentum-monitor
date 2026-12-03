@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light">
   <meta name="description" content="国内商品动量模型：金属与黑色多周期信号、模拟盘、全市场广度、支撑压力和头寸变化">
   <title>金属与黑色多周期技术研究工作台</title>
-  <link rel="stylesheet" href="styles.css?v=operation-audit-1">
+  <link rel="stylesheet" href="styles.css?v=operation-ledger-2">
 </head>
 <body>
   <aside class="rail">
@@ -42,10 +42,12 @@
     <section id="majorAlert" class="major-alert" hidden aria-live="assertive"></section>
 
     <section class="panel operation-panel" id="operation">
-      <div class="section-head"><div><p class="eyebrow">DIRECTION / SIZING / RISK</p><h2>操作总结 · 逐项核验</h2></div><span class="scope-note">3 项方向核验 · 1 项仓位限制 · 2 项风险观察</span></div>
-      <p class="audit-intro">先看是否达到开仓强度，再看波动允许用多少仓位。动能减弱和带外增仓单独提示，不改变多空方向。</p>
-      <div class="audit-toolbar"><label>查看 <select id="operationFilter"><option value="all">全部品种</option><option value="ready">达到开仓条件</option><option value="alert">风险观察已触发</option><option value="unavailable">风险观察待核</option></select></label><span id="operationCount" aria-live="polite"></span></div>
-      <div id="operationRows" class="operation-rows"></div>
+      <div class="section-head op-heading"><div><p class="eyebrow">SIGNAL REVIEW</p><h2>操作总结</h2></div><span id="operationDate" class="op-date"></span></div>
+      <div class="op-toolbar"><div><label><span class="op-sr">筛选品种</span><select id="operationFilter"><option value="all">全部品种</option><option value="ready">达到开仓条件</option><option value="alert">盘面观察已触发</option><option value="unavailable">盘面观察待核</option></select></label><span id="operationCount" aria-live="polite"></span></div><button type="button" id="operationToggle" aria-controls="operationRows">展开全部核验</button></div>
+      <div class="op-ledger">
+        <div class="op-headings op-grid" aria-hidden="true"><span>品种</span><span>操作判断</span><span>技术方向</span><span>适配方法</span><span>风险调整趋势</span><span>波动仓位</span><span>盘面观察 <small>不计方向票</small></span><span></span></div>
+        <div id="operationRows"></div>
+      </div>
       <details class="audit-guide"><summary>为什么核验这六项？查看规则和开源依据</summary>
         <p><b>① 技术方向与强度　② 适配方法当前目标　③ 中期趋势确认。</b>确认日线四因子结合周线、小时线时，只有明确多／空才达到开仓强度。最近一年达标方法的目标和20日风险调整趋势（≥ +0.25 或 ≤ −0.25）都须同向。三项可能使用相同价格数据，不是三个独立信号；同向延续也不是每天重新开仓。</p>
         <p><b>④ 波动仓位。</b>用 ATR 相对价格的分位及跃升幅度缩放基准目标，×0.35 是基准目标的35%，不是占账户权益35%。退出计划和真实模拟持仓另见<a href="#opportunities">开仓与止损计划</a>；操作总结不改写模拟账本。</p>
@@ -147,6 +149,6 @@
     <section class="panel method-panel" id="method"><div><p class="eyebrow">MODEL SPECIFICATION</p><h2>模型口径</h2></div><div id="methodList" class="method-list"></div><div id="warnings" class="warnings"></div></section>
   </main>
   <div id="toast" class="toast" role="status"></div>
-  <script src="app.js?v=operation-audit-1"></script>
+  <script src="app.js?v=operation-ledger-2"></script>
 </body>
 </html>
