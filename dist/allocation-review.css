@@ -10,3 +10,16 @@
 .ar-scroll{max-height:380px;overflow:auto}.ar-event{display:block;padding:6px 7px;border-bottom:1px solid var(--line);font-size:12px;line-height:1.5}.ar-event[open]{background:#f7fbff}.ar-event summary{font-weight:650}.ar-mute{color:#526d82}
 .ar-panel .up{color:#ab303e}.ar-panel .down{color:#11694f}.ar-empty{color:#627888;padding:6px 0}
 @media(max-width:760px){.ar-panel{padding:9px}.ar-pair{grid-template-columns:1fr;gap:3px}.ar-weights{font-size:11px}.ar-scroll{max-height:320px}}
+.ar-compare{border:1px solid #cbdfee;border-radius:8px;container-type:inline-size}
+.ar-compare .ar-weights{min-width:0;width:100%;border-collapse:collapse;table-layout:fixed}
+.ar-compare .ar-weights th,.ar-compare .ar-weights td{text-align:left;vertical-align:middle;padding:9px 12px;white-space:normal}
+.ar-weights thead th:nth-child(1){width:11%}.ar-weights thead th:nth-child(2),.ar-weights thead th:nth-child(3){width:17%}
+.ar-weights tbody th small,.ar-change small{display:block;margin-top:3px;color:#536a7e;font-size:11px;font-weight:400;line-height:1.5}
+.ar-weights .ar-pair-cell strong,.ar-weights .ar-pair-cell span{display:inline-block;margin-right:.4em}.ar-weights .ar-pair-cell span{color:#36566d;font-size:12px}
+.ar-period{display:none}.ar-change{line-height:1.6}.ar-change>b{display:inline-block;background:#edf5fb;color:#245f8b;border-radius:4px;padding:0 5px;font-size:11px;margin-right:4px}.ar-change strong{font-size:12px;color:#253e54}.ar-stop>b{color:#865c15;background:#fff3cf}
+@container (max-width:660px){
+  .ar-compare .ar-weights thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .ar-weights tbody,.ar-weights tr{display:block}.ar-weights tbody tr{display:grid;grid-template-columns:.85fr 1fr 1fr;padding:8px 9px;gap:5px 8px;border-bottom:1px solid #dce9f2}
+  .ar-compare .ar-weights td,.ar-compare .ar-weights th{padding:0;border:none}.ar-weights .ar-change,.ar-weights td[colspan]{grid-column:1/-1}
+  .ar-period{display:block;font-size:10px!important;color:#61788a}.ar-weights .ar-change small{margin-top:1px}
+}

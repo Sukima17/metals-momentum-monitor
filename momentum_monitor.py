@@ -2455,6 +2455,8 @@ def build_allocation_targets(
                 "equity": equity, "reference_price": price, "margin_per_lot": margin_per_contract,
                 "budget_pct": abs(weight) * 100, "score": raw_scores[asset["id"]],
                 "vol_multiplier": diagnostics[asset["id"]]["volatility_multiplier"],
+                "volatility_20d_pct": diagnostics[asset["id"]]["volatility_20d_pct"],
+                "conviction": diagnostics[asset["id"]]["conviction"],
                 "method": (asset.get("strategy_selection", {}).get("selected") or {}).get("name"),
             },
             "margin_rate": margin_rate,
@@ -2464,6 +2466,16 @@ def build_allocation_targets(
         if weight and reference_lots == 0:
             targets[-1]["reason"] += "；保证金预算不足主连参考价1手，暂不建仓"
     return targets
+
+
+def frozen_allocation_inputs(plan: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Use only the values saved when this particular target was staged."""
+    if not plan or plan.get("target_lots") is None:
+        return None
+    return {key: plan.get(key) for key in (
+        "signal_date", "target_lots", "target_weight", "risk_adjusted_trend",
+        "noise_ratio", "votes", "sizing_basis", "reason",
+    )}
 
 
 def update_allocation_paper_portfolio(
@@ -2838,6 +2850,8 @@ def update_allocation_paper_portfolio(
             "next_target_lots": int(staged_target.get("target_lots", 0)),
             "next_budget_pct": abs(staged_target["target_weight"]) * 100 if staged_target.get("target_weight") is not None else None,
             "next_sizing_basis": staged_target.get("sizing_basis"),
+            "executed_plan": frozen_allocation_inputs(portfolio.get("position_reasons", {}).get(symbol)),
+            "frozen_plan": frozen_allocation_inputs(staged_target),
             "next_action_reason": staged_target.get("reason"),
             "stop_exit_scheduled": bool(staged_target.get("stop_exit")),
             "next_signal_date": portfolio.get("last_signal_date"),

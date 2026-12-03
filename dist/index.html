@@ -6,8 +6,8 @@
   <meta name="color-scheme" content="light">
   <meta name="description" content="国内商品动量模型：金属与黑色多周期信号、模拟盘、全市场广度、支撑压力和头寸变化">
   <title>金属与黑色多周期技术研究工作台</title>
-  <link rel="stylesheet" href="styles.css?v=allocation-audit-1">
-  <link rel="stylesheet" href="allocation-review.css?v=1">
+  <link rel="stylesheet" href="styles.css?v=plan-compare-1">
+  <link rel="stylesheet" href="allocation-review.css?v=plan-compare-1">
 </head>
 <body>
   <aside class="rail">
@@ -46,7 +46,7 @@
       <div class="section-head op-heading"><div><p class="eyebrow">SIGNAL REVIEW</p><h2>操作总结</h2></div><span id="operationDate" class="op-date"></span></div>
       <div class="op-toolbar"><div><label><span class="op-sr">筛选品种</span><select id="operationFilter"><option value="all">全部品种</option><option value="ready">达到开仓条件</option><option value="alert">盘面观察已触发</option><option value="unavailable">盘面观察待核</option></select></label><span id="operationCount" aria-live="polite"></span></div><button type="button" id="operationToggle" aria-controls="operationRows">展开全部核验</button></div>
       <div class="op-ledger">
-        <div class="op-headings op-grid" aria-hidden="true"><span>品种</span><span>操作判断 / 未通过原因</span><span>四项核验</span><span>盘面观察</span><span>资金与期限结构 <small>仅供参考</small></span><span></span></div>
+        <div class="op-headings op-grid" aria-hidden="true"><span>品种</span><span>研究判断</span><span>四项核验</span><span>盘面观察</span><span>资金与月差 <small>仅供参考</small></span><span></span></div>
         <div id="operationRows"></div>
       </div>
       <details class="audit-guide"><summary>为什么核验这六项？查看规则和开源依据</summary>
@@ -136,8 +136,8 @@
             <p><b>手数：</b>目标手数 = 向下取整（组合权益 × 该品种预算比例 ÷ 每手保证金），每手保证金 = 定仓参考价 × 乘数 × 模拟保证金率。同向目标绝对手数高于原持仓才加仓，少于则减仓；收盘信号不等于已成交。</p>
             <p><b>退出：</b>多头候选线为确认收盘价 − 2×ATR14，空头为收盘价 + 2×ATR14。持仓中多头线只升、空头线只降。盘中触线仅预警；收盘确认越线才安排下期开盘退出，跳空可能越过止损线。手续费每侧万1.2，另计每侧1跳滑点成本。</p>
           </details>
-          <h4>十品种保证金权重</h4><p class="ar-note" id="arWeightTime"></p><p class="ar-note">主口径：品种占用保证金 ÷ 组合权益（多空均取正）。另列占已用保证金的份额、下期冻结目标；未取到数据不记为零。</p>
-          <div class="table-scroll"><table class="ar-weights"><thead><tr><th>品种</th><th>实际持仓</th><th>占组合权益</th><th>占已用保证金</th><th>下期目标 / 占权益</th></tr></thead><tbody id="arWeights"></tbody></table></div>
+          <h4>当前持仓与下期调仓</h4><p class="ar-note" id="arWeightTime"></p><p class="ar-note">当前权重按盯市保证金 ÷ 当前权益；下期权重按冻结目标保证金 ÷ 定仓时权益。两者均取正，方向由手数标明。下期不是已成交持仓。</p>
+          <div class="table-scroll ar-compare"><table class="ar-weights"><thead><tr><th scope="col">品种</th><th scope="col">当前持仓 · 权重</th><th scope="col">下期目标 · 权重</th><th scope="col">计划操作与依据</th></tr></thead><tbody id="arWeights"></tbody></table></div>
           <div class="ar-select"><label>复盘品种 <select id="arSymbol"></select></label><span id="arArchiveStatus" role="status"></span><button type="button" id="arRetry" hidden>重读账本</button></div>
           <div class="ar-pair"><div><h4>实际持仓变化 <small>多为正，空为负 · 手</small></h4><div id="arChart"></div></div><div><h4>当前持仓与下期计划</h4><div id="arPlan"></div></div></div>
           <div class="ar-select"><h4>逐笔模拟成交</h4><label>筛选 <select id="arKind"><option value="all">全部交易</option><option value="add">只看加仓</option><option value="stop">只看止损退出</option></select></label></div>
@@ -167,7 +167,7 @@
     <section class="panel method-panel" id="method"><div><p class="eyebrow">MODEL SPECIFICATION</p><h2>模型口径</h2></div><div id="methodList" class="method-list"></div><div id="warnings" class="warnings"></div></section>
   </main>
   <div id="toast" class="toast" role="status"></div>
-  <script src="allocation-review.js?v=1"></script>
-  <script src="app.js?v=allocation-audit-1"></script>
+  <script src="allocation-review.js?v=plan-compare-1"></script>
+  <script src="app.js?v=plan-compare-1"></script>
 </body>
 </html>

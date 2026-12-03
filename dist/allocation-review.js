@@ -20,14 +20,101 @@ const allocationReview=(function createAllocationReview(){
   function budgetText(b){
     return b?`预算占权益 ${pc(b.budget_pct)} × 权益 ${money(b.equity)} ÷ 每手保证金 ${money(b.margin_per_lot)}，手数向下取整。定仓参考价 ${n(b.reference_price)}；波动缩放 ×${n(b.vol_multiplier)}，配置评分 ${n(b.score)}。`:"该次定仓的权益、预算及每手保证金未留存，无法再拆解手数变化。";
   }
+  // Compare the executed and frozen decisions, never current mark-to-market signals.
+  function verifiedCloseContext(asset,prev,date,sign,change){
+    if(!asset||asset.daily_date!==date||asset.trend_quality?.status!=="ok"||!number(prev.risk_adjusted_trend))return null;
+    const rows=(asset.sparkline||[]).filter(r=>r.time<=date);
+    if(rows.some((r,i)=>!/^\d{4}-\d{2}-\d{2}$/.test(r.time)||!number(r.value)||r.value<=0||(i&&r.time<=rows[i-1].time)))return null;
+    function read(t){
+      const i=rows.findIndex(r=>r.time===t);if(i<20)return null;
+      const v=rows.slice(i-20,i+1).map(r=>r.value), daily=v.slice(1).map((x,j)=>x/v[j]-1);
+      const mean=daily.reduce((a,b)=>a+b,0)/20;
+      const vol=Math.sqrt(daily.reduce((s,r)=>s+(r-mean)**2,0)/19*20);
+      return vol>0?{trend:(v[20]/v[0]-1)/vol,vol:vol*100}:null;
+    }
+    const a=read(prev.signal_date),b=read(date),q=asset.trend_quality;
+    // Reject stale, rounded, revised or mismatched inputs; never substitute a forming bar.
+    const same=(x,y)=>number(x)&&number(y)&&Math.abs(x-y)<1e-6;
+    if(!a||!b||!same(a.trend,prev.risk_adjusted_trend)||!same(b.trend,q.risk_adjusted_trend)||!same(b.vol,q.volatility_20d_pct))return null;
+    const tags=[],rounded=x=>Number(x.toFixed(2));
+    const strength=x=>rounded(Math.min(2,Math.max(.25,Math.abs(x))));
+    if(a.trend*sign>0&&b.trend*sign>0&&(strength(b.trend)-strength(a.trend))*change>0)tags.push(change<0?"趋势转弱":"趋势增强");
+    if((rounded(Math.max(3,b.vol))-rounded(Math.max(3,a.vol)))*(-change)>0)tags.push(change<0?"20日波动率升高":"20日波动率下降");
+    return {tags,detail:`${prev.signal_date}→${date} 确认日K：风险调整趋势 ${n(a.trend)}→${n(b.trend)}，20日波动 ${pc(a.vol)}→${pc(b.vol)}。`};
+  }
+  function planChange(p,r,asset){
+    const a=r.signed_lots,b=r.next_target_lots;
+    const out=(label,headline,detail="",tone="normal")=>({label,headline,detail,tone});
+    if(!number(a)||!number(b)||!r.next_signal_date||("frozen_plan" in r&&!r.frozen_plan)||(!r.next_action_reason&&!r.frozen_plan))
+      return out("待核","没有完整的下期冻结目标");
+    const side=x=>x>0?"多":"空", difference=Math.abs(b)-Math.abs(a);
+    const action=a===b?(b?"持仓不变":"维持空仓"):!a?`开${side(b)} ${Math.abs(b)}手`:!b?`平${side(a)} ${Math.abs(a)}手`:a*b<0?`${side(a)}转${side(b)}`:`${difference>0?"加":"减"}${side(b)} ${Math.abs(difference)}手`;
+    const clean=(r.next_action_reason||r.frozen_plan?.reason||"").split("；").filter(t=>!t.includes("近月月差")).join("；").replaceAll("置信度","配置系数");
+    if(r.stop_exit_scheduled&&a&&!b){
+      const s=(p.stop_events||[]).find(t=>t.symbol===r.symbol&&t.date===r.stop_triggered_date&&t.mode==="close_confirmed_pending_exit"&&t.side===Math.sign(a));
+      const evidence=s&&number(s.confirmed_close)&&number(s.stop_price)?`${s.date} 收盘 ${n(s.confirmed_close)} ${a>0?"≤":"≥"} 止损线 ${n(s.stop_price)}`:"收盘已确认越线";
+      return out(action,"收盘止损",evidence+"，计划下期开盘退出。","stop");
+    }
+    if(!b){
+      const cause=clean.includes("未进入前")?"未进入组合入选名额":clean.includes("未取得两票")?"方向未获两票同向":clean.includes("不足主连参考价1手")?"预算不足一手":a?"常规退出":"本期未配置";
+      return out(action,cause,clean||"无进一步冻结依据。");
+    }
+    if(a===b)return out(action,"冻结目标手数未变");
+    if(!a||a*b<0)return out(action,clean||"模型生成新方向目标",r.frozen_plan?.votes?voteText(r.frozen_plan.votes):"");
+    const k=difference>0?1:-1, next=r.frozen_plan;
+    let prev=r.executed_plan;
+    // Legacy fallback only when a dated fill on THIS plan day establishes the
+    // actual starting lots. Values saved before margin budgeting are not comparable.
+    const start=p.rule_changes?.find(c=>c.version==="margin_budget_v3")?.time?.slice(0,10);
+    if(!prev&&start){const t=p.recent_changes?.find(t=>t.symbol===r.symbol&&t.execution_date===r.next_signal_date&&t.to_lots===a&&t.signal_date>start&&t.signal_date<r.next_signal_date);
+      if(t)prev={target_lots:t.to_lots,signal_date:t.signal_date,target_weight:number(t.target_weight_pct)?t.target_weight_pct/100:null,risk_adjusted_trend:t.risk_adjusted_trend,noise_ratio:t.noise_ratio,sizing_basis:t.sizing_basis};
+    }
+    if(!prev||prev.target_lots!==a||!prev.signal_date||prev.signal_date>=r.next_signal_date||(next&&(next.target_lots!==b||next.signal_date!==r.next_signal_date)))
+      return out(action,"按冻结目标再平衡","两期定仓依据不齐，无法区分趋势、波动或预算影响。");
+    const prevSize=prev.sizing_basis||{},nextSize=next?.sizing_basis||r.next_sizing_basis||{};
+    const move=(u,v,dir)=>number(u)&&number(v)&&(v-u)*dir>1e-8;
+    const weight=number(prev.target_weight)?Math.abs(prev.target_weight)*100:null;
+    const budgetMoves=move(prevSize.budget_pct,nextSize.budget_pct,k);
+    const roundedMoves=move(weight,r.next_budget_pct,k);
+    const mechanical=[],factors=[],evidence=[];
+    const compare=(name,u,v,d=2,suffix="")=>`${name} ${n(u,d)}${suffix}→${n(v,d)}${suffix}`;
+    if(budgetMoves){mechanical.push(k<0?"预算权重下调":"预算权重上调");evidence.push(compare("取整前预算",prevSize.budget_pct,nextSize.budget_pct,2,"%"))}
+    else if(roundedMoves)evidence.push(compare("两期冻结权重",weight,r.next_budget_pct,2,"%"));
+    if(move(prevSize.margin_per_lot,nextSize.margin_per_lot,-k)){mechanical.push(k<0?"每手保证金上升":"每手保证金下降");evidence.push(compare("每手保证金",prevSize.margin_per_lot,nextSize.margin_per_lot,0,"元"))}
+    if(move(prevSize.equity,nextSize.equity,k)){mechanical.push(k<0?"定仓权益下降":"定仓权益上升");evidence.push(compare("权益",prevSize.equity/10000,nextSize.equity/10000,1,"万"))}
+    const strength=v=>Math.max(.25,Math.min(2,Math.abs(v)));
+    if(budgetMoves&&move(prevSize.score,nextSize.score,k)&&next){
+      const t=prev.risk_adjusted_trend,u=next.risk_adjusted_trend;
+      if(number(t)&&number(u)&&Math.sign(t)===Math.sign(b)&&Math.sign(u)===Math.sign(b)&&move(strength(t),strength(u),k)){
+        factors.push(k<0?"趋势转弱":"趋势增强");evidence.push(compare("风险调整趋势",t,u))}
+      if(move(prevSize.vol_multiplier,nextSize.vol_multiplier,k)){
+        factors.push(k<0?"波动控仓收紧":"波动控仓放宽");evidence.push(compare("波动仓位系数",prevSize.vol_multiplier,nextSize.vol_multiplier))}
+      const vol1=prevSize.volatility_20d_pct,vol2=nextSize.volatility_20d_pct;
+      if(number(vol1)&&number(vol2)&&move(Math.max(3,vol1),Math.max(3,vol2),-k)){
+        factors.push(k<0?"20日波动率升高":"20日波动率下降");evidence.push(compare("20日波动",vol1,vol2,2,"%"))}
+      if(move(prev.noise_ratio,next.noise_ratio,-k)){factors.push(k<0?"短期噪音加大":"短期噪音下降");evidence.push(compare("噪音比",prev.noise_ratio,next.noise_ratio))}
+      if(move(prevSize.conviction,nextSize.conviction,k)){factors.push(k<0?"方向一致性下降":"方向一致性增强");evidence.push(compare("配置系数",prevSize.conviction,nextSize.conviction))}
+    }
+    let headline=[...mechanical,...(factors.length?["同向评分分项："+factors.join("、")]:[])].join("；")||(roundedMoves?(k<0?"冻结目标权重下降":"冻结目标权重上升"):"按冻结目标再平衡");
+    if(!number(prevSize.budget_pct)||!number(nextSize.budget_pct)){
+      const ctx=verifiedCloseContext(asset,prev,r.next_signal_date,Math.sign(b),k);
+      if(ctx){if(ctx.tags.length)headline+="；同期："+ctx.tags.join("、");evidence.push(ctx.detail+"旧定仓参数未存齐，不能认定单一主因")}
+      else evidence.push("定仓参数不全，趋势与波动影响无法拆分");
+    }
+    else if(!evidence.length)evidence.push("仅能确认目标变化，未识别出单一原因");
+    return out(action,headline,evidence.join("；")+"。");
+  }
   function renderWeights(p){
-    const map=new Map(p.positions.map(r=>[r.symbol,r])),sum=p.strategies?.[0]?.margin_occupied_cny;
+    const map=new Map(p.positions.map(r=>[r.symbol,r]));
     el("arWeightTime").textContent=`账本估值 ${p.updated_at||"时间待核"} · 合计占权益 ${pc(p.strategies?.[0]?.gross_margin_usage_pct)}`;
     el("arWeights").innerHTML=p.scope.map(s=>{
       const r=map.get(s.symbol);
-      if(!r)return `<tr><td>${text(s.name)}</td><td colspan="4">行情或持仓记录缺失</td></tr>`;
-      const share=number(sum)&&sum>0&&number(r.margin_occupied_cny)?r.margin_occupied_cny/sum*100:null;
-      return `<tr><td>${text(s.name)}</td><td class="${r.side>0?"up":r.side<0?"down":""}">${lots(r.signed_lots)}</td><td>${pc(r.margin_usage_pct)}</td><td>${share==null?"—":pc(share)}</td><td>${lots(r.next_target_lots)} / ${pc(r.next_budget_pct)}</td></tr>`;
+      if(!r)return `<tr><th scope="row">${text(s.name)}</th><td colspan="3">行情或持仓记录缺失</td></tr>`;
+      const why=planChange(p,r,state.data.assets.find(a=>a.symbol===r.symbol));
+      const pair=(period,qty,w)=>`<td class="ar-pair-cell"><small class="ar-period">${period}</small><strong class="${qty>0?"up":qty<0?"down":""}">${lots(qty)}</strong> <span>${pc(w)}</span></td>`;
+      return `<tr data-symbol="${text(s.symbol)}"><th scope="row">${text(s.name)}<small>${text(s.symbol)}</small></th>
+        ${pair("当前",r.signed_lots,r.margin_usage_pct)}${pair("下期",why.label==="待核"?null:r.next_target_lots,why.label==="待核"?null:r.next_budget_pct)}
+        <td class="ar-change ${why.tone==="stop"?"ar-stop":""}"><b>${text(why.label)}</b> <strong>${text(why.headline)}</strong>${why.detail?`<small>${text(why.detail)}</small>`:""}</td></tr>`;
     }).join("");
   }
   function chart(events){
@@ -77,6 +164,7 @@ const allocationReview=(function createAllocationReview(){
   function show(p){
     const symbol=el("arSymbol").value, r=p.positions.find(x=>x.symbol===symbol);selected=symbol;
     renderPlan(r);
+    if(r){const total=p.strategies?.[0]?.margin_occupied_cny;const note=document.createElement("p");note.className="ar-note";note.textContent="占组合已用保证金的份额："+(number(total)&&total>0&&number(r.margin_occupied_cny)?pc(r.margin_occupied_cny/total*100):"—")+"（与占权益权重不同）。";el("arPlan").append(note)}
     const trades=(archive?.position_changes||p.recent_changes||[]).filter(t=>t.symbol===symbol).slice().sort((a,b)=>String(a.time).localeCompare(String(b.time)));
     const stops=(archive?.stop_events||p.stop_events||[]).filter(s=>s.symbol===symbol);
     const lines=(archive?.stop_line_history||[]).filter(s=>s.symbol===symbol);
@@ -115,5 +203,5 @@ const allocationReview=(function createAllocationReview(){
     if(openingLink){openingLink=false;if(location.hash==="#allocationReview"){document.querySelector('[data-paper-tab="allocation"]').click();el("allocationReview").scrollIntoView();return}}
     if(!el("allocationPaperPanel").hidden)render(p);
   }
-  return {render,sync};
+  return {render,sync,planChange};
 })();
