@@ -8,6 +8,7 @@
   <title>金属与黑色多周期技术研究工作台</title>
   <link rel="stylesheet" href="styles.css?v=pgm-watch-1">
   <link rel="stylesheet" href="move-watch.css?v=pgm-watch-1">
+  <link rel="stylesheet" href="trade-chart.css?v=ao-k1">
   <link rel="stylesheet" href="allocation-review.css?v=plan-compare-1">
 </head>
 <body>
@@ -61,8 +62,9 @@
     </section>
 
     <section class="panel opportunity-panel" id="opportunities">
-      <div class="section-head"><div><p class="eyebrow">CONFIRMED CLOSE / NEXT OPEN</p><h2>交易机会 · 开仓与止损计划</h2></div><span id="opportunityTime" class="scope-note">等待确认日线</span></div>
-      <div class="opportunity-toolbar"><div class="filters" role="group" aria-label="筛选交易机会"><button class="opportunity-filter active" data-opportunity-filter="all">全部</button><button class="opportunity-filter" data-opportunity-filter="ready">开仓信号</button><button class="opportunity-filter" data-opportunity-filter="watch">观察</button><button class="opportunity-filter" data-opportunity-filter="blocked">未达门槛</button></div><span id="opportunityCount"></span></div>
+      <div class="section-head"><div><p class="eyebrow">CONFIRMED CLOSE / NEXT OPEN</p><h2>交易机会 · 1,000 万元择优组合</h2></div><span id="opportunityTime" class="scope-note">等待确认日线</span></div>
+      <div class="opportunity-toolbar"><div class="filters" role="group" aria-label="筛选交易机会"><button class="opportunity-filter active" data-opportunity-filter="all">全部</button><button class="opportunity-filter" data-opportunity-filter="held">组合实持</button><button class="opportunity-filter" data-opportunity-filter="flat">组合空仓</button><button class="opportunity-filter" data-opportunity-filter="outside">候选池外</button></div><span id="opportunityCount"></span></div>
+      <p class="panel-note">只展示择优组合实际持仓的交易价位。组合空仓或不在候选池的品种只看行情；技术方向、试算手数均不代表已开仓。</p>
       <div id="opportunityCards" class="opportunity-cards" aria-live="polite"></div>
       <details class="opportunity-diagnostics"><summary>怎样读 PPO 柱和布林 %B</summary>
         <p>PPO 衡量12日与26日指数均线的差，占26日均线的百分比。PPO 柱等于 PPO 减去其9日指数均线。最近三根确认日线的 PPO 均为正、柱值连续两次下降，提示上行动能减弱。PPO 均为负、柱值连续两次上升，提示下行动能减弱。</p>
@@ -93,7 +95,7 @@
 
     <section class="detail-grid" id="detail">
       <article class="panel detail-panel"><div class="section-head compact"><div><p class="eyebrow">DAILY FOUR FACTORS</p><h2 id="detailTitle">选择品种查看因子</h2></div><div class="detail-tools"><label for="detailAssetSelect">切换品种</label><select id="detailAssetSelect" aria-label="选择品种"></select><a id="assetPageLink" class="asset-page-link" href="asset.html">独立研究页</a><span id="detailBadge" class="detail-badge">—</span></div></div><div id="detailContent" class="empty-detail">点击品种卡片或使用右上角选项，查看四因子、多周期结论与真实日期曲线。</div></article>
-      <article class="panel ranking-panel"><div class="section-head compact"><div><p class="eyebrow">CROSS-SECTION</p><h2>动量强弱排名</h2></div></div><div id="ranking" class="ranking"></div></article>
+      <article class="panel ranking-panel"><div class="section-head compact"><div><p class="eyebrow">CROSS-SECTION</p><h2>动量强弱排名 · 按品种顺序展示</h2></div></div><div id="ranking" class="ranking"></div></article>
     </section>
 
     <section class="panel technical-panel" id="technical">
@@ -141,7 +143,7 @@
           </details>
           <h4>当前持仓与下期调仓</h4><p class="ar-note" id="arWeightTime"></p><p class="ar-note">当前权重按盯市保证金 ÷ 当前权益；下期权重按冻结目标保证金 ÷ 定仓时权益。两者均取正，方向由手数标明。下期不是已成交持仓。</p>
           <div class="table-scroll ar-compare"><table class="ar-weights"><thead><tr><th scope="col">品种</th><th scope="col">当前持仓 · 权重</th><th scope="col">下期目标 · 权重</th><th scope="col">计划操作与依据</th></tr></thead><tbody id="arWeights"></tbody></table></div>
-          <h4>12品种候选试算</h4><p class="ar-note">按本次行情和原组合权益择优；试算不覆盖上方已冻结的目标，不代表新增成交。最多同时持有6个品种。</p>
+          <h4>组合候选品种试算</h4><p class="ar-note">按本次行情和原组合权益择优；试算不覆盖上方已冻结的目标，不代表新增成交。最多同时持有6个品种。</p>
           <div class="table-scroll"><table class="position-table"><thead><tr><th>品种</th><th>当前手数</th><th>冻结下期</th><th>本次试算</th><th>试算保证金权重</th><th>依据</th></tr></thead><tbody id="arTrial"></tbody></table></div>
           <div class="ar-select"><label>复盘品种 <select id="arSymbol"></select></label><span id="arArchiveStatus" role="status"></span><button type="button" id="arRetry" hidden>重读账本</button></div>
           <div class="ar-pair"><div><h4>实际持仓变化 <small>多为正，空为负 · 手</small></h4><div id="arChart"></div></div><div><h4>当前持仓与下期计划</h4><div id="arPlan"></div></div></div>
@@ -172,7 +174,8 @@
     <section class="panel method-panel" id="method"><div><p class="eyebrow">MODEL SPECIFICATION</p><h2>模型口径</h2></div><div id="methodList" class="method-list"></div><div id="warnings" class="warnings"></div></section>
   </main>
   <div id="toast" class="toast" role="status"></div>
-  <script src="allocation-review.js?v=pgm-watch-1"></script>
-  <script src="app.js?v=pgm-watch-1"></script>
+  <script src="allocation-review.js?v=allocation-order-2"></script>
+  <script src="trade-levels.js?v=allocation-order-2"></script>
+  <script src="app.js?v=allocation-order-2"></script>
 </body>
 </html>

@@ -1,0 +1,16 @@
+const assert=require("node:assert/strict"),{plan,quote,bars}=require("./dist/trade-levels.js");
+const a={symbol:"AO0",daily_date:"2026-12-03",daily_close:2600,tick:1,signal:"short",risk_levels:{entry_reference:2600,long_atr_stop:2549,short_atr_stop:2651},bar_time:"2026-12-04 00:15:00",price:2621};
+a.id="alumina";
+const pos={asset_id:a.id,signed_lots:2,book_entry_price:2580,stop_price:2550.6};
+const data={paper_trading:{scope:[{id:a.id}],positions:[pos],individual_forced:{accounts:[{asset_id:a.id,lots:7,entry_price:999999}]}}};
+const p=plan(a,data);
+assert.equal(p.primary.entry,2580);assert.equal(p.primary.stop,2550);assert.deepEqual(p.primary.targets,[2606,2631]);
+pos.signed_lots=0;pos.next_target_lots=-3;pos.frozen_plan={};pos.trial_target_lots=4;
+assert.equal(plan(a,data).status,"flat");assert.equal(plan(a,data).primary,null);assert.match(plan(a,data).note,/尚未成交/);
+data.paper_trading.scope=[];assert.equal(plan(a,data).status,"outside");assert.equal(plan(a,data).primary,null);
+assert.equal(plan(a,{}).status,"unknown");
+const d={generated_at:"2026-12-04T00:16:00+08:00",market_breadth:{metal_details:[{symbol:"AO0",price:2630,quote_time:"2026-12-04 001553"}]}};
+assert.equal(quote(a,d).value,2630);d.market_breadth.metal_details[0].quote_time="2026-12-03 150000";assert.equal(quote(a,d).value,2621);
+const b={date:"2026-12-03",open:2600,high:2640,low:2500,close:2604};a.daily_candles=[b,{...b,date:"2026-12-02",high:2400}];a.live_daily={...b,date:"2026-12-04",provisional:true,status:"forming"};
+assert.deepEqual(bars(a).map(b=>b.tag),["已确认","形成中"]);a.live_daily.date=b.date;assert.equal(bars(a).length,1);
+console.log("OHLC validation, quote precedence, price levels, separate plans OK");

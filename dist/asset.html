@@ -7,6 +7,7 @@
   <meta name="description" content="单品种期货技术方法适配、最近一年回测、资金持仓参考与风险控制">
   <title>品种技术方法研究 | 商品动量模型</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="trade-chart.css?v=ao-k1">
 </head>
 <body>
   <main class="asset-page">
@@ -19,6 +20,14 @@
       <div class="section-head"><div><p class="eyebrow">OPERATION VIEW</p><h2>操作总结 · 技术指标为主</h2></div><span id="assetAsOf" class="scope-note">等待数据</span></div>
       <div id="assetSummary" class="asset-summary-grid"></div>
       <p class="panel-note">综合技术、通过硬门槛的品种方法与风险调整趋势决定方向；高绩效低样本方法只作前向观察，近月月差与品种总持仓只作风险参考。该页面不构成自动交易指令。</p>
+    </section>
+
+    <section id="candles" class="panel chart-panel" aria-label="品种日K图">
+      <div class="section-head"><div><p class="eyebrow">DAILY CANDLES · PRICE LEVELS</p><h2>日K与交易价位</h2></div><select id="chartPeriod" aria-label="显示交易日数"><option value="20">近20根</option><option value="60" selected>近60根</option><option value="120">近120根</option></select></div>
+      <p id="chartQuote" class="chart-quote"></p><div id="chartBasis" class="chart-basis"></div>
+      <div id="chartPlot" tabindex="0" aria-label="日K图，左右方向键查看各交易日，手机轻点蜡烛查看"></div>
+      <output id="chartReadout" aria-live="polite"></output>
+      <p class="panel-note">红涨绿跌 · 末端虚框为未确认日K。仅择优组合实持显示价位：E 组合开仓价，S 收盘止损，T1/T2 参考目标。图右短线为当前价位，不代表历史指令。目标以最新确认日 ATR14 测算，不自动止盈；盘中触及止损仅预警，确认收盘后才判断。主连未复权，换月可出现跳空。</p>
     </section>
 
     <section id="assetPaperPanel" class="panel">
@@ -50,6 +59,8 @@
     <footer id="assetFooter" class="asset-page-footer"></footer>
   </main>
   <div id="toast" class="toast" role="status"></div>
-  <script src="asset.js"></script>
+  <script src="trade-levels.js?v=allocation-order-2"></script>
+  <script src="trade-chart.js?v=allocation-order-2"></script>
+  <script src="asset.js?v=ao-k1"></script>
 </body>
 </html>

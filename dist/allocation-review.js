@@ -197,6 +197,7 @@ const allocationReview=(function createAllocationReview(){
   }
   function render(p){
     if(!p?.scope||!p.positions)return;
+    p={...p,scope:inAssetOrder(p.scope),positions:inAssetOrder(p.positions)};
     renderWeights(p);const select=el("arSymbol");
     select.innerHTML=p.scope.map(s=>`<option value="${text(s.symbol)}">${text(s.name)} · ${text(s.symbol)}</option>`).join("");
     if(p.scope.some(s=>s.symbol===selected))select.value=selected;

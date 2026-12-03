@@ -40,7 +40,7 @@ def expected_ends(prev, today, family):
     spans=[(at(d,9,0),at(d,10,15)),(at(d,10,30),at(d,11,30)),(at(d,13,30),at(d,15,0))]
     if family not in ("LC","SF","SM","PT","PD"):
         if family in ("AG","AU"): end=at(p+timedelta(days=1),2,30)
-        elif family in ("CU","AL","ZN","PB","NI","SN","SS"):end=at(p+timedelta(days=1),1,0)
+        elif family in ("CU","AL","AO","ZN","PB","NI","SN","SS"):end=at(p+timedelta(days=1),1,0)
         elif family in ("I","J","JM","RB","HC"):end=at(p,23,0)
         else:return set()
         spans.append((at(p,21,0),end))

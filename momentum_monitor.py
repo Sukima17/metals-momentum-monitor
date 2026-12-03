@@ -64,14 +64,14 @@ EASTMONEY_WEIGHTED_CODES = {
     "CU0": "cufi", "AL0": "alfi", "PB0": "pbfi", "ZN0": "znfi", "NI0": "nifi",
     "LC0": "lcfi", "SN0": "snfi", "AU0": "aufi", "AG0": "agfi", "RB0": "rbfi",
     "HC0": "hcfi", "SS0": "ssfi", "I0": "ifi", "J0": "jfi", "JM0": "jmfi",
-    "SF0": "sffi", "SM0": "smfi", "PT0": "ptfi", "PD0": "pdfi",
+    "SF0": "sffi", "SM0": "smfi", "PT0": "ptfi", "PD0": "pdfi", "AO0": "aofi",
 }
 SINA_MARKET_NODES = {
     "CU0": "tong_qh", "AL0": "lv_qh", "PB0": "qian_qh", "ZN0": "xing_qh",
     "NI0": "ni_qh", "LC0": "lc_qh", "SN0": "xi_qh", "AU0": "hj_qh",
     "AG0": "by_qh", "RB0": "lwg_qh", "HC0": "rzjb_qh", "SS0": "bxg_qh",
     "I0": "tks_qh", "J0": "jt_qh", "JM0": "jm_qh", "SF0": "gt_qh",
-    "SM0": "mg_qh", "PT0": "pt_qh", "PD0": "pd_qh",
+    "SM0": "mg_qh", "PT0": "pt_qh", "PD0": "pd_qh", "AO0": "ao_qh",
 }
 WRITE_LOCK = threading.Lock()
 SCAN_LOCK = threading.Lock()
@@ -2061,10 +2061,15 @@ def update_individual_forced_books(
                 )
                 if account.get("awaiting_first_open"):
                     opened = datetime.fromisoformat(confirmed_date + "T09:00:00+08:00")
+                    if asset["id"] == "alumina":
+                        # SHFE's daily open normally belongs to the prior trading evening.
+                        # Using the previous *observed* trading date is conservative across holidays.
+                        days = [b["date"] for b in asset.get("daily_candles", []) if b["date"] < confirmed_date]
+                        opened = datetime.fromisoformat(max(days) + "T21:00:00+08:00") if days else None
                     started = datetime.fromisoformat(account["started_at"])
                     if started.tzinfo is None:
                         started = started.replace(tzinfo=ZoneInfo("Asia/Shanghai"))
-                    if opened <= started or not asset.get("daily_open"):
+                    if opened is None or opened <= started or not asset.get("daily_open"):
                         planned_lots = 0  # never backfill an earlier or unobserved opening
                     elif planned_lots:
                         account["awaiting_first_open"] = False
@@ -2857,6 +2862,7 @@ def update_allocation_paper_portfolio(
             "margin_rate_pct": margin_rate * 100, "margin_occupied_cny": margin_occupied,
             "margin_note": asset.get("margin_note", "模拟保证金率，不等于期货公司实时结算参数"),
             "entry_price": entry_price, "current_price": price,
+            "book_entry_price": portfolio["entry_prices"].get(symbol) if lots else None,
             "unrealized_cny": unrealized, "unrealized_pct": unrealized / notional * 100 if notional else 0,
             "historical_pnl_cny": float(ledger.get("cumulative_pnl", 0.0)),
             "history_started_at": ledger.get("started_at"),
@@ -3216,6 +3222,7 @@ def analyze_asset(asset: dict[str, Any], config: dict[str, Any], generated_at: d
             "bar_time": five[-1]["datetime"],
             "daily_date": daily[-1]["datetime"],
             "daily_open": daily[-1]["open"],
+            "daily_candles": [{"date": b["datetime"][:10], **{k:b[k] for k in ("open","high","low","close")}} for b in daily[-120:]],
             "daily_high": daily[-1]["high"],
             "daily_low": daily[-1]["low"],
             "daily_close": daily[-1]["close"],

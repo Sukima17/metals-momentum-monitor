@@ -35,6 +35,16 @@ class Admission(unittest.TestCase):
         self.assertEqual(r["stop_events"],[])
         self.assertAlmostEqual(r["total_costs"],plan*(339*1_000*.00012+50))
 
+    def test_alumina_first_open_is_not_backfilled_after_the_night_open(self):
+        cfg=m.load_config();spec=next(a for a in cfg["assets"] if a["id"]=="alumina");s={}
+        def scan(day, previous, at):
+            a=bar(spec,day,2700)
+            a["daily_candles"]=[{"date":previous},{"date":day}]
+            return m.update_individual_forced_books(s,[a],datetime.fromisoformat(at),cfg)["accounts"][0]
+        self.assertEqual(scan("2026-12-03","2026-12-02","2026-12-04T00:10:00+08:00")["lots"],0)
+        self.assertEqual(scan("2026-12-04","2026-12-03","2026-12-04T16:00:00+08:00")["lots"],0)
+        self.assertGreater(scan("2026-12-07","2026-12-04","2026-12-07T16:00:00+08:00")["lots"],0)
+
     def test_existing_portfolio_is_not_reseeded_or_rewritten(self):
         cfg=m.load_config(); before={**cfg,"paper_asset_ids":[i for i in cfg["paper_asset_ids"] if i not in cfg["forward_onboarding_ids"]]}
         originals=[bar(a,"2026-12-03",200) for a in cfg["assets"] if a["id"] not in cfg["forward_onboarding_ids"]]
@@ -45,7 +55,7 @@ class Admission(unittest.TestCase):
             old=json.loads(m.PAPER_PATH.read_text(encoding="utf8"));frozen=copy.deepcopy(old["allocation_portfolio_v1"]["pending_targets"])
             published=m.update_allocation_paper_portfolio(originals+extras,at,cfg,{})
             new=json.loads(m.PAPER_PATH.read_text(encoding="utf8"))
-            self.assertEqual(len(published["scope"]),12);self.assertEqual(len(published["individual_forced"]["accounts"]),19)
+            self.assertEqual(len(published["scope"]),13);self.assertEqual(len(published["individual_forced"]["accounts"]),20)
             for k in ("positions","equity","trades"):
                 self.assertEqual(old["allocation_portfolio_v1"][k],new["allocation_portfolio_v1"][k])
             self.assertEqual(frozen,new["allocation_portfolio_v1"]["pending_targets"])
