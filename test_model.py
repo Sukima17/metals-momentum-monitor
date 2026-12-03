@@ -148,11 +148,15 @@ if __name__ == "__main__":
     assert lagged_trailing["avg_trade_pct"] < 0
     assert {row[2] for row in UNIVERSE} >= {"SHFE", "SHFE/INE", "DCE", "CZCE", "GFEX", "CFFEX"}
     assert {row[3] for row in UNIVERSE} >= {"precious", "nonferrous", "ferrous", "energy", "agriculture", "new_energy", "financial"}
-    assert len(config["assets"]) == 17
+    assert len(config["assets"]) == 19
     assert "cobalt" not in {asset["id"] for asset in config["assets"]}
     assert sum(asset["sector"] == "ferrous" for asset in config["assets"]) == 8
     assert "wire_rod" not in {asset["id"] for asset in config["assets"]}
-    assert len(config["paper_asset_ids"]) == 10
+    assert len(config["paper_asset_ids"]) == 12
+    assert {"platinum","palladium"} <= set(config["paper_asset_ids"])
+    for asset in config["assets"]:
+        if asset["id"] in {"platinum","palladium"}:
+            assert (asset["exchange"],asset["sector"],asset["multiplier"],asset["tick"]) == ("GFEX","precious",1000,0.05)
     assert config["initial_paper_cash"] == 10_000_000
     assert all(asset["multiplier"] > 0 for asset in config["assets"])
     assert set(config["paper_asset_ids"]) <= {asset["id"] for asset in config["assets"]}

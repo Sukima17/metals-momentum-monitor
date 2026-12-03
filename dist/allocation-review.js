@@ -107,6 +107,10 @@ const allocationReview=(function createAllocationReview(){
   function renderWeights(p){
     const map=new Map(p.positions.map(r=>[r.symbol,r]));
     el("arWeightTime").textContent=`账本估值 ${p.updated_at||"时间待核"} · 合计占权益 ${pc(p.strategies?.[0]?.gross_margin_usage_pct)}`;
+    el("arTrial").innerHTML=p.scope.map(s=>{
+      const r=map.get(s.symbol)||{};
+      return `<tr data-symbol="${text(s.symbol)}"><th>${text(s.name)}</th><td>${lots(r.signed_lots)}</td><td>${r.frozen_plan?lots(r.next_target_lots):"未登记"}</td><td>${lots(r.trial_target_lots)}</td><td>${pc(r.trial_margin_pct)}</td><td>${text(r.trial_reason)}</td></tr>`;
+    }).join("");
     el("arWeights").innerHTML=p.scope.map(s=>{
       const r=map.get(s.symbol);
       if(!r)return `<tr><th scope="row">${text(s.name)}</th><td colspan="3">行情或持仓记录缺失</td></tr>`;

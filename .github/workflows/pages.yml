@@ -47,6 +47,8 @@ jobs:
           restore-keys: paper-ledger-
       - name: Restore latest cloud snapshot
         run: if [ -f state/cloud_latest.json ]; then cp state/cloud_latest.json dist/latest.json; fi
+      - name: Verify existing ledger before scan
+        run: python tools/verify_release_snapshot.py restored
       - name: Determine refresh mode
         id: refresh_mode
         shell: bash
@@ -61,13 +63,13 @@ jobs:
           echo "Shanghai time $shanghai_hm; full_scan=$full_scan"
       - name: Refresh real market snapshot
         if: steps.refresh_mode.outputs.full_scan == 'true'
-        continue-on-error: true
         run: python momentum_monitor.py --scan
+      - name: Verify portfolio continuity and dashboard coverage
+        run: python tools/verify_release_snapshot.py built
       - name: Preserve latest cloud snapshot
         run: mkdir -p state && cp dist/latest.json state/cloud_latest.json
       - name: Save paper-trading ledger
         uses: actions/cache/save@v4
-        if: always()
         with:
           path: |
             state/paper_portfolio.json

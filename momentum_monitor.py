@@ -33,6 +33,7 @@ from zoneinfo import ZoneInfo
 
 from market_universe import fetch_market_breadth
 from research_backtest import compare_strategies
+from move_watch import inspect as inspect_move, forming_move
 
 
 ROOT = Path(__file__).resolve().parent
@@ -63,14 +64,14 @@ EASTMONEY_WEIGHTED_CODES = {
     "CU0": "cufi", "AL0": "alfi", "PB0": "pbfi", "ZN0": "znfi", "NI0": "nifi",
     "LC0": "lcfi", "SN0": "snfi", "AU0": "aufi", "AG0": "agfi", "RB0": "rbfi",
     "HC0": "hcfi", "SS0": "ssfi", "I0": "ifi", "J0": "jfi", "JM0": "jmfi",
-    "SF0": "sffi", "SM0": "smfi",
+    "SF0": "sffi", "SM0": "smfi", "PT0": "ptfi", "PD0": "pdfi",
 }
 SINA_MARKET_NODES = {
     "CU0": "tong_qh", "AL0": "lv_qh", "PB0": "qian_qh", "ZN0": "xing_qh",
     "NI0": "ni_qh", "LC0": "lc_qh", "SN0": "xi_qh", "AU0": "hj_qh",
     "AG0": "by_qh", "RB0": "lwg_qh", "HC0": "rzjb_qh", "SS0": "bxg_qh",
     "I0": "tks_qh", "J0": "jt_qh", "JM0": "jm_qh", "SF0": "gt_qh",
-    "SM0": "mg_qh",
+    "SM0": "mg_qh", "PT0": "pt_qh", "PD0": "pd_qh",
 }
 WRITE_LOCK = threading.Lock()
 SCAN_LOCK = threading.Lock()
@@ -1226,7 +1227,7 @@ def aggregate_strategy_performance(results: list[dict[str, Any]], generated_at: 
         "selection": {
             "metric": "portfolio_sharpe", "top_n": top_count,
             "minimum_total_trades": int(config.get("minimum_ranked_strategy_trades", 20)),
-            "note": "仅展示最近一年17品种逐日等权组合Sharpe靠前且交易数达标的日线策略；这是同窗筛选结果，不能视为独立样本证明。",
+            "note": "仅展示最近一年监控品种逐日等权组合Sharpe靠前且交易数达标的日线策略；这是同窗筛选结果，不能视为独立样本证明。",
         },
         "frequency_assessment": frequency,
         "sources": [
@@ -1761,13 +1762,13 @@ def update_paper_portfolio(results: list[dict[str, Any]], generated_at: datetime
         "initial_cash": initial_cash, "scope": scope_rows, "strategies": output,
         "positions": position_output, "position_changes": all_changes,
         "equity_history": {key: ledger.get("history", []) for key, ledger in state["strategies"].items()},
-        "assumptions": "仅限指定10个品种；开平各万1.2、每侧1跳；方向由策略决定，仓位再按ATR14波动分位缩放为100%/75%/50%/25%；按扫描时点盯市，无真实委托。",
+        "assumptions": "仅限指定候选品种；开平各万1.2、每侧1跳；方向由策略决定，仓位再按ATR14波动分位缩放为100%/75%/50%/25%；按扫描时点盯市，无真实委托。",
     }
     atomic_json(PAPER_REPORT_PATH, paper_report)
     return {
         **{key: paper_report[key] for key in ("mode", "started_at", "updated_at", "initial_cash", "scope", "strategies", "positions")},
         "recent_changes": all_changes[:30], "history_count": len(all_changes), "history_url": "paper-history.json",
-        "note": "无真实委托；仅跟踪指定10个品种，含开平各万1.2和每侧1跳。方向与仓位分离，高波动可只减仓不改方向；完整净值与头寸变化可下载追溯，不回填历史收益。",
+        "note": "无真实委托；仅跟踪指定候选品种，含开平各万1.2和每侧1跳。方向与仓位分离，高波动可只减仓不改方向；完整净值与头寸变化可下载追溯，不回填历史收益。",
     }
 
 
@@ -1882,7 +1883,7 @@ def update_individual_forced_books(
     """Maintain direction-assigned forward ledgers with hard-stop cooldowns."""
     initial_cash = float(config.get("individual_paper_initial_cash", 1_000_000))
     root = state.setdefault("individual_forced_v1", {
-        "name": "17品种强制方向实验盘", "started_at": generated_at.isoformat(timespec="seconds"),
+        "name": "逐品种强制方向实验盘", "started_at": generated_at.isoformat(timespec="seconds"),
         "initial_cash_per_asset": initial_cash, "accounts": {}, "change_history": [],
     })
     profile_version = str(config.get("individual_sizing_rule_version", "assertive_close_confirm_stop_v4"))
@@ -1894,7 +1895,7 @@ def update_individual_forced_books(
         })
         root["sizing_rule_version"] = profile_version
     # Keep the persisted ledger label aligned with the current execution rules.
-    root["name"] = "17品种进攻型收盘止损实验盘"
+    root["name"] = f"{len(config.get('assets', results))}品种进攻型收盘止损实验盘"
     fee = float(config.get("commission_per_side_bps", 1.2)) / 10000
     slip_ticks = float(config.get("slippage_ticks_per_side", 1))
     valid = [asset for asset in results if asset.get("price") and asset.get("daily_date")]
@@ -1989,7 +1990,20 @@ def update_individual_forced_books(
                                 "direction_reason": prior_stop["note"],
                             })
                             break
-        if account is None:
+        if account is None and asset["id"] in config.get("forward_onboarding_ids", ()):
+            direction = forced_asset_direction(asset)
+            sizing = forced_asset_lots(asset, initial_cash, direction["direction"], config)
+            account = root["accounts"][symbol] = {
+                "asset_id": asset["id"], "asset": asset["name"], "symbol": symbol,
+                "started_at": generated_at.isoformat(timespec="seconds"), "initial_cash": initial_cash,
+                "equity": initial_cash, "signed_lots": 0, "last_mark": mark, "trades": 0,
+                "last_confirmed_date": confirmed_date, "total_costs": 0.0, "active_stop": None,
+                "history": [], "change_history": [], "stop_events": [], "awaiting_first_open": True,
+                "pending_side": direction["direction"], "pending_lots": int(sizing["signed_lots"]),
+                "pending_signal_date": confirmed_date, "pending_reason": direction["reason"],
+                "pending_sizing": sizing, "pending_score": direction["score"], "pending_votes": direction["votes"],
+            }
+        elif account is None:
             direction = forced_asset_direction(asset)
             sizing = forced_asset_lots(asset, initial_cash, direction["direction"], config)
             signed_lots = int(sizing["signed_lots"])
@@ -2045,6 +2059,15 @@ def update_individual_forced_books(
                 planned_lots = 0 if execute_stop_exit_at_open else int(
                     pending_lots if pending_lots is not None else (prior_lots or 1)
                 )
+                if account.get("awaiting_first_open"):
+                    opened = datetime.fromisoformat(confirmed_date + "T09:00:00+08:00")
+                    started = datetime.fromisoformat(account["started_at"])
+                    if started.tzinfo is None:
+                        started = started.replace(tzinfo=ZoneInfo("Asia/Shanghai"))
+                    if opened <= started or not asset.get("daily_open"):
+                        planned_lots = 0  # never backfill an earlier or unobserved opening
+                    elif planned_lots:
+                        account["awaiting_first_open"] = False
                 executed_sizing = account.get("pending_sizing") or forced_asset_lots(
                     asset, prior_equity, _side(planned_lots), config
                 )
@@ -2265,7 +2288,7 @@ def update_individual_forced_books(
         stop_breached = bool(account.get("stop_exit_pending"))
         stopped_today = bool(not signed_lots and account.get("cooldown_date") == live_date_for_stop)
         stop_status = (
-            "止损退出后冷却" if stopped_today else "空仓待重建" if not signed_lots else
+            "新账户 · 待首次开盘" if account.get("awaiting_first_open") else "止损退出后冷却" if stopped_today else "空仓待重建" if not signed_lots else
             "收盘确认，待下期开盘退出" if stop_breached else
             ("盘中触线，收盘未确认" if live_bar_closed else "盘中触线，待收盘") if intraday_stop_touched else
             "接近止损" if stop_distance_pct is not None and stop_distance_pct <= 1.0 else "安全"
@@ -2847,14 +2870,17 @@ def update_allocation_paper_portfolio(
             "volatility_control": asset.get("volatility_control"), "trend_quality": asset.get("trend_quality"),
             "allocation_reason": (portfolio.get("position_reasons", {}).get(symbol) or target)["reason"],
             "strategy_votes": (portfolio.get("position_reasons", {}).get(symbol) or target)["votes"],
-            "next_target_lots": int(staged_target.get("target_lots", 0)),
+            "trial_target_lots": 0 if staged_target.get("stop_exit") else int(target["target_lots"]),
+            "trial_margin_pct": 0 if staged_target.get("stop_exit") else abs(target["target_weight"]) * 100,
+            "trial_reason": "收盘止损退出优先" if staged_target.get("stop_exit") else target["reason"],
+            "next_target_lots": staged_target.get("target_lots"),
             "next_budget_pct": abs(staged_target["target_weight"]) * 100 if staged_target.get("target_weight") is not None else None,
             "next_sizing_basis": staged_target.get("sizing_basis"),
             "executed_plan": frozen_allocation_inputs(portfolio.get("position_reasons", {}).get(symbol)),
             "frozen_plan": frozen_allocation_inputs(staged_target),
             "next_action_reason": staged_target.get("reason"),
             "stop_exit_scheduled": bool(staged_target.get("stop_exit")),
-            "next_signal_date": portfolio.get("last_signal_date"),
+            "next_signal_date": staged_target.get("signal_date") if staged_target else None,
             "entry_time": portfolio["entry_times"].get(symbol), "bar_time": asset["bar_time"],
         })
     gross_notional = sum(row["notional_cny"] for row in positions)
@@ -2893,7 +2919,7 @@ def update_allocation_paper_portfolio(
         "stop_events": list(reversed(portfolio["stop_events"])),
         "stop_line_history": list(reversed(portfolio["stop_line_history"])),
         "selected_strategies": {item["id"]: item.get("strategy_selection", {}).get("selected") for item in valid},
-        "assumptions": "1000万元初始权益并延续原账本；仅指定10个品种；适配方法、技术方向、风险调整趋势三票取二即可入选，最多6个持仓。确认日K生成目标，下一交易日开盘执行；按模拟保证金预算配置：目标总占用45%、单品种≤12%、净方向差≤30%、单板块≤30%；名义敞口另列。持仓采用2×ATR跟踪止损，盘中触线只预警，日线收盘确认越线后安排下一交易日开盘退出并按实际开盘价记账。连续合约保证金率为公开规则基础上的模拟假设，实际以具体月份合约与期货公司结算为准；近月月差只作风险提示；开平各万1.2、每侧1跳。",
+        "assumptions": "1000万元初始权益并延续原账本；仅指定候选品种；适配方法、技术方向、风险调整趋势三票取二即可入选，最多6个持仓。确认日K生成目标，下一交易日开盘执行；按模拟保证金预算配置：目标总占用45%、单品种≤12%、净方向差≤30%、单板块≤30%；名义敞口另列。持仓采用2×ATR跟踪止损，盘中触线只预警，日线收盘确认越线后安排下一交易日开盘退出并按实际开盘价记账。连续合约保证金率为公开规则基础上的模拟假设，实际以具体月份合约与期货公司结算为准；近月月差只作风险提示；开平各万1.2、每侧1跳。",
         "rule_changes": portfolio.get("rule_changes", []),
         "individual_forced": individual_forced,
     }
@@ -2902,7 +2928,7 @@ def update_allocation_paper_portfolio(
         **{key: paper_report[key] for key in ("mode", "started_at", "updated_at", "initial_cash", "scope", "strategies", "positions", "individual_forced", "rule_changes", "daily_history", "stop_events")},
         "recent_changes": all_changes[:30], "history_count": len(all_changes), "history_url": "paper-history.json",
         "allocation_method": paper_report["assumptions"],
-        "note": "1000万元择优组合与17个独立进攻型收盘止损实验盘并行；方向均来自品种自身时间序列信号，不使用板块截面强弱。独立盘正常波动按4%风险预算、55%目标保证金和1.5×ATR止损；盘中触线只预警，日线收盘确认后下一交易日开盘退出。名义敞口与保证金占用分开，均不代表真实委托或期货公司实时结算参数。",
+        "note": "1000万元择优组合与逐品种独立进攻型收盘止损实验盘并行；方向均来自品种自身时间序列信号，不使用板块截面强弱。独立盘正常波动按4%风险预算、55%目标保证金和1.5×ATR止损；盘中触线只预警，日线收盘确认后下一交易日开盘退出。名义敞口与保证金占用分开，均不代表真实委托或期货公司实时结算参数。",
     }
 
 
@@ -2985,6 +3011,36 @@ def update_signal_change_log(results: list[dict[str, Any]], generated_at: dateti
         "major_count": sum(event["severity"] == "major" for event in new_events),
         "note": "仅比较不同真实行情时点；首次扫描建立基线，不生成虚构反转记录。",
     }
+
+
+def attach_move_watch(asset: dict[str, Any], now: datetime) -> None:
+    """Isolated display lane: runs after directions, strategy selection and both books."""
+    symbol=asset["symbol"]
+    day=str(asset.get("daily_date") or "")[:10]
+    live_day=str((asset.get("live_daily") or {}).get("date") or day)[:10]
+    watch={"setup_date":day,"move_date":live_day,"ref":symbol}
+    try:
+        if not re.fullmatch(r"[A-Z]+0",symbol) or not day:
+            raise ValueError("缺少已确认的国内日K")
+        url=f"https://finance.sina.com.cn/futures/quotes/{symbol}.shtml"
+        req=urllib.request.Request(url,headers={"User-Agent":"Mozilla/5.0 ResearchMonitor"})
+        with urllib.request.urlopen(req,timeout=8) as response:
+            title=response.read(100_000).decode("gb18030","replace")
+        match=re.search(r"<title>[^<]*?(\d{3,4})\s*\(\s*"+re.escape(symbol)+r"\s*\)",title,re.I)
+        if not match: raise ValueError("主连行情页未提供代表分月")
+        contract=symbol[:-1]+match[1];watch["contract"]=contract
+        bars=fetch_sina_daily_bars(contract,now,2)
+        daily=[b for b in bars if b["datetime"]<=day]
+        try: minutes=fetch_sina_minute_bars(contract,"5")
+        except Exception: minutes=[]
+        cutoff=now.astimezone(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S")
+        minutes=[b for b in minutes if b["datetime"]<=cutoff]
+        watch.update(inspect_move(daily,minutes,day,symbol[:-1]))
+        if live_day>day:
+            watch["move"]=forming_move(daily[-1],minutes,live_day,symbol[:-1],cutoff) if daily and daily[-1]["datetime"]==day else {"state":"待核","why":"缺少同分月前收"}
+    except Exception as exc:
+        watch.update(setup={"state":"待核","why":str(exc)[:120]},move={"state":"待核","why":str(exc)[:120]})
+    asset["move_watch"]=watch
 
 
 def analyze_asset(asset: dict[str, Any], config: dict[str, Any], generated_at: datetime) -> dict[str, Any]:
@@ -3280,6 +3336,8 @@ def scan_once() -> dict[str, Any]:
         forward_watch = update_strategy_forward_watch(results, generated_at, config)
         performance_report = aggregate_strategy_performance(results, generated_at, config)
         paper_trading = update_allocation_paper_portfolio(results, generated_at, config, performance_report)
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            list(pool.map(lambda asset: attach_move_watch(asset, generated_at), results))
         for item in results:
             for strategy in item.get("strategy_comparison", []):
                 strategy.pop("return_series", None)
@@ -3305,7 +3363,7 @@ def scan_once() -> dict[str, Any]:
                 "capital_structure": "价格上涨且总持仓增加归为多头增仓；价格下跌且总持仓增加归为空头增仓；上涨缩仓提示警惕追多，下跌缩仓提示警惕追空。该分类只描述价格与总持仓组合，不判定多空持仓归属",
                 "trend_quality": "20日收益率刻画中期趋势，3日收益率相对20日趋势的绝对比例刻画短期噪音；20日收益率除以20日同期限波动率得到风险调整后趋势",
                 "strategy_selection": "所有品种统一先按最近一年硬门槛筛选，再排可用名次：至少8笔、收益>0；日线四因子Sharpe≥0.30，其他方法Sharpe>0。高绩效但低于8笔的方法仅列入前向观察；低换手方法另用真实5年、数据不足时3年历史作背景核验，不直接替换。",
-                "allocation": "两套模拟盘并行：17品种各自100万元采用进攻型收盘确认止损配置，正常波动时单笔风险预算4%、目标保证金55%、硬上限70%，按1.5×ATR止损风险预算；盘中触线只预警，收盘确认后下一交易日开盘按实际价格退出。原1000万元组合延续历史，三票取二后择优配置，目标总保证金占用45%、单品种≤12%、净保证金方向差≤30%、单板块≤30%、最多6个持仓；止损同样按日线收盘确认并于下一交易日开盘退出。保证金占用与名义敞口分开，波动率只缩放仓位、不改变方向",
+                "allocation": "两套模拟盘并行：各监控品种独立100万元采用进攻型收盘确认止损配置，正常波动时单笔风险预算4%、目标保证金55%、硬上限70%，按1.5×ATR止损风险预算；盘中触线只预警，收盘确认后下一交易日开盘按实际价格退出。原1000万元组合延续历史，三票取二后择优配置，目标总保证金占用45%、单品种≤12%、净保证金方向差≤30%、单板块≤30%、最多6个持仓；止损同样按日线收盘确认并于下一交易日开盘退出。保证金占用与名义敞口分开，波动率只缩放仓位、不改变方向",
                 "open_interest": "优先读取行情商的品种加权合约持仓字段；若无该序列，将全部挂牌分月合约持仓逐日求和；两者均失败才明确标记主连降级",
                 "calendar_spread": "按到期月份选择最近两个仍挂牌且有有效买卖盘的分月合约；月差=近月买卖盘中值−次近月买卖盘中值，正值为BACKWARDATION、负值为CONTANGO；保留两侧可成交边界并核对报价交易日和时间差",
                 "technical": "主流指标层覆盖均线、MACD、ADX、ROC、RSI、KDJ、CCI、ATR、布林带、唐奇安、量比与OBV，仅作交叉验证",
