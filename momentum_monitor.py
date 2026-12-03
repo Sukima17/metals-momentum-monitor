@@ -1814,6 +1814,14 @@ def active_atr_stop(asset: dict[str, Any], direction: int) -> float | None:
     return float(value) if value is not None else None
 
 
+def allocation_stop_basis(asset: dict[str, Any], side: int) -> dict[str, Any]:
+    """Provenance of the candidate line; not evidence of a fill or stop trigger."""
+    close = (asset.get("risk_levels") or {}).get("entry_reference")
+    candidate = active_atr_stop(asset, side) if side else None
+    return {"date": asset.get("daily_date"), "close": close, "candidate": candidate,
+            "atr14": abs(close - candidate) / 2 if close is not None and candidate is not None else None}
+
+
 def individual_atr_stop(asset: dict[str, Any], direction: int, config: dict[str, Any]) -> float | None:
     """Return the forced-book stop without changing the dashboard's disclosed 2xATR reference."""
     levels = asset.get("risk_levels") or {}
@@ -2443,6 +2451,12 @@ def build_allocation_targets(
             "target_weight": (actual_margin / equity if equity > 0 else 0) * (1 if signed_lots > 0 else -1 if signed_lots < 0 else 0),
             "target_notional": actual_notional,
             "target_margin": actual_margin,
+            "sizing_basis": {
+                "equity": equity, "reference_price": price, "margin_per_lot": margin_per_contract,
+                "budget_pct": abs(weight) * 100, "score": raw_scores[asset["id"]],
+                "vol_multiplier": diagnostics[asset["id"]]["volatility_multiplier"],
+                "method": (asset.get("strategy_selection", {}).get("selected") or {}).get("name"),
+            },
             "margin_rate": margin_rate,
             "contract_multiplier": multiplier,
             **diagnostics[asset["id"]],
@@ -2475,6 +2489,7 @@ def update_allocation_paper_portfolio(
     portfolio.setdefault("stop_set_dates", {})
     portfolio.setdefault("stop_triggered", {})
     portfolio.setdefault("stop_events", [])
+    line_events = portfolio.setdefault("stop_line_history", [])
     portfolio.setdefault("asset_ledgers", {})
     rule_upgraded = portfolio.get("rule_version") != "margin_budget_v3"
     if rule_upgraded:
@@ -2602,6 +2617,11 @@ def update_allocation_paper_portfolio(
                     "allocation_reason": staged.get("reason", "上一确认日信号于下一交易日开盘执行"),
                     "strategy_votes": staged.get("votes", {}),
                     "risk_adjusted_trend": staged.get("risk_adjusted_trend"), "noise_ratio": staged.get("noise_ratio"),
+                    "sizing_basis": staged.get("sizing_basis"),
+                    "previous_sizing_basis": (portfolio.get("position_reasons", {}).get(symbol) or {}).get("sizing_basis"),
+                    "fill_basis": "daily_open" if asset.get("daily_open") else "mark_fallback",
+                    "stop_before_fill": portfolio["active_stops"].get(symbol),
+                    "stop_exit_trigger": dict(portfolio["stop_triggered"][symbol]) if staged.get("stop_exit") and symbol in portfolio["stop_triggered"] else None,
                 }
                 changes.append(record)
                 portfolio["change_history"].append(record)
@@ -2613,6 +2633,9 @@ def update_allocation_paper_portfolio(
                     if staged_stop is not None:
                         portfolio["active_stops"][symbol] = float(staged_stop)
                         portfolio["stop_set_dates"][symbol] = str(staged.get("signal_date") or portfolio.get("last_signal_date") or confirmed_date)
+                        line_events.append({"symbol": symbol, "date": confirmed_date, "time": record["time"],
+                                            "kind": "initial", "side": _side(target_lots), "previous": None,
+                                            "price": float(staged_stop), "basis": staged.get("stop_basis")})
                     portfolio["stop_triggered"].pop(symbol, None)
                 elif target_lots == 0:
                     portfolio["entry_prices"].pop(symbol, None)
@@ -2621,6 +2644,8 @@ def update_allocation_paper_portfolio(
                     portfolio["stop_set_dates"].pop(symbol, None)
                     portfolio["stop_triggered"].pop(symbol, None)
             portfolio["positions"][symbol] = target_lots
+            if delta_lots:
+                record["stop_after_fill"] = portfolio["active_stops"].get(symbol) if target_lots else None
             portfolio.setdefault("position_reasons", {})[symbol] = staged
         marked_equity = max(1.0, marked_equity + execution_adjustment)
     portfolio["equity"] = max(1.0, marked_equity - costs)
@@ -2630,6 +2655,8 @@ def update_allocation_paper_portfolio(
             row["asset"]["symbol"]: {
                 "target_lots": int(row["target_lots"]), "target_weight": row["target_weight"],
                 "reason": row["reason"], "votes": row["votes"],
+                "sizing_basis": row["sizing_basis"],
+                "stop_basis": allocation_stop_basis(row["asset"], _side(row["target_lots"])),
                 "risk_adjusted_trend": row["risk_adjusted_trend"], "noise_ratio": row["noise_ratio"],
                 "stop_price": active_atr_stop(row["asset"], _side(int(row["target_lots"]))) if row["target_lots"] else None,
                 "signal_date": confirmed_date,
@@ -2646,6 +2673,7 @@ def update_allocation_paper_portfolio(
         side = _side(lots)
         proposed_stop = active_atr_stop(asset, side)
         existing_stop = portfolio["active_stops"].get(symbol)
+        previous_line = existing_stop
         initialized_now = existing_stop is None
         if proposed_stop is not None:
             if initialized_now:
@@ -2658,6 +2686,10 @@ def update_allocation_paper_portfolio(
                     existing_stop = trailed_stop
                     portfolio["active_stops"][symbol] = existing_stop
                     portfolio["stop_set_dates"][symbol] = confirmed_date
+        if existing_stop is not None and existing_stop != previous_line:
+            line_events.append({"symbol": symbol, "date": confirmed_date, "time": generated_at.isoformat(timespec="seconds"),
+                                "kind": "initial" if initialized_now else "trail", "side": side,
+                                "previous": previous_line, "price": existing_stop, "basis": allocation_stop_basis(asset, side)})
         if existing_stop is None:
             continue
         live = asset.get("live_daily", {})
@@ -2721,6 +2753,7 @@ def update_allocation_paper_portfolio(
     portfolio["history"] = portfolio["history"][-1000:]
     portfolio["change_history"] = portfolio["change_history"][-3000:]
     portfolio["stop_events"] = portfolio["stop_events"][-1000:]
+    portfolio["stop_line_history"] = line_events[-3000:]
     daily_map: dict[str, dict[str, Any]] = {}
     for point in portfolio["history"]:
         date = str(point.get("confirmed_date") or point.get("time", ""))[:10]
@@ -2803,6 +2836,8 @@ def update_allocation_paper_portfolio(
             "allocation_reason": (portfolio.get("position_reasons", {}).get(symbol) or target)["reason"],
             "strategy_votes": (portfolio.get("position_reasons", {}).get(symbol) or target)["votes"],
             "next_target_lots": int(staged_target.get("target_lots", 0)),
+            "next_budget_pct": abs(staged_target["target_weight"]) * 100 if staged_target.get("target_weight") is not None else None,
+            "next_sizing_basis": staged_target.get("sizing_basis"),
             "next_action_reason": staged_target.get("reason"),
             "stop_exit_scheduled": bool(staged_target.get("stop_exit")),
             "next_signal_date": portfolio.get("last_signal_date"),
@@ -2841,7 +2876,8 @@ def update_allocation_paper_portfolio(
         "initial_cash": initial_cash, "scope": scope_rows, "strategies": summary, "positions": positions,
         "position_changes": all_changes, "equity_history": {"allocation_portfolio_v1": portfolio["history"]},
         "daily_history": daily_history[-500:],
-        "stop_events": list(reversed(portfolio.get("stop_events", [])[-100:])),
+        "stop_events": list(reversed(portfolio["stop_events"])),
+        "stop_line_history": list(reversed(portfolio["stop_line_history"])),
         "selected_strategies": {item["id"]: item.get("strategy_selection", {}).get("selected") for item in valid},
         "assumptions": "1000万元初始权益并延续原账本；仅指定10个品种；适配方法、技术方向、风险调整趋势三票取二即可入选，最多6个持仓。确认日K生成目标，下一交易日开盘执行；按模拟保证金预算配置：目标总占用45%、单品种≤12%、净方向差≤30%、单板块≤30%；名义敞口另列。持仓采用2×ATR跟踪止损，盘中触线只预警，日线收盘确认越线后安排下一交易日开盘退出并按实际开盘价记账。连续合约保证金率为公开规则基础上的模拟假设，实际以具体月份合约与期货公司结算为准；近月月差只作风险提示；开平各万1.2、每侧1跳。",
         "rule_changes": portfolio.get("rule_changes", []),

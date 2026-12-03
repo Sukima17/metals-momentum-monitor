@@ -6,7 +6,8 @@
   <meta name="color-scheme" content="light">
   <meta name="description" content="国内商品动量模型：金属与黑色多周期信号、模拟盘、全市场广度、支撑压力和头寸变化">
   <title>金属与黑色多周期技术研究工作台</title>
-  <link rel="stylesheet" href="styles.css?v=operation-ledger-3">
+  <link rel="stylesheet" href="styles.css?v=allocation-audit-1">
+  <link rel="stylesheet" href="allocation-review.css?v=1">
 </head>
 <body>
   <aside class="rail">
@@ -126,6 +127,23 @@
       <div id="allocationPaperPanel" class="paper-tab-panel" hidden>
         <div id="paperScope" class="paper-scope"></div>
         <div id="paperCards" class="paper-cards"></div>
+        <section id="allocationReview" class="ar-panel" aria-labelledby="allocationReviewTitle">
+          <h3 id="allocationReviewTitle">组合交易逻辑与持仓复盘</h3>
+          <p class="ar-intro">组合选方向看三票，配手数看保证金预算。加仓没有预设突破价：确认日生成目标，下期按开盘参考价模拟成交；止损线不是保证成交价。</p>
+          <details class="ar-rules"><summary>选品种、定手数、加仓和止损的具体规则</summary>
+            <p><b>方向：</b>适配方法、综合技术、20日风险调整趋势中至少两票同向才可入选。三票同向系数 1.00；两票同向、另一票中性为 0.80；另一票反向为 0.55。这是配置系数，不是胜率。与操作总结的开仓条件不同。</p>
+            <p><b>配置：</b>评分按一致程度、趋势强度、短期噪音、波动缩放及20日波动率共同计算，仅在方向确定后择优，最多6个。总保证金预算45%、单品种不超过12%、净多空预算差与单板块预算均限制在30%；离散取整及限制会留下现金，行情变化也会令实际占用偏离预算。</p>
+            <p><b>手数：</b>目标手数 = 向下取整（组合权益 × 该品种预算比例 ÷ 每手保证金），每手保证金 = 定仓参考价 × 乘数 × 模拟保证金率。同向目标绝对手数高于原持仓才加仓，少于则减仓；收盘信号不等于已成交。</p>
+            <p><b>退出：</b>多头候选线为确认收盘价 − 2×ATR14，空头为收盘价 + 2×ATR14。持仓中多头线只升、空头线只降。盘中触线仅预警；收盘确认越线才安排下期开盘退出，跳空可能越过止损线。手续费每侧万1.2，另计每侧1跳滑点成本。</p>
+          </details>
+          <h4>十品种保证金权重</h4><p class="ar-note" id="arWeightTime"></p><p class="ar-note">主口径：品种占用保证金 ÷ 组合权益（多空均取正）。另列占已用保证金的份额、下期冻结目标；未取到数据不记为零。</p>
+          <div class="table-scroll"><table class="ar-weights"><thead><tr><th>品种</th><th>实际持仓</th><th>占组合权益</th><th>占已用保证金</th><th>下期目标 / 占权益</th></tr></thead><tbody id="arWeights"></tbody></table></div>
+          <div class="ar-select"><label>复盘品种 <select id="arSymbol"></select></label><span id="arArchiveStatus" role="status"></span><button type="button" id="arRetry" hidden>重读账本</button></div>
+          <div class="ar-pair"><div><h4>实际持仓变化 <small>多为正，空为负 · 手</small></h4><div id="arChart"></div></div><div><h4>当前持仓与下期计划</h4><div id="arPlan"></div></div></div>
+          <div class="ar-select"><h4>逐笔模拟成交</h4><label>筛选 <select id="arKind"><option value="all">全部交易</option><option value="add">只看加仓</option><option value="stop">只看止损退出</option></select></label></div>
+          <p class="ar-note">点开一笔成交，可查看当时的三票、目标权重、增减手数与止损依据。旧记录未留存的字段明确标注，不用今天的数据倒推。</p><div id="arTrades" class="ar-scroll"></div>
+          <h4>该品种止损线变更与触发</h4><div id="arStops" class="ar-scroll"></div>
+        </section>
         <h3 class="subsection-title">十品种当前配置（含空仓）</h3>
         <div class="table-scroll"><table class="position-table allocation-position-table"><thead><tr><th>品种</th><th>当前 / 下期操作</th><th>当前手数</th><th>止损状态</th><th>止损日期</th><th>持仓浮盈亏</th><th>归因历史盈亏</th><th>保证金占用</th><th>名义敞口</th><th>波动 / 趋势</th><th>入场 / 最新</th><th>操作依据</th></tr></thead><tbody id="paperPositionRows"></tbody></table></div>
         <h3 class="subsection-title">组合权益与历史收益</h3>
@@ -149,6 +167,7 @@
     <section class="panel method-panel" id="method"><div><p class="eyebrow">MODEL SPECIFICATION</p><h2>模型口径</h2></div><div id="methodList" class="method-list"></div><div id="warnings" class="warnings"></div></section>
   </main>
   <div id="toast" class="toast" role="status"></div>
-  <script src="app.js?v=operation-ledger-3"></script>
+  <script src="allocation-review.js?v=1"></script>
+  <script src="app.js?v=allocation-audit-1"></script>
 </body>
 </html>

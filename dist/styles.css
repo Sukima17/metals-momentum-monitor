@@ -17,12 +17,12 @@
 .op-reason{display:block;padding-left:9px;position:relative}.op-reason:before{content:"";position:absolute;top:.64em;left:0;width:4px;height:2px;background:#718ba2}
 .op-checks{display:grid;grid-template-columns:1fr 1.22fr 1.12fr .98fr;gap:5px}
 .op-vote{min-width:0;border:1px solid #d4e5f1;border-top:2px solid #a4b7c7;border-radius:6px;background:#fbfdff;padding:5px 6px;overflow-wrap:anywhere}
-.op-vote.is-long{border-top-color:#cd7f85}.op-vote.is-short{border-top-color:#72a996}.op-vote.sizing{border-top-color:#80abd1}
+.op-vote.is-long{border-top-color:var(--long)}.op-vote.is-short{border-top-color:var(--short)}.op-vote.sizing{border-top-color:var(--blue)}
 .op-vote b{display:block;font-size:13px;font-variant-numeric:tabular-nums}.op-vote.is-long b{color:#a9303e}.op-vote.is-short b{color:#136950}
 .op-field{display:block;color:#526b7f;font-size:10px;margin-bottom:2px}.op-vote .op-meta{font-size:10px}
 .op-context{display:grid;gap:4px;color:#42596b;font-size:12px;line-height:1.5;overflow-wrap:anywhere}.op-context b{display:inline-block;margin-right:.45em;padding:0 3px;border-radius:3px;white-space:nowrap}
-.op-context .op-funding{background:#eaf6f3}.op-context .op-spread{background:#f1effa}
-.op-funding,.op-spread{font-weight:750}.op-funding{color:#086966}.op-spread{color:#504d92}
+.op-context .op-funding{background:var(--blue-soft)}.op-context .op-spread{background:#fff4d8}
+.op-funding,.op-spread{font-weight:750}.op-funding{color:var(--blue)}.op-spread{color:#8b6418;border-bottom:2px solid var(--amber)}
 .op-observe{display:grid;gap:2px;font-size:12px}.op-observe span{color:#526b7d}.op-observe i{font:inherit;color:#596f82;margin-right:.4em}.op-observe .noted{font-weight:650;color:#294f6d}
 .op-caret{justify-self:end;color:#46749a}.op-caret::before{content:"";display:block;width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}.op-line[open] .op-caret::before{transform:rotate(225deg)}
 .op-detail{display:grid;grid-template-columns:1fr 1fr;gap:8px 24px;padding:12px 15px;color:#3a556a;background:#f8fcff;border-top:1px solid #e0edf6;font-size:12px;line-height:1.55}
