@@ -1478,7 +1478,13 @@ def build_operation_research_view(asset: dict[str, Any]) -> dict[str, Any]:
     multiplier = float(volatility.get("position_multiplier") or 0)
     regime_text = str(volatility.get("regime_text") or "波动状态缺失")
 
-    conflicts: list[str] = []
+    # Emit a short and a full explanation from the same gate; the UI does not
+    # re-run thresholds or infer a blocker from a non-voting observation.
+    entry_blocks: dict[str, dict[str, str]] = {}
+
+    def block(gate: str, label: str, detail: str) -> None:
+        entry_blocks[gate] = {"label": label, "detail": detail}
+
     risk_warnings: list[str] = []
     diagnostics = asset.get("trend_diagnostics", {})
     same_close = bool(diagnostics.get("date") and diagnostics["date"] == str(asset.get("daily_date", ""))[:10])
@@ -1494,28 +1500,31 @@ def build_operation_research_view(asset: dict[str, Any]) -> dict[str, Any]:
         if state == "alert":
             risk_warnings.append(f"{reading['value']}（{diagnostics['date']}） · {reading['note']}")
     if not technical_side:
-        conflicts.append("综合技术尚未形成明确多空方向")
+        block("technical", "技术多空方向不明确", "综合技术尚未形成明确多空方向")
     elif not hard_signal:
-        conflicts.append("技术信号仍为观察级，尚未达到开仓强度")
+        block("technical", "技术仅观察，强度不足", "技术信号仍为观察级，尚未达到开仓强度")
     if not selected:
-        conflicts.append("没有适配方法通过最近一年交易数、收益与Sharpe门槛")
+        block("method", "无适配方法通过回测门槛", "没有适配方法通过最近一年交易数、收益与Sharpe门槛")
     elif method_target is None:
-        conflicts.append(f"适配方法“{selected['name']}”缺少当期目标")
+        block("method", "适配方法缺少当期目标", f"适配方法“{selected['name']}”缺少当期目标")
     elif method_side == 0:
-        conflicts.append(f"适配方法“{selected['name']}”当前目标为空仓")
+        block("method", "适配方法当前目标为空仓", f"适配方法“{selected['name']}”当前目标为空仓")
     elif technical_side and method_side != technical_side:
-        conflicts.append(f"适配方法“{selected['name']}”{side_labels[method_side]}，与{signal_labels.get(signal)}相反")
+        block("method", f"方法{side_labels[method_side]}，与技术{side_labels[technical_side]}相反",
+              f"适配方法“{selected['name']}”{side_labels[method_side]}，与{signal_labels.get(signal)}相反")
     if risk_adjusted is None:
-        conflicts.append("20日风险调整趋势缺少有效收益或波动读数")
+        block("trend", "风险调整趋势数据不足", "20日风险调整趋势缺少有效收益或波动读数")
     elif trend_side == 0:
-        conflicts.append(f"20日风险调整趋势{risk_adjusted:+.2f}，未达到±0.25确认阈值")
+        block("trend", "风险调整趋势绝对值不足0.25", f"20日风险调整趋势{risk_adjusted:+.2f}，未达到±0.25确认阈值")
     elif technical_side and trend_side != technical_side:
-        conflicts.append(f"20日风险调整趋势{risk_adjusted:+.2f}（{side_labels[trend_side]}），与{signal_labels.get(signal)}相反")
+        block("trend", f"风险调整趋势{side_labels[trend_side]}，与技术反向",
+              f"20日风险调整趋势{risk_adjusted:+.2f}（{side_labels[trend_side]}），与{signal_labels.get(signal)}相反")
     if multiplier <= 0:
-        conflicts.append("波动率仓位票不可用，暂不允许配置仓位")
+        block("volatility", "波动仓位不可用", "波动率仓位票不可用，暂不允许配置仓位")
     elif multiplier < 1:
         risk_warnings.append(f"{regime_text}，目标仓位上限缩放至{multiplier * 100:.0f}%")
 
+    conflicts = [item["detail"] for item in entry_blocks.values()]
     aligned = bool(
         technical_side and selected and method_side == technical_side
         and trend_side == technical_side and multiplier > 0
@@ -1588,7 +1597,8 @@ def build_operation_research_view(asset: dict[str, Any]) -> dict[str, Any]:
         "calendar_alignment": spread_alignment, "calendar_spread": calendar_spread,
         "selected_method": selected, "capital_reference": capital_reference,
         "capital_alignment": flow_alignment, "position_multiplier": multiplier,
-        "votes": votes, "conflicts": conflicts, "risk_warnings": risk_warnings, "aligned": aligned,
+        "votes": votes, "conflicts": conflicts, "entry_blocks": entry_blocks,
+        "risk_warnings": risk_warnings, "aligned": aligned,
         "entry_ready": bool(aligned and hard_signal), "risk_checks": risk_checks,
         "priority": "技术强度、达标方法目标与20日趋势核验方向；波动只缩放仓位。PPO 柱、布林 %B × 总持仓、月差和资金结构不参与方向投票。",
     }

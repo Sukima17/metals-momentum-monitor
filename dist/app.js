@@ -70,14 +70,19 @@ function renderOperation(){
 
   const meta=text=>text?`<small class="op-meta">${e(text)}</small>`:"";
   const sideClass=side=>side>0?"is-long":side<0?"is-short":"";
-  const cell=(name,value,sub,cls="")=>`<span class="op-vote"><span class="op-field">${e(name)}</span><b class="${cls}">${e(value)}</b>${meta(sub)}</span>`;
+  const cell=(name,value,sub,tone="")=>`<span class="op-vote ${tone}"><span class="op-field">${e(name)}</span><b>${e(value)}</b>${meta(sub)}</span>`;
   rows.innerHTML=visible.map(a=>{
     const v=a.operation_view, url=`asset.html?id=${encodeURIComponent(a.id)}`;
     const instrument=`<b class="op-name">${e(a.short_name||a.name)}</b> <small class="op-meta op-symbol">${e(a.symbol)}</small>`;
     if(a.status==="missing"||!v?.risk_checks||!v.votes)return `<div class="op-missing">${instrument} · 核验待更新（${a.status==="missing"?"行情缺失":"旧快照"}）</div>`;
     const {technical,method,trend,volatility}=v.votes, {momentum,positioning}=v.risk_checks;
     const blockers=v.conflicts||[], spread=v.calendar_spread||{}, oi=a.trend_diagnostics?.oi_week_pct;
+    // Cached snapshots can predate the short labels. Never drop an actual blocker.
+    const byDetail=new Map(Object.values(v.entry_blocks||{}).map(b=>[b.detail,b.label]));
+    const reasons=blockers.map(detail=>`<span class="op-reason">${e(byDetail.get(detail)||detail)}</span>`).join("");
     const flowLabel=v.capital_alignment==="确认"?"同向参考":v.capital_alignment;
+    const flowText=flowLabel==="待核"?"价格或总持仓待核":[v.capital_reference?.split(" · ").filter((s,i)=>!i||s.includes("警惕")).join(" · "),flowLabel].filter(Boolean).join(" · ");
+    const spreadText=v.calendar_alignment==="数据缺失"?"月差数据缺失":[v.calendar_reference?.split(" · ").at(-1),v.calendar_alignment==="风险提示"?"背离":v.calendar_alignment].filter(Boolean).join(" · ");
     const spreadDetail=spread.near_symbol&&spread.far_symbol?`${spread.near_symbol} − ${spread.far_symbol} = ${fmt(spread.spread,a.decimals)} · ${spread.as_of||"时刻待核"}`:"缺少可比近远月报价";
     const observe=(name,r)=>`<span class="${r.status==="alert"?"noted":""}"><i>${e(name)}</i>${e(r.label)}</span>`;
     const trendValue=v.risk_adjusted_trend;
@@ -85,12 +90,17 @@ function renderOperation(){
     return `<details class="op-line" data-asset="${e(a.id)}" ${opened.has(a.id)?"open":""}>
       <summary class="op-grid">
         <span class="op-instrument">${instrument}${dates.length>1?meta(a.daily_date):""}${a.status==="stale"?meta("盘中行情陈旧"):""}</span>
-        <span class="op-verdict"><span class="op-action ${v.entry_ready?sideClass(technical.side):""}">${e(v.action)}</span>${meta(blockers.length?`${blockers.length} 项未过`:"条件已满足")}</span>
-        ${cell("技术方向",technical.label,"",sideClass(technical.side))}
-        ${cell("适配方法",method.label,v.selected_method?.name,sideClass(method.side))}
-        ${cell("风险调整趋势",trendText,trendValue==null?"":trend.label,"op-number")}
-        ${cell("波动仓位",v.position_multiplier>0?`×${fmt(v.position_multiplier,2)}`:"不可用",volatility.detail,"op-number")}
-        <span class="op-observe">${observe("PPO",momentum)}${observe("%B / OI",positioning)}</span><span class="op-caret" aria-hidden="true"></span>
+        <span class="op-verdict"><span class="op-action ${v.entry_ready?sideClass(technical.side):""}">${e(v.action)}</span>
+          <span class="op-reasons">${reasons||e(v.entry_ready?"开仓条件已满足":"核验待更新")}</span></span>
+        <span class="op-checks">
+          ${cell("技术方向",technical.label,"",sideClass(technical.side))}
+          ${cell("适配方法",method.label,v.selected_method?.name,sideClass(method.side))}
+          ${cell("风险调整趋势",trendText,trendValue==null?"":trend.label,sideClass(trend.side))}
+          ${cell("波动仓位",v.position_multiplier>0?`×${fmt(v.position_multiplier,2)}`:"不可用",volatility.detail,"sizing")}
+        </span>
+        <span class="op-observe">${observe("PPO",momentum)}${observe("%B / OI",positioning)}</span>
+        <span class="op-context"><span><b class="op-funding">资金结构</b>${e(flowText)}</span><span><b class="op-spread">近月月差</b>${e(spreadText)}</span></span>
+        <span class="op-caret" aria-hidden="true"></span>
       </summary>
       <div class="op-detail"><div><h3>开仓核验 · ${e(a.daily_date||"日期待核")}</h3>
         ${blockers.length?`<ul>${blockers.map(s=>`<li>${e(s)}</li>`).join("")}</ul>`:"<p>达到研究开仓条件，同向延续不等于再次开仓。</p>"}
@@ -98,8 +108,8 @@ function renderOperation(){
         <p>趋势：${e(trend.detail)}。仓位：${e(volatility.label)}。</p><a href="${url}">品种方法与回测 →</a></div>
         <div><h3>盘面观察 · 不决定多空</h3>
         <p>${e(momentum.name)}：${e(momentum.label)}。${e(momentum.detail)}</p><p>${e(positioning.name)}：${e(positioning.label)}。${e(positioning.detail)}</p>
-        <p>资金结构（${e(flowLabel)}）：${e(v.capital_reference)}${v.capital_alignment!=="待核"?` · 20日价格 ${pct(a.returns?.month)} / 5日总持仓 ${pct(oi)}`:""}。</p>
-        <p>近月月差（${e(v.calendar_alignment)}）：${e(v.calendar_reference)} · ${e(spreadDetail)}。</p></div>
+        <p><b class="op-funding">资金结构</b>（${e(flowLabel)}）：${e(v.capital_reference)}${v.capital_alignment!=="待核"?` · 20日价格 ${pct(a.returns?.month)} / 5日总持仓 ${pct(oi)}`:""}。</p>
+        <p><b class="op-spread">近月月差</b>（${e(v.calendar_alignment)}）：${e(v.calendar_reference)} · ${e(spreadDetail)}。</p></div>
       </div></details>`;
   }).join("")||'<p class="op-empty">当前筛选没有符合的品种。</p>';
   const lines=[...rows.querySelectorAll(".op-line")];

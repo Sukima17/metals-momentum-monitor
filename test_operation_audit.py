@@ -70,6 +70,20 @@ class OperationAuditTests(unittest.TestCase):
         self.assertEqual(view(self.asset)["action"], "顺势做空")
         self.assertFalse(view(dict(self.asset, volatility_control={}))["entry_ready"])
 
+    def test_compact_reasons_cover_each_block_without_counting_observations(self):
+        self.asset.update(signal="watch_long", trend_quality={"risk_adjusted_trend": -0.2})
+        self.asset["strategy_selection"]["selected"]["latest_target"] = -1
+        report = view(self.asset)
+        blocks = report["entry_blocks"]
+        self.assertEqual([b["detail"] for b in blocks.values()], report["conflicts"])
+        self.assertEqual(list(blocks), ["technical", "method", "trend"])
+        self.assertIn("方法偏空，与技术偏多相反", blocks["method"]["label"])
+        self.assertIn("不足0.25", blocks["trend"]["label"])
+        self.assertTrue(report["risk_warnings"])
+        self.asset["trend_quality"]["risk_adjusted_trend"] = -0.25
+        self.assertIn("与技术反向", view(self.asset)["entry_blocks"]["trend"]["label"])
+        self.assertFalse(view(dict(self.asset, signal="short"))["entry_blocks"])
+
 
 if __name__ == "__main__":
     unittest.main()
