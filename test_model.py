@@ -197,7 +197,10 @@ if __name__ == "__main__":
     assert weak_daily["selected"] is None and weak_daily["candidates"][0]["eligibility_status"] == "quality_below_threshold"
     long_result = _extended_horizon_result(make_daily_history(2300), lambda: _ma_trend, 0.1, 0.00012, 1, 60)
     assert long_result["status"] == "ok" and long_result["window_years"] == 5 and long_result["selection_role"] == "context_only"
+    comparable_oi = {"daily_date": "2026-09-16", "returns": {"month": 2.0},
+                     "trend_diagnostics": {"date": "2026-09-16", "oi_week_pct": 1.0}}
     operation = build_operation_research_view({
+        **comparable_oi,
         "signal": "long", "capital_bucket": "trend_long", "strategy_selection": selection,
         "volatility_control": {"position_multiplier": 0.5, "regime_text": "波动偏高"},
         "trend_quality": {"risk_adjusted_trend": 0.8},
@@ -215,6 +218,7 @@ if __name__ == "__main__":
     assert spread_warning["action"] == "顺势做多" and spread_warning["calendar_alignment"] == "风险提示"
     assert any("月差" in item for item in spread_warning["risk_warnings"])
     all_conflicts = build_operation_research_view({
+        **comparable_oi,
         "signal": "long", "capital_bucket": "warn_long", "strategy_selection": selection,
         "volatility_control": {"position_multiplier": 0.5, "regime_text": "波动偏高"},
         "trend_quality": {"risk_adjusted_trend": -0.7},
@@ -290,10 +294,18 @@ if __name__ == "__main__":
         "live_daily": {"date": "2026-10-20", "open": 100, "high": 101, "low": 96.5, "close": 97},
     }
     stopped = update_individual_forced_books(stop_state, [stop_asset_live], datetime(2026, 10, 20, 10), config)
-    assert stopped["accounts"][0]["side"] == 0
-    assert stopped["accounts"][0]["stop_status"] == "硬止损已退出"
-    assert stopped["accounts"][0]["stop_events"][0]["mode"] == "hard_exit_live"
-    assert stopped["accounts"][0]["pending_lots"] > 0
+    # An intraday touch is a warning, not an exit; execution needs a confirmed breach.
+    assert stopped["accounts"][0]["side"] > 0 and stopped["accounts"][0]["stop_status"] == "盘中触线，待收盘"
+    assert not stopped["accounts"][0]["stop_events"]
+    breached = {**stop_asset_live, "daily_date": "2026-10-20", "daily_close": 96, "daily_settle": 96,
+                "live_daily": {**stop_asset_live["live_daily"], "low": 96, "close": 96, "status": "closed"}}
+    staged = update_individual_forced_books(stop_state, [breached], datetime(2026, 10, 20, 16), config)["accounts"][0]
+    assert staged["side"] > 0 and staged["stop_breached"]
+    assert staged["stop_events"][0]["mode"] == "close_confirmed_pending_exit"
+    next_day = {**breached, "daily_date": "2026-10-21", "daily_open": 94, "daily_close": 95, "daily_settle": 95,
+                "live_daily": {"date": "2026-10-21", "open": 94, "high": 96, "low": 93, "close": 95, "status": "closed"}}
+    exited = update_individual_forced_books(stop_state, [next_day], datetime(2026, 10, 21, 16), config)["accounts"][0]
+    assert exited["side"] == 0 and exited["stop_events"][0]["fill_price"] == 94
     two_of_three = build_allocation_targets([{
         "id": "copper", "sector": "nonferrous", "price": 100_000, "multiplier": 5, "signal": "long",
         "strategy_comparison": [{"key": "robust", "latest_target": 1}], "strategy_selection": selection,

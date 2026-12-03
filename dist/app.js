@@ -52,8 +52,43 @@ function renderCapital(){
   }).join("")
 }
 function renderOperation(){
-  const valid=state.data.assets.filter(a=>a.status!=="missing"),voteClass=vote=>vote?.side>0?"long":vote?.side<0?"short":vote?.side===0?"neutral":"risk",voteHtml=vote=>`<div class="operation-vote ${voteClass(vote)}"><small>${escapeHtml(vote?.name||"—")}</small><b>${escapeHtml(vote?.label||"—")}</b><em>${escapeHtml(vote?.detail||"—")}</em></div>`;
-  document.querySelector("#operationRows").innerHTML=valid.map(asset=>{const view=operationView(asset),spread=view.calendar_spread||{},votes=view.votes||{},conflicts=view.conflicts||[],warnings=view.risk_warnings||[],actionClass=view.action.includes("多")?"long":view.action.includes("空")&&!view.action.includes("暂缓")?"short":"neutral",reasonHtml=[...conflicts.map(text=>`<span class="reason-chip conflict">${escapeHtml(text)}</span>`),...warnings.map(text=>`<span class="reason-chip warning-chip">${escapeHtml(text)}</span>`)].join("")||'<span class="reason-chip pass">三项方向一致，无阻断项</span>';return`<article class="operation-row" data-id="${asset.id}"><div class="operation-asset"><b>${escapeHtml(asset.short_name)}</b><small>${asset.symbol}</small></div><span class="operation-action ${actionClass}">${escapeHtml(view.action)}</span><div class="operation-votes">${voteHtml(votes.technical)}${voteHtml(votes.method)}${voteHtml(votes.trend)}${voteHtml(votes.volatility)}</div><div class="operation-reasons"><small>全部冲突与风险限制</small>${reasonHtml}</div><div class="operation-context"><small>非方向票 · 仅作风险参考</small><b>${escapeHtml(view.calendar_reference||"近月月差缺失")} · ${escapeHtml(view.calendar_alignment||"")}</b><em>${spread.near_symbol&&spread.far_symbol?`${spread.near_symbol}−${spread.far_symbol} ${spread.spread>=0?"+":""}${fmt(spread.spread,asset.decimals)}`:"月差数据缺失"}</em><b>${escapeHtml(view.capital_reference)}</b><em class="flow-${view.capital_alignment}">资金结构 ${escapeHtml(view.capital_alignment||"")}</em><a href="asset.html?id=${encodeURIComponent(asset.id)}">查看全部方法 →</a></div></article>`}).join("");document.querySelectorAll(".operation-row").forEach(row=>row.addEventListener("click",event=>{if(event.target.closest("a"))return;selectAsset(row.dataset.id)}))
+  const rows=document.querySelector("#operationRows"), filter=document.querySelector("#operationFilter");
+  // Keep open evidence panels while the snapshot refreshes automatically.
+  const opened=new Set([...rows.querySelectorAll("details[open]")].map(d=>d.dataset.asset));
+  const e=escapeHtml, all=state.data.assets, key=filter.value;
+  const visible=all.filter(a=>{
+    const view=a.operation_view, checks=Object.values(view?.risk_checks||{});
+    if(key==="ready")return view?.entry_ready===true;
+    if(key==="alert")return checks.some(c=>c.status==="alert");
+    if(key==="unavailable")return checks.length!==2||checks.some(c=>c.status==="unavailable");
+    return true;
+  });
+  document.querySelector("#operationCount").textContent=`显示 ${visible.length} / ${all.length} 个品种`;
+  filter.onchange=renderOperation;
+  rows.innerHTML=visible.map(a=>{
+    const v=a.operation_view, url=`asset.html?id=${encodeURIComponent(a.id)}`;
+    const assetTitle=`<a class="audit-asset" href="${url}">${e(a.short_name||a.name)} <small>${e(a.symbol)}</small></a>`;
+    if(a.status==="missing"||!v?.risk_checks)return `<article class="audit-card" data-asset="${e(a.id)}">${assetTitle}<p>逐项核验待更新 · ${e(a.status==="missing"?"行情缺失":"此快照尚无完整核验记录")}</p></article>`;
+    const votes=v.votes, checks=v.risk_checks, spread=v.calendar_spread||{};
+    const voteCell=(title,vote)=>`<div class="audit-vote"><small>${e(title)}</small><b>${e(vote.label)}</b><span>${e(vote.detail)}</span></div>`;
+    const observed=[checks.momentum,checks.positioning];
+    const flags=observed.map(r=>`<div class="audit-reading ${e(r.status)}"><small>${e(r.name)}</small><b>${e(r.label)}</b></div>`).join("");
+    const blockers=(v.conflicts||[]).map(r=>`<li>${e(r)}</li>`).join("");
+    const spreadDetail=spread.near_symbol&&spread.far_symbol?`${spread.near_symbol} − ${spread.far_symbol} = ${fmt(spread.spread,a.decimals)} · ${spread.as_of||"时刻待核"}`:"缺少可比近远月报价";
+    const oi=a.trend_diagnostics?.oi_week_pct, capitalOk=v.capital_alignment!=="待核";
+    const flowLabel=v.capital_alignment==="确认"?"同向参考":v.capital_alignment;
+    const preview=[v.calendar_alignment==="风险提示"?"月差背离":"",flowLabel==="背离"?"价格与总持仓背离":""].filter(Boolean).join(" · ");
+    return `<article class="audit-card" data-asset="${e(a.id)}">
+      <header>${assetTitle}<span class="audit-action ${v.entry_ready?"ready":""}">${e(v.action)}</span><small>日K ${e(a.daily_date||"待核")}${a.status==="stale"?" · 盘中行情陈旧":""}</small></header>
+      <div class="audit-votes">${voteCell("① 技术方向与强度",votes.technical)}${voteCell("② 适配方法目标",votes.method)}${voteCell("③ 风险调整趋势",votes.trend)}${voteCell("④ 波动仓位",votes.volatility)}</div>
+      ${blockers?`<div class="audit-blockers"><b>未达开仓条件</b><ul>${blockers}</ul></div>`:'<p class="audit-pass">达到研究开仓条件 · 同向延续不等于再次开仓</p>'}
+      <div class="audit-readings" aria-label="两项非方向风险观察">${flags}</div>
+      <details data-asset="${e(a.id)}" ${opened.has(a.id)?"open":""}><summary>读数、资金与月差${preview?` <strong>· ${e(preview)}</strong>`:""}</summary>
+        <p>${e(checks.momentum.name)}：${e(checks.momentum.detail)}</p><p>${e(checks.positioning.name)}：${e(checks.positioning.detail)}</p>
+        <p>资金结构（${e(flowLabel)}）：${e(v.capital_reference)}${capitalOk?` · 20日价格 ${pct(a.returns?.month)} / 5日总持仓 ${pct(oi)}`:""}。</p>
+        <p>近月月差（${e(v.calendar_alignment)}）：${e(v.calendar_reference)} · ${e(spreadDetail)}。</p><a href="${url}">查看该品种的方法与回测 →</a>
+      </details></article>`;
+  }).join("")||'<p class="empty-detail">当前筛选没有符合的品种。</p>';
 }
 function opportunityDiagnostics(asset) {
   const readings = asset.trend_diagnostics;

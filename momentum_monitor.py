@@ -1436,14 +1436,27 @@ def update_strategy_forward_watch(
 
 
 def build_operation_research_view(asset: dict[str, Any]) -> dict[str, Any]:
-    """Expose four auditable votes and every blocker instead of short-circuiting."""
+    """Separate research direction, risk budget and non-voting observations."""
     signal = asset.get("signal", "neutral")
     technical_side = 1 if signal in ("long", "watch_long") else -1 if signal in ("short", "watch_short") else 0
     hard_signal = signal in ("long", "short")
     selected = asset.get("strategy_selection", {}).get("selected")
-    method_side = int(selected.get("latest_target") or 0) if selected else 0
-    risk_adjusted = float(asset.get("trend_quality", {}).get("risk_adjusted_trend") or 0)
-    trend_side = 1 if risk_adjusted >= 0.25 else -1 if risk_adjusted <= -0.25 else 0
+    method_target = selected.get("latest_target") if selected else None
+    method_side = int(method_target or 0)
+    method_detail = "最近一年没有方法通过硬门槛"
+    if selected:
+        method_detail = selected["name"]
+        if selected.get("trades") is not None and selected.get("sharpe") is not None:
+            method_detail += f" · {selected['trades']}笔 · Sharpe {selected['sharpe']:.2f}"
+        if selected.get("key") == "risk_adjusted_trend":
+            method_detail += " · 与③共用20日趋势"
+        elif selected.get("key") in ("daily_four_factor", "four_factor_fib_atr"):
+            method_detail += " · 与①共用日线四因子"
+    trend = asset.get("trend_quality", {})
+    risk_adjusted = trend.get("risk_adjusted_trend")
+    if risk_adjusted is not None and (not math.isfinite(risk_adjusted) or trend.get("volatility_20d_pct") == 0):
+        risk_adjusted = None
+    trend_side = 0 if risk_adjusted is None else 1 if risk_adjusted >= 0.25 else -1 if risk_adjusted <= -0.25 else 0
     calendar_spread = asset.get("calendar_spread", {})
     spread_side = int(calendar_spread.get("structure_side") or 0)
     spread_labels = {
@@ -1468,27 +1481,36 @@ def build_operation_research_view(asset: dict[str, Any]) -> dict[str, Any]:
     conflicts: list[str] = []
     risk_warnings: list[str] = []
     diagnostics = asset.get("trend_diagnostics", {})
-    for key in ("momentum", "positioning"):
-        reading = diagnostics.get(key, {})
-        if reading.get("alert"):
+    same_close = bool(diagnostics.get("date") and diagnostics["date"] == str(asset.get("daily_date", ""))[:10])
+    risk_checks = {}
+    for key, title in (("momentum", "PPO 柱动能"), ("positioning", "布林 %B × 品种总持仓")):
+        reading = diagnostics.get(key) if same_close else None
+        incomplete = not reading or (key == "positioning" and (diagnostics.get("oi_week_pct") is None or diagnostics.get("pband") is None))
+        state = "unavailable" if incomplete else "alert" if reading.get("alert") else "clear"
+        risk_checks[key] = {
+            "name": title, "status": state, "label": reading["value"] if reading else "待核",
+            "detail": reading["note"] if reading else "缺少与确认日K同日的指标读数",
+        }
+        if state == "alert":
             risk_warnings.append(f"{reading['value']}（{diagnostics['date']}） · {reading['note']}")
     if not technical_side:
         conflicts.append("综合技术尚未形成明确多空方向")
-    else:
-        if not selected:
-            conflicts.append("没有适配方法通过最近一年交易数、收益与Sharpe门槛")
-        elif method_side == 0:
-            conflicts.append(f"适配方法“{selected['name']}”当前为空仓")
-        elif method_side != technical_side:
-            conflicts.append(
-                f"适配方法“{selected['name']}”{side_labels[method_side]}，与{signal_labels.get(signal, '技术方向')}相反"
-            )
-        if trend_side == 0:
-            conflicts.append(f"20日风险调整趋势{risk_adjusted:+.2f}，未达到±0.25确认阈值")
-        elif trend_side != technical_side:
-            conflicts.append(
-                f"20日风险调整趋势{risk_adjusted:+.2f}（{side_labels[trend_side]}），与{signal_labels.get(signal, '技术方向')}相反"
-            )
+    elif not hard_signal:
+        conflicts.append("技术信号仍为观察级，尚未达到开仓强度")
+    if not selected:
+        conflicts.append("没有适配方法通过最近一年交易数、收益与Sharpe门槛")
+    elif method_target is None:
+        conflicts.append(f"适配方法“{selected['name']}”缺少当期目标")
+    elif method_side == 0:
+        conflicts.append(f"适配方法“{selected['name']}”当前目标为空仓")
+    elif technical_side and method_side != technical_side:
+        conflicts.append(f"适配方法“{selected['name']}”{side_labels[method_side]}，与{signal_labels.get(signal)}相反")
+    if risk_adjusted is None:
+        conflicts.append("20日风险调整趋势缺少有效收益或波动读数")
+    elif trend_side == 0:
+        conflicts.append(f"20日风险调整趋势{risk_adjusted:+.2f}，未达到±0.25确认阈值")
+    elif technical_side and trend_side != technical_side:
+        conflicts.append(f"20日风险调整趋势{risk_adjusted:+.2f}（{side_labels[trend_side]}），与{signal_labels.get(signal)}相反")
     if multiplier <= 0:
         conflicts.append("波动率仓位票不可用，暂不允许配置仓位")
     elif multiplier < 1:
@@ -1530,28 +1552,32 @@ def build_operation_research_view(asset: dict[str, Any]) -> dict[str, Any]:
         flow_alignment = "确认" if capital == "trend_short" else "背离" if capital in ("trend_long", "warn_short") else "中性"
     else:
         flow_alignment = "仅供参考"
+    capital_reference = capital_labels.get(capital, capital_labels["divergence"])
+    if not same_close or diagnostics.get("oi_week_pct") is None or asset.get("returns", {}).get("month") is None:
+        flow_alignment, capital_reference = "待核", "缺少同期价格或可比的品种总持仓"
     if flow_alignment == "背离":
         risk_warnings.append(f"价格×品种总持仓显示“{capital_labels.get(capital, capital_labels['divergence'])}”，仅作资金结构风险参考")
-    reason_parts = (["技术方向、适配方法与20日风险调整趋势一致"] if aligned else conflicts) + risk_warnings
+    reason_parts = (["技术方向、适配方法与20日风险调整趋势一致"] if aligned else []) + conflicts + risk_warnings
     reason = "；".join(reason_parts) if reason_parts else "等待有效输入"
     votes = {
         "technical": {
             "name": "技术方向", "side": technical_side,
             "label": signal_labels.get(signal, "数据缺失"),
-            "detail": "日线四因子 + 周线/60分钟确认",
+            "detail": "已达开仓强度" if hard_signal else "观察级，未达开仓强度" if technical_side else "方向未形成",
         },
         "method": {
             "name": "适配方法", "side": method_side if selected else None,
-            "label": side_labels[method_side] if selected and method_side else "空仓" if selected else "无可靠方法",
-            "detail": selected["name"] if selected else "最近一年没有方法通过硬门槛",
+            "label": side_labels[method_side] if method_side else "空仓" if method_target is not None else "目标待核" if selected else "无可靠方法",
+            "detail": method_detail,
         },
         "trend": {
             "name": "风险调整趋势", "side": trend_side,
-            "label": side_labels[trend_side], "detail": f"20日趋势/波动率 = {risk_adjusted:+.2f}",
+            "label": side_labels[trend_side] if risk_adjusted is not None else "待核",
+            "detail": f"20日趋势/波动率 = {risk_adjusted:+.2f}" if risk_adjusted is not None else "收益或波动读数不可用",
         },
         "volatility": {
             "name": "波动仓位", "side": None,
-            "label": f"上限{multiplier * 100:.0f}%" if multiplier > 0 else "不可用",
+            "label": f"基准目标 × {multiplier:.2f}" if multiplier > 0 else "不可用",
             "detail": regime_text,
         },
     }
@@ -1560,10 +1586,11 @@ def build_operation_research_view(asset: dict[str, Any]) -> dict[str, Any]:
         "risk_adjusted_trend": risk_adjusted, "trend_side": trend_side,
         "calendar_reference": spread_labels.get(calendar_spread.get("structure"), "近月月差缺失"),
         "calendar_alignment": spread_alignment, "calendar_spread": calendar_spread,
-        "selected_method": selected, "capital_reference": capital_labels.get(capital, capital_labels["divergence"]),
+        "selected_method": selected, "capital_reference": capital_reference,
         "capital_alignment": flow_alignment, "position_multiplier": multiplier,
         "votes": votes, "conflicts": conflicts, "risk_warnings": risk_warnings, "aligned": aligned,
-        "priority": "四票逐项展示：技术方向、适配方法、风险调整趋势决定可执行方向，波动率决定仓位上限；近月月差与价格×总持仓只作风险提示。",
+        "entry_ready": bool(aligned and hard_signal), "risk_checks": risk_checks,
+        "priority": "技术强度、达标方法目标与20日趋势核验方向；波动只缩放仓位。PPO 柱、布林 %B × 总持仓、月差和资金结构不参与方向投票。",
     }
 
 
@@ -3213,7 +3240,7 @@ def scan_once() -> dict[str, Any]:
             "methodology": {
                 "bar": "双轨日K：盘中以真实5分钟OHLC聚合当日形成中日K并实时试算；已确认日线四因子仍为正式方向票，周线和60分钟确认趋势",
                 "factors": "mom5超过±3% / 突破20日高低 / 收盘相对MA20 / 日线RSI14区间",
-                "decision": "操作总结逐项展示四票：综合技术方向、品种适配方法、20日风险调整趋势决定可执行方向，波动率决定仓位上限；全部冲突与限制同时展示。近月月差与价格×总持仓只作风险参考，不进入方向投票",
+                "decision": "操作总结核验技术强度、达标方法目标、20日风险调整趋势与波动仓位；PPO 柱和布林 %B × 总持仓逐项列示，另附月差与资金结构，均不据此反向或执行交易",
                 "execution": "交易时段约每15分钟刷新当日形成中日K；15:00后先显示收盘观测值并在15:20、15:27、15:47及16:10复核日线源。回测、模拟盘与正式方向票只使用已确认收盘K线",
                 "capital_structure": "价格上涨且总持仓增加归为多头增仓；价格下跌且总持仓增加归为空头增仓；上涨缩仓提示警惕追多，下跌缩仓提示警惕追空。该分类只描述价格与总持仓组合，不判定多空持仓归属",
                 "trend_quality": "20日收益率刻画中期趋势，3日收益率相对20日趋势的绝对比例刻画短期噪音；20日收益率除以20日同期限波动率得到风险调整后趋势",

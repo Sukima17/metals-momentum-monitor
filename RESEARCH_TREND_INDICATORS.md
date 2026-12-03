@@ -19,3 +19,11 @@
 CFTC 的分项商品报告披露资金管理者等组别的多仓、空仓和部分组别的套利仓。一个可复核的量是**组别净仓占总持仓比**：`100 × (该组多仓 − 该组空仓) / 同报告总持仓`，不把套利仓当作单边仓。另一个量是 **COT Index**：在固定回看窗口，以组别净仓计算 `100 × (本期净仓 − 窗口最低净仓) / (窗口最高净仓 − 窗口最低净仓)`。后者是极差位置，不是历史排名百分位，也不是该组占市场的份额；若极差为零则无定义。两项结合可区分“相对自身历史偏多”与“绝对净多”：长期净空的组别亦可处于自身历史高点。[CFTC 报告说明](https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm) · [组别净仓占比与 COT Index 源码](https://github.com/bobbynhub/cot-dashboard/blob/0fd1a690ca7f1afa3b747ea939fb75d39360612c/site/app.mjs#L2-L21)
 
 以上分组指标仅为对照，未接入看板。不能用美国某市场的周报或国内品种总 OI 代填国内市场的交易者分类；要判断持仓拥挤，需同市场、同范围、同口径的分组多空仓与足够历史，并按报告**实际发布时间**回放，不能从持仓统计日提前使用报告。[CFTC 发布与报告口径](https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm)
+
+## 4. 操作清单的源码对照：触发、仓位和退出分别判断
+
+- **入场是事件，不是每天重复的方向标签。** vn.py 的 DoubleMa 默认用 10/20 期简单均线；快线必须从上一根严格低于慢线变为本根严格高于慢线（下穿反之），才按已有仓位提交开仓或反手委托。如果两根都在慢线上方，即使趋势仍偏多，也没有新的金叉。[默认参数](https://github.com/vnpy/vnpy_ctastrategy/blob/7a8768de9784dda35a7b261a7ade1dbfbff50919/vnpy_ctastrategy/strategies/double_ma_strategy.py#L20-L23) · [交叉及委托条件](https://github.com/vnpy/vnpy_ctastrategy/blob/7a8768de9784dda35a7b261a7ade1dbfbff50919/vnpy_ctastrategy/strategies/double_ma_strategy.py#L76-L99)
+- **触轨与退出可以是两套条件。** vn.py 的 BollChannel 在 15 分钟线上，空仓且 CCI 为正时在上轨挂买入停止单，为负时在下轨挂卖空停止单，默认一手；有持仓时另按持仓阶段高点减 ATR 倍数（多）或低点加 ATR 倍数（空）挂退出单。这个例子用通道等突破，并不把上轨当作天然卖点。[参数](https://github.com/vnpy/vnpy_ctastrategy/blob/7a8768de9784dda35a7b261a7ade1dbfbff50919/vnpy_ctastrategy/strategies/boll_channel_strategy.py#L20-L25) · [入场与退出分支](https://github.com/vnpy/vnpy_ctastrategy/blob/7a8768de9784dda35a7b261a7ade1dbfbff50919/vnpy_ctastrategy/strategies/boll_channel_strategy.py#L90-L124)
+- **同一方向不等于同一手数。** pysystemtrade 把目标日现金波动除以单份合约以账户货币计的日波动，再乘以标准化的组合预测，得到单品种子系统的原始目标仓位；在目标与预测不变时，单份合约波动越高，原始目标手数绝对值越小。这一步不是最终组合仓位或下单手数。[波动缩放因子](https://github.com/pst-group/pysystemtrade/blob/bbf5cf823e16be1cca27493a94099eb8cf33f6e7/systems/positionsizing.py#L195-L203) · [子系统目标仓位](https://github.com/pst-group/pysystemtrade/blob/bbf5cf823e16be1cca27493a94099eb8cf33f6e7/systems/positionsizing.py#L122-L133)
+
+**本看板怎么用：**读到“上行动能减弱／上轨外增仓”时，空仓者先问原定入场条件是否真的触发，持仓者按原定仓位与退出规则复核；下行按相反方向读。警示本身既不发起委托，也不移动止损。这些源码展示的是不同环节如何分工，不是对本看板日线组合、参数或收益的验证。
