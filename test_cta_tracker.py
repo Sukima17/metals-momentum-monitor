@@ -1,16 +1,24 @@
 from datetime import date, datetime
 import unittest
 
-from cta_tracker import apply_anchor, check_prior_sessions, closed_through, observed_closes, positions
+from cta_tracker import apply_reports, check_prior_sessions, closed_through, observed_closes, positions
 
 
 class CtaTests(unittest.TestCase):
     def test_anchor_clips_each_step_and_stops_at_an_unverifiable_change(self):
-        rows=[dict(date=f"2026-11-{d}",change=move) for d,move in
+        rows=[dict(date=f"2026-11-{d}",change=move,net=0) for d,move in
               [(20,0),(23,0),(24,-25),(25,12.5),(26,None),(27,25)]]
-        apply_anchor(rows,{"end":"2026-11-23","net":-91})
+        apply_reports(rows,[{"issue":"2026-11-23","end":"2026-11-23","net":-91}],set())
         self.assertEqual([r.get("tracked") for r in rows],[None,-91,-100,-87.5,None,None])
         self.assertEqual([r.get("trackedChange") for r in rows],[None,None,-9,12.5,None,None])
+
+    def test_reports_activate_only_after_publication_and_respect_local_holidays(self):
+        rows=[dict(date=f"2026-11-{d}",change=10,net=0) for d in (20,23,24,25,27,30)]
+        reports=[dict(issue="2026-11-24",end="2026-11-20",net=-70),
+                 dict(issue="2026-11-30",end="2026-11-26",net=30)]
+        apply_reports(rows,reports,{r["date"] for r in rows})
+        self.assertEqual([r.get("tracked") for r in rows],[None,None,-50,-40,-30,50])
+        self.assertEqual(rows[-1]["trackedChange"],10)
 
     @staticmethod
     def series(prices):
