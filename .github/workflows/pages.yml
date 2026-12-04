@@ -42,6 +42,7 @@ jobs:
             state/strategy_forward_watch.json
             state/signal_state.json
             state/cloud_latest.json
+            state/cta-last-good.json
             state/raw
           key: paper-ledger-${{ github.run_id }}
           restore-keys: paper-ledger-
@@ -66,6 +67,8 @@ jobs:
         run: python momentum_monitor.py --scan
       - name: Verify portfolio continuity and dashboard coverage
         run: python tools/verify_release_snapshot.py built
+      - name: Refresh close-based CTA estimates
+        run: python cta_tracker.py
       - name: Preserve latest cloud snapshot
         run: mkdir -p state && cp dist/latest.json state/cloud_latest.json
       - name: Save paper-trading ledger
@@ -76,6 +79,7 @@ jobs:
             state/strategy_forward_watch.json
             state/signal_state.json
             state/cloud_latest.json
+            state/cta-last-good.json
             state/raw
           key: paper-ledger-${{ github.run_id }}
       - uses: actions/configure-pages@v5
