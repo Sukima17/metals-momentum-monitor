@@ -213,7 +213,7 @@ def build(offline=False, portable=None):
     with ThreadPoolExecutor(max_workers=4) as pool:
         assets = list(pool.map(lambda a: build_asset(a, now, offline), market_registry()))
     check_prior_sessions(assets)
-    cache=STATE_DIR/"cta-last-good.json"
+    cache=STATE_DIR/"raw"/"cta-last-good.json"
     if cache.exists():
         previous=json.loads(cache.read_text("utf8"))
     elif (DIST/"cta-data.js").exists():
