@@ -3,6 +3,28 @@ const CtaCharts = (() => {
   const number = value => Number.isFinite(value) ? value.toLocaleString("en-US",{maximumFractionDigits:4}) : "—";
   const signed = (value, unit="") => Number.isFinite(value) ? (value>0?"+":"")+number(value)+unit : "—";
   const f = n => n.toFixed(2);
+  function reading(date,row,report){
+    const parts=[date+"。"];
+    if(row){
+      const move=row.priceChange;
+      parts.push("收盘价 "+number(row.close)+(move==null?"。":move===0?"，与上一可比交易日持平。":"，较上一可比交易日"+(move>0?"上涨 ":"下跌 ")+number(Number(Math.abs(move).toFixed(2)))+"%。"));
+      if(row.net==null)parts.push("有效收盘价尚未积满 128 个，仓位和趋势带留空。");
+      else {
+        const position=row.net===0?"为中性":(row.net>0?"净多 ":"净空 ")+number(Math.abs(row.net))+"%";
+        parts.push("八规则模型"+position+"。");
+        if(row.change){
+          const prior=row.net-row.change;
+          const action=prior*row.net<0?(row.net>0?"由净空转为净多":"由净多转为净空"):
+            row.net===0?"回到中性":row.net>0?(row.change>0?"增加多头敞口":"减少多头敞口"):(row.change>0?"减少空头敞口":"增加空头敞口");
+          parts.push("较前一可比交易日"+action+"，净仓位变化 "+signed(row.change)+" 个百分点。");
+        }else if(row.change===0)parts.push("净仓位与上一可比交易日持平。");
+        const sums=CtaSignals.sums(row);
+        if(sums)parts.push("短、中、长期依次"+sums.map(v=>v>0?"偏多":v<0?"偏空":"中性").join("、")+"。");
+      }
+    }else parts.push("该市场当天没有收盘价。");
+    if(report)parts.push(report.issue+" 发布的 Kpler 报告给出的截止日仓位为 "+signed(report.net,"%")+"。");
+    return parts.join("");
+  }
   function chart(asset, asOf, months, priceMode) {
     const card=document.createElement("article");
     card.className="panel cta-chart"; card.dataset.symbol=asset.symbol;
@@ -15,7 +37,7 @@ const CtaCharts = (() => {
     const dates=[...new Set([...byDate.keys(),...marks.keys()])].sort();
     const latest=rows.at(-1);
     card.innerHTML='<div class="section-head"><div><p class="eyebrow">'+asset.exchange+'</p><h2 class="chart-title">'+asset.name+'</h2></div><span class="chart-code">'+asset.symbol+'</span></div>';
-    if(!dates.length){card.insertAdjacentHTML("beforeend",'<p class="subtitle">No observations in this window.</p>');return card}
+    if(!dates.length){card.insertAdjacentHTML("beforeend",'<p class="chart-explanation">所选区间没有行情或报告读数。</p>');return card}
     const candles=priceMode==="candle"&&rows.some(r=>Number.isFinite(r.high));
     const priceValues=rows.flatMap(r=>candles&&r.high!=null?[r.low,r.high]:[r.close]);
     const low=priceValues.length?Math.min(...priceValues):0, high=priceValues.length?Math.max(...priceValues):1;
@@ -77,12 +99,18 @@ const CtaCharts = (() => {
     }
     for(const [key,path] of heat){const [fill,opacity]=key.split("|");svg+='<path d="'+path+'" fill="'+fill+'" opacity="'+opacity+'"/>'}
     svg+=dots+'<line class="guide" y1="24" y2="306"/><circle class="hover-price" r="3.4" fill="var(--text)" stroke="white"/><circle class="hover-net" r="3.4" fill="var(--blue)" stroke="white"/></svg>';
-    card.insertAdjacentHTML("beforeend",'<div class="chart-meta">'+dates[0]+' to '+dates.at(-1)+' · '+(candles?'Daily OHLC':'Daily close')+'</div><div class="chart-plot" tabindex="0" role="group" aria-label="Inspect '+asset.name+' daily observations">'+svg+'</div><div class="legend"><span><i class="raw"></i>Eight-rule exposure</span>'+(asset.reports.length?'<span><i class="tracked"></i>Report-anchored</span><span><i class="reference"></i>Kpler reading</span>':'')+'</div><output class="readout"></output>');
+    card.insertAdjacentHTML("beforeend",'<div lang="en" class="chart-meta">'+dates[0]+' to '+dates.at(-1)+' · '+(candles?'Daily OHLC':'Daily close')+'</div><div lang="en" class="chart-plot" tabindex="0" role="group" aria-label="Inspect '+asset.name+' daily observations">'+svg+'</div><div lang="en" class="legend"><span><i class="raw"></i>Eight-rule exposure</span>'+(asset.reports.length?'<span><i class="tracked"></i>Report-anchored</span><span><i class="reference"></i>Kpler reading</span>':'')+'</div><output lang="en" class="readout"></output>');
     const model=rows.filter(r=>r.net!=null), first=model[0], last=model.at(-1);
     const ret=rows.length>1?(latest.close/rows[0].close-1)*100:null;
     const move=model.length>1?last.net-first.net:null;
     const basis=asset.symbol==="HRC"?"Yahoo Finance · continuous futures":asset.symbol==="FEF"?"Sina · continuous futures":asset.basis==="CFD"?"Sina · CFD proxy":"Sina · main continuous futures";
-    card.insertAdjacentHTML("beforeend",'<div class="chart-summary"><span>Window price <b>'+signed(ret,"%")+'</b></span><span>Model change <b>'+signed(move," pp")+'</b></span></div><p class="chart-source"><a target="_blank" rel="noreferrer" href="'+asset.source+'">'+basis+'</a> · '+rows.length+' closes · '+reports.length+' Kpler readings'+(first&&rows[0]?.date<first.date?' · Model starts '+first.date:'')+(asset.symbol==="XPD"?' · Kpler venue unspecified':'')+'</p>');
+    card.insertAdjacentHTML("beforeend",'<div lang="en" class="chart-summary"><span>Window price <b>'+signed(ret,"%")+'</b></span><span>Model change <b>'+signed(move," pp")+'</b></span></div><p lang="en" class="chart-source"><a target="_blank" rel="noreferrer" href="'+asset.source+'">'+basis+'</a> · '+rows.length+' closes · '+reports.length+' Kpler readings'+(first&&rows[0]?.date<first.date?' · Model starts '+first.date:'')+(asset.symbol==="XPD"?' · Kpler venue unspecified':'')+'</p>');
+    const explanation=document.createElement("p");
+    explanation.className="chart-explanation";
+    explanation.textContent="上图看价格，下图以零线区分净多与净空。红绿柱对应八规则模型，底部三条色带依次对应短、中、长期。"+(reports.length?"蓝线跟踪上期报告后的模型变化，金色圆点表示报告读数。":"当前窗口没有可对照的报告点。");
+    const insight=document.createElement("p");
+    insight.className="chart-insight";
+    card.append(explanation,insight);
     const plot=card.querySelector(".chart-plot"), output=card.querySelector("output");
     let index=n-1;
     function inspect(i){
@@ -94,6 +122,7 @@ const CtaCharts = (() => {
         if(Number.isFinite(v)){dot.setAttribute("cx",px);dot.setAttribute("cy",scale(v))}
       }
       output.dataset.date=date;
+      insight.textContent=reading(date,r,mark);
       output.textContent=date+' · Close '+number(r?.close)+' '+asset.unit+' ('+signed(r?.priceChange,'%')+')'+
         (candles&&r?.open!=null?' · O/H/L '+[r.open,r.high,r.low].map(number).join(' / '):'')+
         ' · Model '+signed(r?.net,'%')+' ('+signed(r?.change,' pp')+')'+

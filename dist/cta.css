@@ -4,3 +4,27 @@
 .cta-position-table{min-width:0;table-layout:fixed}.cta-position-table th:first-child{width:37%}.cta-position-table td:first-child{white-space:normal}.cta-pair>*,.cta-gallery>*{min-width:0}.cta-position-table tr.selected td{background:var(--blue-soft)}
 .horizon-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.horizon-card{border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--soft);min-width:0}.horizon-card>div{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px}.horizon-card strong{font-variant-numeric:tabular-nums}.horizon-card p,.horizon-card li,.sizing-box p{font-size:12px;line-height:1.45}.horizon-card p,.horizon-card small,.sizing-box p{color:var(--muted)}.horizon-card ul{list-style:none;padding:0;margin:0}.horizon-card li{padding:7px 0;border-top:1px solid var(--line)}.horizon-card li span{float:right}.horizon-card small{display:block;clear:both;font-size:11px}.sizing-head{margin:13px 0 6px}.sizing-head h3{margin:0}.sizing-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.sizing-metrics>div{padding:9px;background:var(--soft);border:1px solid var(--line);border-radius:6px}.sizing-metrics small,.sizing-metrics b{display:block}.sizing-metrics small{color:var(--muted);font-size:11px}.sizing-metrics b{font-variant-numeric:tabular-nums}.signal-scroll{max-height:340px}.signal-table{min-width:760px}.signal-table th:last-child,.signal-table td:last-child{text-align:left}.signal-table .buy,.signal-table .sell{font-weight:650}.cta-controls button{align-self:end;min-height:30px;cursor:pointer}#signals .subtitle,#ruleDate{margin:6px 0 12px;font-size:12px}
 @media(max-width:760px){.horizon-grid{grid-template-columns:1fr}.sizing-metrics{grid-template-columns:1fr 1fr}}
+
+.cta-page main{max-width:1480px;margin:0 auto;padding:0 clamp(16px,3.2vw,48px) 44px}
+.cta-page [hidden]{display:none!important}
+.cta-header{display:flex;align-items:flex-end;justify-content:space-between;gap:18px 28px;padding:22px 0 18px;border-bottom:1px solid var(--line)}
+.cta-heading{min-width:0}
+.cta-home,.cta-context a,.method-links a,.audit-downloads a{color:var(--blue)}
+.cta-home{display:inline-flex;align-items:center;gap:6px;font-size:13px;text-decoration:none;margin-bottom:9px}
+.cta-home:hover,.cta-tabs a:hover{text-decoration:underline}
+.cta-header h1{margin:0;color:var(--text);font-size:clamp(23px,2.4vw,34px);line-height:1.16;letter-spacing:-.035em}
+.cta-tabs{display:flex;flex-wrap:wrap;gap:3px;padding:4px;border-radius:10px;border:1px solid var(--line);background:var(--soft)}
+.cta-tabs a{display:flex;align-items:center;justify-content:center;padding:7px 11px;border-radius:6px;color:var(--text);font-size:13px;font-weight:600;line-height:1.4;text-decoration:none;white-space:nowrap}
+.cta-tabs a[aria-current]{background:var(--blue);color:white}
+.cta-context{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px 16px;margin:12px 0 16px;color:var(--muted);font-size:13px}
+.cta-context b{font-variant-numeric:tabular-nums;font-weight:500}
+.chart-explanation,.chart-insight,.audit-summary,.method-panel p,.sizing-box p{line-height:1.75}
+.chart-explanation,.chart-insight{font-size:13px;color:var(--text);margin:9px 0 0}
+.chart-explanation b,.chart-insight b{color:var(--text)}
+.chart-insight{padding:8px 10px;background:var(--soft);border-left:3px solid var(--blue);border-radius:4px}
+.method-panel h3{margin:18px 0 5px;font-size:15px}.method-panel p{max-width:92ch;margin:7px 0}
+.method-links,.audit-downloads{display:flex;flex-wrap:wrap;gap:6px 16px}.audit-downloads{margin-left:auto}
+.cta-page :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.audit-proof figcaption{line-height:1.65;margin-top:5px}
+@media(max-width:840px){.cta-header{align-items:flex-start;flex-direction:column;gap:12px}.cta-tabs{align-self:flex-end}}
+@media(max-width:550px){.cta-page main{padding:0 12px 32px}.cta-header{padding:14px 0 12px}.cta-tabs{align-self:stretch;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.cta-tabs a{padding:7px 5px}.audit-downloads{margin-left:0}.cta-context{font-size:12px}}

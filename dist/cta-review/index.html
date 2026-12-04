@@ -1,9 +1,58 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>CTA Position Audit · Commodity Momentum Model</title><link rel="stylesheet" href="../styles.css?v=cta-history-2"><link rel="stylesheet" href="../cta.css?v=2"></head><body>
-<aside class="rail"><div class="brand"><span class="brand-mark">M</span><div><b>Momentum Model</b><small>COMMODITY RESEARCH</small></div></div><nav aria-label="Research directory"><a class="nav-item nav-link" href="../index.html"><span>01</span> Dashboard</a><a class="nav-item nav-link" href="../cta.html"><span>02</span> CTA Position Tracker</a><a class="nav-item nav-link" href="../cta.html#signals"><span>03</span> Trend Signals</a><a class="nav-item nav-link" href="../cta.html#chartbook"><span>04</span> Instrument Charts</a><a class="nav-item nav-link active" aria-current="page" href="#overview"><span>05</span> Position Audit</a><a class="nav-item nav-link" href="#methods"><span>06</span> Methodology</a></nav></aside>
-<main><header class="topbar" id="overview"><div><p class="eyebrow">COMMODITY MOMENTUM / MODEL VALIDATION</p><h1>CTA Position Audit</h1><p class="subtitle">14 dated Kpler reports · 13 consecutive intervals · July 30 to November 30, 2026</p></div><div class="top-actions"><a class="asset-page-link" href="period-detail.csv" download>Period detail CSV</a><a class="asset-page-link" href="instrument-summary.csv" download>Instrument summary CSV</a></div></header>
-<div class="cta-controls panel"><label>Model<select id="mode"><option value="rolling">Daily tracker</option><option value="origin">Origin-only forecast</option></select></label><label>Coverage<select id="scope"><option value="core">23 core markets</option><option value="all">All 26 markets</option><option value="extended">3 extended markets</option></select></label><label>Change horizon<select id="horizon"><option value="interval">Between reports</option><option value="day">Final day only</option></select></label></div><section class="signal-strip cta-stats" id="stats"></section>
-<section class="panel"><div class="section-head"><div><p class="eyebrow">FORECAST QUALITY</p><h2>Mean absolute position error</h2></div></div><div id="timeline" class="audit-plot"></div><output class="readout" id="chartTip"></output></section>
-<section class="panel" id="detail"><div class="section-head"><h2>Forecast versus report</h2><span class="scope-note" id="detailCount"></span></div><div class="audit-toolbar"><label>Report <select id="issue"></select></label><label>Instrument <select id="asset"></select></label><label>Outcome <select id="event"></select></label></div><div class="audit-scroll" tabindex="0"><table class="audit-table" id="records"></table></div></section>
-<section class="panel"><div class="section-head"><h2>Errors by instrument</h2></div><p class="audit-summary">All report intervals in the selected scope. Select a market to inspect its records.</p><div class="audit-scroll" tabindex="0"><table class="audit-table" id="assets"></table></div></section>
-<section class="panel"><div class="section-head"><h2>Reported positions and forecast archive</h2><label class="mini-label">Comparison report<select id="proofIssue"></select></label></div><p class="audit-summary">Charts are redrawn from the verified report values. Select a chart for a larger view.</p><div class="audit-proof" id="proof"></div><div id="archive" class="audit-summary"></div></section>
-<section class="panel method-panel" id="methods"><h2>Audit methodology</h2><p>The origin forecast adds the last available daily model change once to the previous reported position. The hold comparator keeps the previous report unchanged. The daily tracker starts from that report and adds each subsequent model change, capped at ±100%. Forecasts were archived before scoring the next report in this historical replay. The underlying daily prices were retained on December 4, 2026.</p><p>Signed error equals estimate minus reported exposure. A miss means the report moved while the estimate held. A false alarm means only the estimate moved. Opposing moves count as wrong direction. Between-report changes compare the two printed positions; final-day changes use the report’s daily-change column. A missing market close excludes that daily comparison. All changes and errors are in percentage points (pp).</p><p>The November 30 report ends on November 27. On the 23 core markets the daily tracker had 14.48 pp of mean absolute error that interval. SHFE tin stayed at −64% while the report reached −100%; steel rebar recovered to −7% versus the reported −64%. The charts use the instrument’s reference market; palladium is proxied by XPD where Kpler did not specify a venue. SGX iron ore and US HRC are the other extended markets.</p></section></main><script src="audit-data.js"></script><script src="audit.js?v=2"></script></body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>CTA Position Audit · 商品动量模型</title>
+  <link rel="stylesheet" href="../styles.css?v=cta-history-2">
+  <link rel="stylesheet" href="../cta.css?v=3">
+</head>
+<body class="cta-page"><main>
+  <header class="cta-header" id="overview">
+    <div class="cta-heading">
+      <a class="cta-home" href="../index.html"><span aria-hidden="true">←</span> 返回主页</a>
+      <h1 lang="en">CTA Position Audit</h1>
+    </div>
+    <nav class="cta-tabs" aria-label="CTA 视图" lang="en">
+      <a data-tab="tracker" href="../cta.html#overview">Tracker</a>
+      <a data-tab="signals" href="../cta.html#signals">Trend Signals</a>
+      <a data-tab="charts" href="../cta.html#chartbook">Instrument Charts</a>
+      <a data-tab="audit" href="#overview" aria-current="page">Position Audit</a>
+    </nav>
+  </header>
+  <div class="cta-context"><span>用上一期报告的仓位作起点，对照下一期公布值。当前样本是 2026 年 7 月 30 日至 11 月 30 日的 14 期报告，共 13 个相邻区间。</span><a href="#methods">核验方法</a></div>
+  <div class="cta-controls panel" lang="en">
+    <label>Model<select id="mode"><option value="rolling">Daily tracker</option><option value="origin">Origin-only forecast</option></select></label>
+    <label>Coverage<select id="scope"><option value="core">23 core markets</option><option value="all">All 26 markets</option><option value="extended">3 extended markets</option></select></label>
+    <label>Change horizon<select id="horizon"><option value="interval">Between reports</option><option value="day">Final day only</option></select></label>
+    <div class="audit-downloads"><a class="asset-page-link" href="period-detail.csv" download>逐期明细 CSV</a><a class="asset-page-link" href="instrument-summary.csv" download>分品种汇总 CSV</a></div>
+  </div>
+  <section class="signal-strip cta-stats" id="stats" lang="en"></section>
+  <section class="panel"><div class="section-head"><h2 lang="en">Mean absolute position error</h2></div>
+    <div id="timeline" class="audit-plot" lang="en"></div><output class="readout" id="chartTip" lang="en"></output>
+    <p class="chart-explanation"><b>如何读误差线</b>　纵轴是平均绝对误差，单位为百分点，越低表示越接近报告。蓝线代表当前所选模型，灰线代表直接沿用上一期报告仓位。选取一个日期，可以查看两种方法相差多少。</p>
+    <p class="chart-insight" id="auditReading"></p>
+  </section>
+  <section class="panel" id="detail"><div class="section-head"><h2 lang="en">Forecast versus report</h2><span class="scope-note" id="detailCount"></span></div>
+    <p class="audit-summary">从左到右对照上期起点、本期预测和报告值。误差取模型仓位减报告仓位，负值表示模型更偏空，正值表示模型更偏多。调整下方筛选可逐笔查找漏报和误报。</p>
+    <div class="audit-toolbar" lang="en"><label>Report <select id="issue"></select></label><label>Instrument <select id="asset"></select></label><label>Outcome <select id="event"></select></label></div>
+    <div class="audit-scroll" tabindex="0"><table class="audit-table" id="records" lang="en"></table></div>
+  </section>
+  <section class="panel"><div class="section-head"><h2 lang="en">Errors by instrument</h2></div><p class="audit-summary">按品种汇总所选范围内全部报告区间。平均有符号误差反映长期偏多或偏空，平均绝对误差反映偏差幅度。点击品种可查看构成该结果的记录。</p>
+    <div class="audit-scroll" tabindex="0"><table class="audit-table" id="assets" lang="en"></table></div>
+  </section>
+  <section class="panel"><div class="section-head"><h2 lang="en">Reported positions and forecast archive</h2><label class="mini-label" lang="en">Comparison report<select id="proofIssue"></select></label></div>
+    <p class="audit-summary">两张图均按已核对的报告读数重绘。左栏是净仓位，右栏是单日仓位变化；条形向右为正，向左为负。要看两期之间的变化，请对照两图同一品种的净仓位。点图可放大。</p>
+    <div class="audit-proof" id="proof"></div><div id="archive" class="audit-summary"></div>
+  </section>
+  <section class="panel method-panel" id="methods"><h2>核验方法</h2>
+    <h3>上一期报告能提供什么起点？</h3>
+    <p>只使用起点信息的预测，把当时最近一次可用的模型单日变化加到上期报告仓位上。逐日跟踪则在上期报告仓位基础上，随之后每个有效收盘累加模型变化，逐日限制在 ±100%。对照基准始终持有上期报告仓位。历史回放先保存预测再核对下一期报告，使用的是 2026 年 12 月 4 日留存版本的日线。</p>
+    <h3>命中、漏报和误报分别怎样计算？</h3>
+    <p>报告和模型仓位同向变动记命中（Hit），模型持平而报告变动记漏报（Miss），模型变动而报告持平记误报（False alarm）。两者反向变动单列为方向错误（Wrong direction），两者均持平另列。仓位绝对误差衡量幅度，方向命中只检查符号，一次方向命中仍可能出现较大仓位误差。</p>
+    <p>区间比较使用两期报告的净仓位差；末日比较使用报告的单日变化栏。报告截止日缺少该市场新收盘时，该笔不参与末日比较。变化与误差单位均为百分点。</p>
+    <h3>11 月 30 日一期怎样读？</h3>
+    <p>这期报告的行情截止日是 11 月 27 日。23 个核心市场的逐日跟踪平均绝对误差为 14.48 个百分点。其中沪锡模型停在 −64%，报告降至 −100%。螺纹钢模型回升到 −7%，报告仍为 −64%。钯金使用 XPD 作为报告未注明交易所时的代理；新交所铁矿石和美国热卷也归入扩展市场。</p>
+  </section>
+</main><script src="audit-data.js"></script><script src="audit.js?v=3"></script></body></html>

@@ -32,20 +32,33 @@
     }
     points.forEach((p,i)=>svg+='<text x="'+x(i)+'" y="149" text-anchor="middle">'+p.d.slice(5)+'</text>');
     $("timeline").innerHTML=svg+"</svg>";
-    const show=i=>{const p=points[i];$("chartTip").textContent=p.d+" · Model (blue) "+fmt(p.m)+" pp · Hold (grey) "+fmt(p.b)+" pp · "+p.n+" observations"};
+    const show=i=>{
+      const p=points[i];
+      $("chartTip").textContent=p.d+" · Model (blue) "+fmt(p.m)+" pp · Hold (grey) "+fmt(p.b)+" pp · "+p.n+" observations";
+      if(!p.n){$("auditReading").textContent=p.d+" 这一期在所选范围内没有可评分的记录。";return}
+      const gap=p.m-p.b;
+      const comparison=gap===0?"与沿用上期仓位的误差相同。":"比沿用上期仓位"+(gap<0?"少":"多")+" "+fmt(Math.abs(gap))+" 个百分点。";
+      $("auditReading").textContent=p.d+" 这一期有 "+p.n+" 笔可比记录。模型平均绝对误差为 "+fmt(p.m)+" 个百分点，"+comparison;
+    };
     for(const dot of $("timeline").querySelectorAll("circle")){
       const i=+dot.dataset.i;dot.onfocus=dot.onpointerenter=()=>show(i);
       dot.onclick=()=>{$("issue").value=points[i].d;$("event").value="*";detail();$("detail").scrollIntoView()};
       dot.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();dot.onclick()}};
     }show(points.length-1);
   }
+  function coverageNote(row){
+    const note=row.reason||(daily()?row.dayReason:"");
+    if(note==="No new market close on the chart date")return "该市场在图表日期没有新收盘价";
+    if(note==="First appearance; no prior anchor")return "首次出现在报告中，缺少上一期仓位";
+    return note||"";
+  }
   function detail(){
     const issue=$("issue").value,sym=$("asset").value,outcome=$("event").value,k=key(),e=eventKey();
     const rs=scoped().filter(r=>(issue==="*"||r.end===issue)&&(sym==="*"||r.symbol===sym)&&(outcome==="*"||(r[e]??"Missing")===outcome)).sort((a,b)=>b.end.localeCompare(a.end)||Math.abs(b.error??0)-Math.abs(a.error??0));
-    $("detailCount").textContent=valid(rs).length+" scored / "+rs.length+" rows";
+    $("detailCount").textContent="共 "+rs.length+" 条，"+valid(rs).length+" 条可评分";
     table("records",["Instrument","Period","Prior report %","Origin %","Tracked %","Reported %","Error pp","Forecast move pp","Actual move pp","Outcome","Last price","Report cutoff","PDF page","Coverage note"],rs.map(r=>[
       r.name+" · "+r.symbol,r.start.slice(5)+" → "+r.end.slice(5),sign(r.seed),sign(r.origin),sign(r.estimate),sign(r.ref),sign(r[k]!=null?r[k]-r.ref:null),
-      sign(origin()?r.originMove:daily()?r.dayForecast:r.move),sign(daily()?r.refDay:r.actualMove),r[e],r.priceEnd,r.targetEnd,r.targetPage,r.reason||(daily()?r.dayReason:"")||""]));
+      sign(origin()?r.originMove:daily()?r.dayForecast:r.move),sign(daily()?r.refDay:r.actualMove),r[e],r.priceEnd,r.targetEnd,r.targetPage,coverageNote(r)]));
     if(issue!=="*"){$("proofIssue").value=issue;proof()}
   }
   function instrumentSummary(rs){
@@ -59,9 +72,14 @@
   }
   function proof(){
     const pair=data.pairs.find(p=>p.end===$("proofIssue").value);if(!pair)return;
-    $("proof").innerHTML=[pair.start,pair.end].map(d=>{const r=data.reports.find(x=>x.date===d);return '<figure><figcaption>Report '+d+' · cutoff '+r.end+'</figcaption><a href="charts/'+d+'.svg" target="_blank"><img src="charts/'+d+'.svg" alt="Reported exposure and daily change for '+d+'"></a></figure>'}).join("");
+    $("proof").innerHTML=[pair.start,pair.end].map((d,i)=>{
+      const r=data.reports.find(x=>x.date===d);
+      const label=i?"本期核验":"上期起点";
+      const guide=i?"对照上期同一行的净仓位，可判断这段时间是加多、加空还是减仓。":"取各品种净仓位作为这一区间的起点。右栏只反映报告所列的单日变化。";
+      return '<figure><a href="charts/'+d+'.svg" target="_blank" rel="noopener"><img src="charts/'+d+'.svg" alt="'+d+' 报告的各品种净仓位和单日变化"></a><figcaption><b>'+label+'</b>　报告发布于 '+d+'，行情截止于 '+r.end+'。'+guide+'</figcaption></figure>';
+    }).join("");
     $("archive").replaceChildren();
-    for(const [label,file,hash] of [["Origin forecast",pair.originFile,pair.originSHA],["Daily tracking path",pair.file,pair.sha]]){
+    for(const [label,file,hash] of [["起点预测留档",pair.originFile,pair.originSHA],["逐日跟踪留档",pair.file,pair.sha]]){
       const p=document.createElement("p"),a=document.createElement("a");a.textContent=label+" (JSON)";a.href="预测留档/"+file;a.download=file;p.append(a," · SHA-256 "+hash);p.style.overflowWrap="anywhere";$("archive").append(p);
     }
   }

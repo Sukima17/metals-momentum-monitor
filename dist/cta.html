@@ -1,15 +1,79 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Metals CTA Position Tracker · Commodity Momentum Model</title>
-<link rel="stylesheet" href="styles.css?v=cta-history-2"><link rel="stylesheet" href="cta.css?v=2"></head>
-<body><aside class="rail"><div class="brand"><span class="brand-mark">M</span><div><b>Momentum Model</b><small>COMMODITY RESEARCH</small></div></div>
-<nav aria-label="Research directory"><a class="nav-item nav-link" href="index.html"><span>01</span> Dashboard</a><a class="nav-item nav-link active" aria-current="page" href="#overview"><span>02</span> CTA Position Tracker</a><a class="nav-item nav-link" href="#signals"><span>03</span> Trend Signals</a><a class="nav-item nav-link" href="#chartbook"><span>04</span> Instrument Charts</a><a class="nav-item nav-link" href="cta-review/index.html"><span>05</span> Position Audit</a><a class="nav-item nav-link" href="#method"><span>06</span> Methodology</a></nav>
-<div class="rail-foot"><i></i><span>End-of-day research</span><small>Exchange-local trading dates</small></div></aside>
-<main><header class="topbar" id="overview"><div><p class="eyebrow">COMMODITY MOMENTUM / TREND FOLLOWING</p><h1>Metals CTA Position Tracker</h1><p class="subtitle">Compare each market’s price, trend-model exposure and dated Kpler readings.</p></div><div class="top-actions"><div class="clock"><div><b id="lastBuilt">—</b><small>Snapshot · Shanghai time</small></div></div><a class="asset-page-link" href="cta-review/index.html">Position audit</a></div></header>
-<section class="signal-strip cta-stats" aria-label="Position snapshot"><div><small>Markets with an estimate</small><b id="coverage">—</b></div><div><small>Net long</small><b id="long">—</b></div><div><small>Net short</small><b id="short">—</b></div><div><small>Position changed / comparable</small><b id="moved">—</b></div></section>
-<div class="cta-controls panel"><label>As of<select id="day"></select></label><label>Position estimate<select id="model"><option value="tracked">Report-anchored</option><option value="net">Eight-rule model</option></select></label><label>Sector<select id="sector"><option value="">All sectors</option><option value="nonferrous">Base metals</option><option value="precious">Precious metals</option><option value="ferrous">Ferrous complex</option><option value="new_energy">Battery metals</option></select></label><label>Exchange<select id="market"><option value="">All exchanges</option></select></label><label>Chart window<select id="window"><option value="all">Since Jan 2026</option><option value="6">6 months</option><option value="3">3 months</option><option value="1">1 month</option></select></label><label>Price display<select id="priceMode"><option value="candle">Candlesticks</option><option value="line">Closing price</option></select></label><button class="asset-page-link" id="fullDate" type="button">Latest full session</button></div>
-<div class="cta-pair"><section class="panel" id="matrix"><div class="section-head"><div><p class="eyebrow">CROSS-MARKET SNAPSHOT</p><h2>Net positions</h2></div><label class="mini-label">Sort<select id="sort"><option value="metal">Instrument</option><option value="change">Largest change</option><option value="net">Most long</option></select></label></div><p class="subtitle" id="matrixNote"></p><div id="rows" class="position-scroll" tabindex="0" aria-label="Instrument positions"></div></section><div id="focus" class="chart-slot"></div></div>
-<section class="panel" id="signals"><div class="section-head"><div><p class="eyebrow">MULTI-HORIZON TREND MODEL</p><h2>Trend signal monitor</h2></div><label class="mini-label">Show markets<select id="signalFilter"><option value="all">All signals</option><option value="flip">Direction changed</option><option value="mixed">Opposing horizons</option></select></label></div><p class="subtitle">Each horizon averages its own directional votes. Select an instrument to inspect its rule thresholds and risk calculation.</p><div id="signalsTable" class="audit-scroll signal-scroll" tabindex="0"></div></section>
-<section class="panel" id="detail"><div class="section-head"><div><p class="eyebrow">FROM SIGNAL TO POSITION</p><h2 id="ruleTitle">Signal attribution and sizing</h2></div><label class="mini-label">Instrument<select id="focusSelect"></select></label></div><p id="ruleDate" class="subtitle"></p><div id="votes" class="horizon-grid"></div><div class="section-head sizing-head"><h3>Volatility sizing scenario</h3><label class="mini-label">Annual risk target<select id="riskTarget"><option value="5">5%</option><option value="10" selected>10%</option><option value="15">15%</option></select></label></div><div id="sizing" class="sizing-box"></div></section>
-<section id="chartbook"><div class="section-head"><div><p class="eyebrow">DAILY MARKET HISTORY</p><h2>Instrument charts</h2></div><span class="scope-note" id="chartCount"></span></div><p class="subtitle">Price, exposure and three trend horizons share a date axis. Red denotes long, green short and grey flat on the signal strips. Darker strips indicate greater agreement within that horizon. Hover, tap or use the arrow keys to inspect a session.</p><div id="gallery" class="cta-gallery"></div></section>
-<section class="panel method-panel" id="method"><h2>Methodology &amp; coverage</h2><p><b>Strategy scope.</b> This tracker models systematic trend following. Kpler also describes mean reversion and value patterns as separate strategies. AQR studies combinations of different lookbacks; Man AHL documents how fast and slow systems differ in responsiveness and turnover. The 3/3/2 rule split here is our own implementation. <a href="https://help.kpler.com/en/articles/14005229-financial-flows-strategy-overview">Kpler methodology</a> · <a href="https://www.aqr.com/Insights/Research/Journal-Article/A-Century-of-Evidence-on-Trend-Following-Investing">AQR research</a> · <a href="https://www.man.com/insights/need-for-speed-trend-following">Man AHL research</a></p><p><b>Entry, holding and exit.</b> An EMA pair votes only beyond a deadband of half the 20-session standard deviation of daily price changes. Momentum votes on the sign of the trailing return. Channels enter on a close outside the prior entry range and exit on an opposite exit-range break; within the channel the prior vote persists. Short, medium and long sleeves contribute at most 37.5, 37.5 and 25 percentage points respectively.</p><p><b>From exposure to execution.</b> The sizing scenario divides the chosen annual risk target by 20-session realized annualized volatility, applies it to the raw signal and caps the signed target at 100% of one instrument’s assigned capital. A target change is a potential next-session rebalance. A fund would allocate capital across markets, apply portfolio correlation and concentration limits, convert the target notional to contracts using price, contract multiplier and currency conversion, then execute subject to liquidity, margin, roll schedules and costs. This page displays instrument-level targets; actual fund orders, fills and portfolio weights are unavailable. <a href="https://github.com/pst-group/pysystemtrade/blob/develop/examples/introduction/simplesystem.py">Open-source sizing example</a></p><p><b>Price.</b> The upper panel uses the instrument’s own daily OHLC or close from the named feed. A short horizontal tick marks a close-only session in candle mode. Chinese futures use the domestic main continuous series. International contracts use continuous prices or CFD proxies. Contract rolls can affect price changes and signals.</p><p><b>Eight-rule position.</b> Three EMA pairs (8/32, 16/64, 32/128), three momentum windows (20, 60, 120 sessions) and two breakout/exit channels (20/10, 55/20) vote long, flat or short. Equal-weight votes give a net exposure from −100% to +100%. The first estimate requires 128 observed closes. Bars before that show price only.</p><p><b>Report-anchored position.</b> Each dated report supplies a starting net exposure. From its price cutoff we add the eight-rule model’s daily changes, clipping each step at ±100%. The new anchor first affects the displayed estimate on or after its publication date. A gap relative to comparable market observations suspends tracking until another usable report. Report revisions are excluded from the daily model change.</p><p><b>Kpler readings.</b> Dots mark individual published readings at the report’s price cutoff; hover shows the publication date. Some cutoffs fall on a local holiday. Those dots have no corresponding daily price. The earliest supplied report is July 30, 2026. Historical prices are from the currently retained data vintage. Model exposures are normalized estimates, not observed fund holdings.</p><p><a href="cta-review/index.html">Review forecast errors by instrument and period</a></p></section>
-</main><script src="cta-data.js"></script><script src="cta-signals.js?v=2"></script><script src="cta-charts.js?v=2"></script><script src="cta.js?v=2"></script></body></html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Metals CTA Position Tracker · 商品动量模型</title>
+  <link rel="stylesheet" href="styles.css?v=cta-history-2">
+  <link rel="stylesheet" href="cta.css?v=3">
+</head>
+<body class="cta-page"><main>
+  <header class="cta-header" id="overview">
+    <div class="cta-heading">
+      <a class="cta-home" href="index.html"><span aria-hidden="true">←</span> 返回主页</a>
+      <h1 lang="en">Metals CTA Position Tracker</h1>
+    </div>
+    <nav class="cta-tabs" aria-label="CTA 视图" lang="en">
+      <a data-tab="tracker" href="#overview" aria-current="page">Tracker</a>
+      <a data-tab="signals" href="#signals">Trend Signals</a>
+      <a data-tab="charts" href="#chartbook">Instrument Charts</a>
+      <a data-tab="audit" href="cta-review/index.html">Position Audit</a>
+    </nav>
+  </header>
+  <div class="cta-context"><span id="viewIntro">查看各市场收盘后的趋势仓位，以及与 Kpler 报告的差距。</span><span>快照时间（上海） <b id="lastBuilt">—</b> · <a href="#method">方法说明</a></span></div>
+  <section class="signal-strip cta-stats" data-views="tracker" aria-label="仓位概览" lang="en">
+    <div><small>Markets with an estimate</small><b id="coverage">—</b></div><div><small>Net long</small><b id="long">—</b></div>
+    <div><small>Net short</small><b id="short">—</b></div><div><small>Position changed / comparable</small><b id="moved">—</b></div>
+  </section>
+  <div class="cta-controls panel" aria-label="筛选条件" lang="en">
+    <label>As of<select id="day"></select></label>
+    <label data-views="tracker">Position estimate<select id="model"><option value="tracked">Report-anchored</option><option value="net">Eight-rule model</option></select></label>
+    <label>Sector<select id="sector"><option value="">All sectors</option><option value="nonferrous">Base metals</option><option value="precious">Precious metals</option><option value="ferrous">Ferrous complex</option><option value="new_energy">Battery metals</option></select></label>
+    <label>Exchange<select id="market"><option value="">All exchanges</option></select></label>
+    <label data-views="tracker charts">Chart window<select id="window"><option value="all">Since Jan 2026</option><option value="6">6 months</option><option value="3">3 months</option><option value="1">1 month</option></select></label>
+    <label data-views="tracker charts">Price display<select id="priceMode"><option value="candle">Candlesticks</option><option value="line">Closing price</option></select></label>
+    <button class="asset-page-link" data-views="tracker" id="fullDate" type="button">Latest full session</button>
+  </div>
+  <div class="cta-pair" data-views="tracker">
+    <section class="panel" id="matrix">
+      <div class="section-head"><h2 lang="en">Net positions</h2><label class="mini-label" lang="en">Sort<select id="sort"><option value="metal">Instrument</option><option value="change">Largest change</option><option value="net">Most long</option></select></label></div>
+      <p class="subtitle" id="matrixNote"></p><div id="rows" class="position-scroll" tabindex="0" aria-label="品种仓位表" lang="en"></div>
+      <p class="chart-explanation"><b>如何读仓位条</b>　中线右侧为净多，左侧为净空。先看净仓，再看单日变化。例如从 −75% 到 −50%，变化为 +25 个百分点，表示减少空头敞口。点击品种可查看对应历史图。</p>
+    </section>
+    <div id="focus" class="chart-slot"></div>
+  </div>
+  <section class="panel" id="signals" data-views="signals" hidden>
+    <div class="section-head"><h2 lang="en">Trend signal monitor</h2><label class="mini-label" lang="en">Show markets<select id="signalFilter"><option value="all">All signals</option><option value="flip">Direction changed</option><option value="mixed">Opposing horizons</option></select></label></div>
+    <p class="subtitle">横向看同一品种的短、中、长期方向。百分比表示该期限内规则的净票数占比。选择「Opposing horizons」可找出期限方向相反的品种，点品种名可查看具体是哪条规则转向。</p>
+    <div id="signalsTable" class="audit-scroll signal-scroll" tabindex="0" lang="en"></div>
+  </section>
+  <section class="panel" id="detail" data-views="signals" hidden>
+    <div class="section-head"><h2 id="ruleTitle" lang="en">Signal attribution and sizing</h2><label class="mini-label" lang="en">Instrument<select id="focusSelect"></select></label></div>
+    <p id="ruleDate" class="subtitle"></p><div id="votes" class="horizon-grid"></div>
+    <div class="section-head sizing-head"><h3 lang="en">Volatility sizing scenario</h3><label class="mini-label" lang="en">Annual risk target<select id="riskTarget"><option value="5">5%</option><option value="10" selected>10%</option><option value="15">15%</option></select></label></div>
+    <div id="sizing" class="sizing-box"></div>
+  </section>
+  <section id="chartbook" data-views="charts" hidden>
+    <div class="section-head"><h2 lang="en">Instrument charts</h2><span class="scope-note" id="chartCount"></span></div>
+    <p class="subtitle">从上到下读价格、仓位和三个期限的趋势。红色表示偏多，绿色表示偏空，灰色表示中性。色带越深，该期限内的规则方向越一致。移动鼠标、轻点图面，或用左右方向键，可逐日查看英文读数及下方的中文解读。</p>
+    <div id="gallery" class="cta-gallery"></div>
+  </section>
+  <section class="panel method-panel" id="method">
+    <h2>方法说明</h2>
+    <h3>趋势信号怎样变成仓位？</h3>
+    <p>收盘后，模型用均线判断趋势方向，用动量判断价格相对过去涨跌，用通道判断价格是否突破先前区间。每条规则投多头（+1）、中性（0）或空头（−1）一票。八票等权，每票折合 12.5 个百分点。例如五票空、两票多、一票中性，净票数为 −3，模型净仓位就是 −37.5%。</p>
+    <p><b>短期</b>采用 8/32 日指数均线、20 日动量和 20 日突破／10 日退出通道，最多贡献 ±37.5 个百分点。<b>中期</b>采用 16/64 日均线、60 日动量和 55 日突破／20 日退出通道，最多贡献 ±37.5 个百分点。<b>长期</b>采用 32/128 日均线和 120 日动量，最多贡献 ±25 个百分点。各期限的强度是组内净票数除以该组规则数。短期显示 +100% 时，三条短期规则全投多票，对总仓位贡献 +37.5 个百分点。</p>
+    <p>均线差超出中性带才投方向票。中性带半宽等于近 20 个交易日收盘价差分总体标准差的一半。动量取本日收盘相对回看期起点的涨跌方向。收盘突破此前入场窗口的最高或最低收盘价时，通道投多或空；收盘反向突破退出区间时转中性，未触发条件则沿用上一票。</p>
+    <h3>价格、模型柱和报告点怎样对照？</h3>
+    <p>历史图上半部显示行情源的日线。蜡烛图中的短横线代表当天只有收盘价。境内合约采用主力连续价格，境外采用连续期货或差价合约代理价格。换月可能影响价格与信号。行情来自当前留存版本。模型至少需要 128 个有效收盘价，积满之前只画价格。</p>
+    <p>仓位面板的红绿柱是八条规则合成的净仓位。蓝线从最近可用的 Kpler 报告仓位起算，从报告行情截止日往后逐日累加模型仓位变化，每一步都限制在 −100% 至 +100%。新报告从发布日期起才用于当时的估算。遇到同市场有行情而该品种缺失的交易日，蓝线中断，等待下一个可用起点。日变化剔除了重新锚定带来的跳变。</p>
+    <p>金色圆点是 Kpler 报告中的仓位，横轴按行情截止日定位，悬停可见发布日期。当地休市时，图上可能只有报告点。现有报告最早发布于 2026 年 7 月 30 日。图上的 100% 是模型方向敞口的刻度，基金实际持有的合约手数和成交明细无法从中读取。</p>
+    <h3>同样的方向，为什么目标仓位会不同？</h3>
+    <p>风险情景用近 20 个收盘对数收益率的样本标准差乘以 √252，得到年化波动率。情景仓位等于原始仓位 × 年度风险目标 ÷ 年化波动率，并以分配给该品种的资金为基数，限制在 ±100%。风险目标相同时，波动越大，分配的敞口越小。调整量比较相邻可比日同一风险目标下的仓位，最早可在下一交易时段执行。</p>
+    <p>实际基金还会考虑跨市场相关性、集中度、合约乘数、汇率、保证金、换月和交易成本。本页聚焦单品种的趋势跟踪。短中长期的分组、周期和权重为本站模型设定。Kpler 的公开框架还涵盖均值回归和价值策略。</p>
+    <p class="method-links"><a href="https://help.kpler.com/en/articles/14005229-financial-flows-strategy-overview">Kpler 策略说明</a><a href="https://www.aqr.com/Insights/Research/Journal-Article/A-Century-of-Evidence-on-Trend-Following-Investing">AQR 趋势跟踪研究</a><a href="https://www.man.com/insights/need-for-speed-trend-following">Man AHL 快慢趋势研究</a><a href="https://github.com/pst-group/pysystemtrade/blob/develop/examples/introduction/simplesystem.py">开源仓位计算示例</a></p>
+  </section>
+</main>
+<script src="cta-data.js"></script><script src="cta-signals.js?v=3"></script><script src="cta-charts.js?v=3"></script><script src="cta.js?v=3"></script>
+</body></html>
