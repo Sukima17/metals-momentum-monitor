@@ -7,7 +7,7 @@
   <meta name="description" content="单品种期货技术方法适配、最近一年回测、资金持仓参考与风险控制">
   <title>品种技术方法研究 | 商品动量模型</title>
   <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="trade-chart.css?v=ao-k1">
+  <link rel="stylesheet" href="trade-chart.css?v=fills1">
 </head>
 <body>
   <main class="asset-page">
@@ -25,8 +25,15 @@
     <section id="candles" class="panel chart-panel" aria-label="品种日K图">
       <div class="section-head"><div><p class="eyebrow">DAILY CANDLES · PRICE LEVELS</p><h2>日K与交易价位</h2></div><select id="chartPeriod" aria-label="显示交易日数"><option value="20">近20根</option><option value="60" selected>近60根</option><option value="120">近120根</option></select></div>
       <p id="chartQuote" class="chart-quote"></p><div id="chartBasis" class="chart-basis"></div>
-      <div id="chartPlot" tabindex="0" aria-label="日K图，左右方向键查看各交易日，手机轻点蜡烛查看"></div>
+      <div class="fill-toolbar"><div class="fill-legend" aria-label="历史成交图例"><span class="fk-open">▲ 开仓</span><span class="fk-add">● 加仓</span><span class="fk-reduce">◆ 减仓</span><span class="fk-close">■ 平仓</span></div><label><input type="checkbox" id="fillVisible" checked> 显示历史成交</label></div>
+      <div id="chartPlot" tabindex="0" aria-label="日K图，左右键查看逐日行情，回车查看当日成交；手机点击标记查看"></div>
       <output id="chartReadout" aria-live="polite"></output>
+      <section class="fill-panel" aria-label="择优组合历史成交">
+        <div class="fill-head"><div><small>ALLOCATION · FILL HISTORY</small><h3>择优组合成交回放</h3></div><label>区间成交 <select id="fillSelect" aria-label="选择区间内一笔成交"></select></label></div>
+        <p id="fillStatus" class="fill-status" role="status">正在核对组合成交归档…</p>
+        <article id="fillDetail" aria-live="polite" hidden></article>
+        <details id="fillArchive" hidden><summary id="fillArchiveLabel"></summary><div id="fillArchiveRows"></div></details>
+      </section>
       <p class="panel-note">红涨绿跌 · 末端虚框为未确认日K。仅择优组合实持显示价位：E 组合开仓价，S 收盘止损，T1/T2 参考目标。图右短线为当前价位，不代表历史指令。目标以最新确认日 ATR14 测算，不自动止盈；盘中触及止损仅预警，确认收盘后才判断。主连未复权，换月可出现跳空。</p>
     </section>
 
@@ -60,7 +67,9 @@
   </main>
   <div id="toast" class="toast" role="status"></div>
   <script src="trade-levels.js?v=allocation-order-2"></script>
-  <script src="trade-chart.js?v=allocation-order-2"></script>
+  <script src="fill-markers.js?v=fills1"></script>
+  <script src="fill-replay.js?v=fills1"></script>
+  <script src="trade-chart.js?v=fills1"></script>
   <script src="asset.js?v=ao-k1"></script>
 </body>
 </html>
