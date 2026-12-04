@@ -1,79 +1,35 @@
 <!doctype html>
-<html lang="zh-CN">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="color-scheme" content="light">
-  <title>Metals CTA Position Tracker · 商品动量模型</title>
-  <link rel="stylesheet" href="styles.css?v=cta-history-2">
-  <link rel="stylesheet" href="cta.css?v=3">
-</head>
-<body class="cta-page"><main>
-  <header class="cta-header" id="overview">
-    <div class="cta-heading">
-      <a class="cta-home" href="index.html"><span aria-hidden="true">←</span> 返回主页</a>
-      <h1 lang="en">Metals CTA Position Tracker</h1>
-    </div>
-    <nav class="cta-tabs" aria-label="CTA 视图" lang="en">
-      <a data-tab="tracker" href="#overview" aria-current="page">Tracker</a>
-      <a data-tab="signals" href="#signals">Trend Signals</a>
-      <a data-tab="charts" href="#chartbook">Instrument Charts</a>
-      <a data-tab="audit" href="cta-review/index.html">Position Audit</a>
-    </nav>
-  </header>
-  <div class="cta-context"><span id="viewIntro">查看各市场收盘后的趋势仓位，以及与 Kpler 报告的差距。</span><span>快照时间（上海） <b id="lastBuilt">—</b> · <a href="#method">方法说明</a></span></div>
-  <section class="signal-strip cta-stats" data-views="tracker" aria-label="仓位概览" lang="en">
-    <div><small>Markets with an estimate</small><b id="coverage">—</b></div><div><small>Net long</small><b id="long">—</b></div>
-    <div><small>Net short</small><b id="short">—</b></div><div><small>Position changed / comparable</small><b id="moved">—</b></div>
-  </section>
-  <div class="cta-controls panel" aria-label="筛选条件" lang="en">
-    <label>As of<select id="day"></select></label>
-    <label data-views="tracker">Position estimate<select id="model"><option value="tracked">Report-anchored</option><option value="net">Eight-rule model</option></select></label>
-    <label>Sector<select id="sector"><option value="">All sectors</option><option value="nonferrous">Base metals</option><option value="precious">Precious metals</option><option value="ferrous">Ferrous complex</option><option value="new_energy">Battery metals</option></select></label>
-    <label>Exchange<select id="market"><option value="">All exchanges</option></select></label>
-    <label data-views="tracker charts">Chart window<select id="window"><option value="all">Since Jan 2026</option><option value="6">6 months</option><option value="3">3 months</option><option value="1">1 month</option></select></label>
-    <label data-views="tracker charts">Price display<select id="priceMode"><option value="candle">Candlesticks</option><option value="line">Closing price</option></select></label>
-    <button class="asset-page-link" data-views="tracker" id="fullDate" type="button">Latest full session</button>
-  </div>
-  <div class="cta-pair" data-views="tracker">
-    <section class="panel" id="matrix">
-      <div class="section-head"><h2 lang="en">Net positions</h2><label class="mini-label" lang="en">Sort<select id="sort"><option value="metal">Instrument</option><option value="change">Largest change</option><option value="net">Most long</option></select></label></div>
-      <p class="subtitle" id="matrixNote"></p><div id="rows" class="position-scroll" tabindex="0" aria-label="品种仓位表" lang="en"></div>
-      <p class="chart-explanation"><b>如何读仓位条</b>　中线右侧为净多，左侧为净空。先看净仓，再看单日变化。例如从 −75% 到 −50%，变化为 +25 个百分点，表示减少空头敞口。点击品种可查看对应历史图。</p>
-    </section>
-    <div id="focus" class="chart-slot"></div>
-  </div>
-  <section class="panel" id="signals" data-views="signals" hidden>
-    <div class="section-head"><h2 lang="en">Trend signal monitor</h2><label class="mini-label" lang="en">Show markets<select id="signalFilter"><option value="all">All signals</option><option value="flip">Direction changed</option><option value="mixed">Opposing horizons</option></select></label></div>
-    <p class="subtitle">横向看同一品种的短、中、长期方向。百分比表示该期限内规则的净票数占比。选择「Opposing horizons」可找出期限方向相反的品种，点品种名可查看具体是哪条规则转向。</p>
-    <div id="signalsTable" class="audit-scroll signal-scroll" tabindex="0" lang="en"></div>
-  </section>
-  <section class="panel" id="detail" data-views="signals" hidden>
-    <div class="section-head"><h2 id="ruleTitle" lang="en">Signal attribution and sizing</h2><label class="mini-label" lang="en">Instrument<select id="focusSelect"></select></label></div>
-    <p id="ruleDate" class="subtitle"></p><div id="votes" class="horizon-grid"></div>
-    <div class="section-head sizing-head"><h3 lang="en">Volatility sizing scenario</h3><label class="mini-label" lang="en">Annual risk target<select id="riskTarget"><option value="5">5%</option><option value="10" selected>10%</option><option value="15">15%</option></select></label></div>
-    <div id="sizing" class="sizing-box"></div>
-  </section>
-  <section id="chartbook" data-views="charts" hidden>
-    <div class="section-head"><h2 lang="en">Instrument charts</h2><span class="scope-note" id="chartCount"></span></div>
-    <p class="subtitle">从上到下读价格、仓位和三个期限的趋势。红色表示偏多，绿色表示偏空，灰色表示中性。色带越深，该期限内的规则方向越一致。移动鼠标、轻点图面，或用左右方向键，可逐日查看英文读数及下方的中文解读。</p>
-    <div id="gallery" class="cta-gallery"></div>
-  </section>
-  <section class="panel method-panel" id="method">
-    <h2>方法说明</h2>
-    <h3>趋势信号怎样变成仓位？</h3>
-    <p>收盘后，模型用均线判断趋势方向，用动量判断价格相对过去涨跌，用通道判断价格是否突破先前区间。每条规则投多头（+1）、中性（0）或空头（−1）一票。八票等权，每票折合 12.5 个百分点。例如五票空、两票多、一票中性，净票数为 −3，模型净仓位就是 −37.5%。</p>
-    <p><b>短期</b>采用 8/32 日指数均线、20 日动量和 20 日突破／10 日退出通道，最多贡献 ±37.5 个百分点。<b>中期</b>采用 16/64 日均线、60 日动量和 55 日突破／20 日退出通道，最多贡献 ±37.5 个百分点。<b>长期</b>采用 32/128 日均线和 120 日动量，最多贡献 ±25 个百分点。各期限的强度是组内净票数除以该组规则数。短期显示 +100% 时，三条短期规则全投多票，对总仓位贡献 +37.5 个百分点。</p>
-    <p>均线差超出中性带才投方向票。中性带半宽等于近 20 个交易日收盘价差分总体标准差的一半。动量取本日收盘相对回看期起点的涨跌方向。收盘突破此前入场窗口的最高或最低收盘价时，通道投多或空；收盘反向突破退出区间时转中性，未触发条件则沿用上一票。</p>
-    <h3>价格、模型柱和报告点怎样对照？</h3>
-    <p>历史图上半部显示行情源的日线。蜡烛图中的短横线代表当天只有收盘价。境内合约采用主力连续价格，境外采用连续期货或差价合约代理价格。换月可能影响价格与信号。行情来自当前留存版本。模型至少需要 128 个有效收盘价，积满之前只画价格。</p>
-    <p>仓位面板的红绿柱是八条规则合成的净仓位。蓝线从最近可用的 Kpler 报告仓位起算，从报告行情截止日往后逐日累加模型仓位变化，每一步都限制在 −100% 至 +100%。新报告从发布日期起才用于当时的估算。遇到同市场有行情而该品种缺失的交易日，蓝线中断，等待下一个可用起点。日变化剔除了重新锚定带来的跳变。</p>
-    <p>金色圆点是 Kpler 报告中的仓位，横轴按行情截止日定位，悬停可见发布日期。当地休市时，图上可能只有报告点。现有报告最早发布于 2026 年 7 月 30 日。图上的 100% 是模型方向敞口的刻度，基金实际持有的合约手数和成交明细无法从中读取。</p>
-    <h3>同样的方向，为什么目标仓位会不同？</h3>
-    <p>风险情景用近 20 个收盘对数收益率的样本标准差乘以 √252，得到年化波动率。情景仓位等于原始仓位 × 年度风险目标 ÷ 年化波动率，并以分配给该品种的资金为基数，限制在 ±100%。风险目标相同时，波动越大，分配的敞口越小。调整量比较相邻可比日同一风险目标下的仓位，最早可在下一交易时段执行。</p>
-    <p>实际基金还会考虑跨市场相关性、集中度、合约乘数、汇率、保证金、换月和交易成本。本页聚焦单品种的趋势跟踪。短中长期的分组、周期和权重为本站模型设定。Kpler 的公开框架还涵盖均值回归和价值策略。</p>
-    <p class="method-links"><a href="https://help.kpler.com/en/articles/14005229-financial-flows-strategy-overview">Kpler 策略说明</a><a href="https://www.aqr.com/Insights/Research/Journal-Article/A-Century-of-Evidence-on-Trend-Following-Investing">AQR 趋势跟踪研究</a><a href="https://www.man.com/insights/need-for-speed-trend-following">Man AHL 快慢趋势研究</a><a href="https://github.com/pst-group/pysystemtrade/blob/develop/examples/introduction/simplesystem.py">开源仓位计算示例</a></p>
-  </section>
-</main>
-<script src="cta-data.js"></script><script src="cta-signals.js?v=3"></script><script src="cta-charts.js?v=3"></script><script src="cta.js?v=3"></script>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light">
+<title>Metals CTA Position Tracker</title>
+<link rel="stylesheet" href="styles.css?v=cta-history-2"><link rel="stylesheet" href="cta.css?v=4"><link rel="stylesheet" href="cta-board.css">
+</head><body class="cta-page"><main>
+<header class="cta-header" id="overview"><div class="cta-heading"><a class="cta-home" href="https://sukima17.github.io/metals-momentum-monitor/">← 返回主页</a><h1 lang="en">Metals CTA Position Tracker</h1></div>
+<nav class="cta-tabs" aria-label="CTA 视图" lang="en"><a data-tab="tracker" aria-current="page" href="#overview">Tracker</a><a data-tab="signals" href="#signals">Trend Signals</a><a data-tab="charts" href="#chartbook">Instrument Charts</a><a data-tab="audit" href="#validation">Position Audit</a></nav></header>
+<div class="cta-context"><span id="viewIntro"></span><span>行情快照（上海） <b id="lastBuilt">—</b> · <a href="#method">方法说明</a></span></div>
+<div class="desk-controls" data-views="tracker signals charts" lang="en">
+<label>As of<select id="day"></select></label><label>Sector<select id="sector"><option value="">All sectors</option><option value="nonferrous">Base metals</option><option value="precious">Precious metals</option><option value="ferrous">Ferrous complex</option><option value="new_energy">Battery metals</option></select></label><label>Exchange<select id="market"><option value="">All exchanges</option></select></label>
+<label data-views="tracker charts">Position estimate<select id="model"><option value="primary">Report anchor where available</option><option value="weekly">Weekly-adjusted · experimental</option><option value="raw">Price model only</option></select></label>
+<label data-views="charts">Chart window<select id="window"><option value="all">Since Jan 2026</option><option value="6">6 months</option><option value="3">3 months</option><option value="1">1 month</option></select></label><label data-views="charts">Price display<select id="priceMode"><option value="candle">Candlesticks</option><option value="line">Closing price</option></select></label>
+<span class="desk-stamp" id="deskCount"></span></div>
+<section class="panel overview-board" data-views="tracker"><div class="snapshot-head"><h2 lang="en">Net positions &amp; daily changes</h2><a class="read-link" href="#levels">All trigger levels ↓</a></div><div class="snapshot-grid" id="snapshotBoard"></div><p class="section-help"><span id="boardScale" lang="en"></span>　红色为正值，绿色为负值。单日变化用百分点表示。早于所选日期的报价标注月日，星号表示纯价格估算。点击品种，查看上下方关键收盘价与对应动作。</p><div class="snapshot-detail" id="snapshotDetail"></div></section>
+<section class="panel board" id="matrix" data-views="tracker">
+<div class="section-head"><div><h2 lang="en">Positions &amp; trigger levels</h2><p class="board-sub" id="matrixNote"></p></div><label class="mini-label" lang="en">Sort by<select id="sort"><option value="metal">Instrument</option><option value="change">Largest daily change</option><option value="near">Nearest trigger</option><option value="net">Most long</option></select></label></div>
+<div class="board-wrap" id="rows"></div>
+<p class="chart-explanation"><b>怎样读这张表</b>　先看净仓位与单日变化。负仓位从 −60% 升至 −40%，代表减空 20 个百分点。再看上下方收盘价及其对应动作。点击品种可展开中文解读；手机上也可在展开行查看两个价位。每行使用所列市场收盘日，休市或行情滞后时会显示较早日期。</p></section>
+<section class="research-pair" data-views="tracker"><div id="focus" class="chart-slot"></div><section class="panel corroboration"><div class="section-head"><h2 lang="en">Weekly fund positioning</h2><label class="mini-label" lang="en">Market<select id="weekAsset"></select></label></div>
+<div id="weekCheck"></div></section></section>
+<section class="panel" id="signals" data-views="signals" hidden><div class="section-head"><h2 lang="en">Trend strength by horizon</h2><label class="mini-label" lang="en">Show markets<select id="signalFilter"><option value="all">All signals</option><option value="flip">Direction changed</option><option value="mixed">Opposing horizons</option></select></label></div>
+<div id="signalsTable" class="audit-scroll signal-scroll"></div><p class="chart-explanation">从短、中、长期三栏横向读。数值接近零表示价格趋势较弱，正值偏多、负值偏空。它是连续强度指数；例如 +70 分表示趋势较强，不是 70% 的基金持有多仓。点击品种查看同日仓位和触发价。</p></section>
+<section class="panel" id="detail" data-views="signals" hidden><div class="section-head"><h2 id="ruleTitle">Signal attribution</h2><label class="mini-label" lang="en">Instrument<select id="focusSelect"></select></label></div><div id="signalDetail"></div><div id="signalLevels"></div></section>
+<section id="chartbook" data-views="charts" hidden><div class="section-head"><h2 lang="en">Instrument charts</h2><span class="scope-note" id="chartCount"></span></div><p class="subtitle">每张图从上到下展示价格、仓位与三个期限的连续强度。移动鼠标、轻点图面或使用方向键，查看对应收盘日的英文数据与中文解读。</p><div id="gallery" class="cta-gallery"></div></section>
+<section class="panel" id="validation" data-views="audit" hidden><div class="section-head"><h2 lang="en">Kpler out-of-sample check</h2><a class="asset-page-link" href="cta-review/index.html">原版逐期复盘与原始报告读数</a></div><div id="validationBody"></div></section>
+<section class="panel method-panel compact-method" id="method"><h2>方法说明</h2><div class="method-grid">
+<details open><summary>仓位与趋势强度</summary><p>趋势用三个期限的指数均线差与区间收益衡量。两项都用截至前一交易日的 20 日波动调整，再用连续函数压缩极端值，每个期限给出 −100 至 +100 分。三组等权得到价格模型仓位。2026 年 1 月起展示，至少积满 128 个收盘才出数。</p></details>
+<details open><summary>报告起点与日变化</summary><p id="anchorMethod"></p></details>
+<details><summary>上方、下方关键收盘价</summary><p>固定所列收盘日的信息，假设下一个交易日只新增一个收盘价。向上寻找使净仓位至少上升 9 个百分点或由空到零的最近价；向下反之。搜索范围为现价上下 10%。阈值按境内配置的报价跳动，境外代理按行情报价精度。若平收也会触发，明确标注时间窗口滚动。达到上、下界或范围内无触发时显示原因。这是研究报价，未计交易手数或盘中成交。</p></details>
+<details><summary>基金周报怎样参与估算</summary><p>默认估算用价格趋势和 Kpler 报告起点。实验选项覆盖 COMEX 铜、金、银的 CFTC 管理资金（仅期货）和 LME 六种基本金属的投资基金。两类资金都包含多种策略。右图保留多头、空头和净持仓的原始单位。</p><p>实验先计算基金净头寸占比，即（多头−空头）÷（多头＋空头）×100%。相对上一期 Kpler 截止收盘时，占比每上升 2 个百分点，估算仓位增加 1 个百分点，再限制在 ±100%。按周报归档时间保守确定可用日，只用两端当时已可见且持仓日距收盘不超过 21 天的同市场数据。缺少配对时沿用基准。推算下一收盘触发价时固定当前周报。</p><p>实验按固定权重回看五期留出报告。可在“Position Audit”查看同样本误差。未经新一期报告验证，权重的预测能力仍待检验。</p></details>
+<details><summary>行情、连续合约与换月</summary><p>境内使用主力连续日线，境外使用连续期货或差价合约报价。盘中触及阈值只表示按该价格收盘时的模型情景。图中柱为价格模型，蓝线为有报告起点的跟踪仓位，圆点按报告行情截止日定位，悬停可查看发布日期。</p></details>
+<details><summary>验证与公开资料</summary><p>按整期报告划分开发期与留出期，以相同品种和日期比较新版、旧版和持仓不动基准。误差单位为百分点。程序只读取价格、归档报告与公开周报，每次行情更新后，发布程序会重新计算仓位、触发价与历史对照。</p><p><a href="https://help.kpler.com/en/articles/14005229-financial-flows-strategy-overview">Kpler 公开说明</a> · <a href="https://www.lme.com/market-data/reports-and-data/commitments-of-traders">LME COTR</a> · <a href="https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm">CFTC COT</a></p></details>
+</div></section></main>
+<script src="cta-insights-data.js"></script><script src="cta-charts.js?v=5"></script><script src="cta-research.js"></script><script src="cta.js?v=5"></script>
 </body></html>

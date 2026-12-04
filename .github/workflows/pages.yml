@@ -68,6 +68,31 @@ jobs:
         run: python tools/verify_release_snapshot.py built
       - name: Refresh close-based CTA estimates
         run: python cta_tracker.py
+      - name: Determine CTA weekly refresh date
+        id: cta_date
+        run: echo "day=$(TZ=Asia/Shanghai date +%F)" >> "$GITHUB_OUTPUT"
+      - name: Restore validated CTA fund reports
+        id: cta_week_cache
+        uses: actions/cache/restore@v4
+        with:
+          path: data/cta-weekly.json
+          key: cta-funds-v1-${{ hashFiles('data/cta-weekly.json') }}-${{ steps.cta_date.outputs.day }}
+          restore-keys: cta-funds-v1-${{ hashFiles('data/cta-weekly.json') }}-
+      - name: Refresh official CTA fund reports
+        id: cta_week_refresh
+        if: steps.cta_week_cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          python -m pip install --disable-pip-version-check xlrd==2.0.2
+          python cta_weekly.py
+      - name: Cache validated CTA fund reports
+        if: steps.cta_week_refresh.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: data/cta-weekly.json
+          key: ${{ steps.cta_week_cache.outputs.cache-primary-key }}
+      - name: Build CTA tracker from this run's closing prices
+        run: python cta_preview.py --offline
       - name: Preserve latest cloud snapshot
         run: mkdir -p state && cp dist/latest.json state/cloud_latest.json
       - name: Save paper-trading ledger
