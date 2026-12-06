@@ -22,6 +22,21 @@
       <p class="panel-note">综合技术、通过硬门槛的品种方法与风险调整趋势决定方向；高绩效低样本方法只作前向观察，近月月差与品种总持仓只作风险参考。该页面不构成自动交易指令。</p>
     </section>
 
+    <section id="warrantResearch" class="panel" hidden aria-label="历史仓单研究">
+      <div id="warrantCopper"></div>
+      <p id="warrantAluminium" class="panel-note" hidden>沪铝仓单弹性仅作观察。五种换仓起点中，两种优于动量与月差基线；库存分组暂不参与仓位决定。</p>
+    </section>
+
+    <section class="panel" id="copperOptionStudy" hidden aria-label="沪铜期权方向验证">
+      <div class="section-head"><div><p class="eyebrow">COPPER OPTIONS · PAIRED TRADES</p><h2>沪铜期权 · 同到期双翼对照</h2></div><a class="back-link" href="copper-option-disagreements.csv" download>下载逐期对照</a></div>
+      <p id="cuOptionSummary" class="panel-note"></p>
+      <p id="cuOptionResult" class="asset-method-note"></p>
+      <p id="cuOptionClose" class="panel-note"></p>
+      <p class="panel-note"><a href="copper-option-close-marks.csv" download>下载两翼开平日的收盘成交价及上期所原始出处</a></p>
+      <details open><summary>方向相反的信号</summary><div class="table-scroll"><table class="strategy-table"><thead><tr><th>信号日</th><th>入场 / 出场</th><th>弹性 / 基线</th><th>同月看涨 / 看跌</th><th>信号日虚值度</th><th>到期日</th><th>弹性 / 基线净额（元）</th><th>增量（元）</th><th>核验</th></tr></thead><tbody id="cuOptionRows"></tbody></table></div></details>
+      <details><summary>选合约、计价与归因</summary><p class="panel-note">沿用冻结的五日信号与非重叠持有期。动量与月差综合分达到 ±0.25 才选边。弹性比较条件分布的上翼 Q90−Q50 和下翼 Q50−Q10，一翼超过另一翼 1.2 倍才选边。仅在两条规则都选方向时比较，每次一手。</p><p class="panel-note">使用信号日已挂牌的期权，选择入场剩余 21–60 个自然日中最接近 30 日的到期月。用对应期货月的收盘价与行权价计算对数虚值度，目标为近 20 日均方根波动 × √5。两翼相差至多 0.5 个百分点，各自离目标至多 1 个百分点，按较大偏差最小、两翼差最小的顺序选一对。</p><p class="panel-note">次交易日上海时间 09:05 用同期货月中间价复核虚值程度，合格后按卖一买入，第五交易日 14:55 按买一卖出。两时点均取此前 60 秒内最近的一档快照，买卖盘各至少一手。每手净额为 5 ×（平仓买一 − 开仓卖一）扣两端账户手续费。净额已包含支付的权利金和跨价差成本。两条规则同买一个合约时增量为零。对分歧交易按净增量排序，计最大一笔、前三笔占正贡献比例，以及剔除后的净额。</p></details>
+    </section>
+
     <section id="candles" class="panel chart-panel" aria-label="品种日K图">
       <div class="section-head"><div><p class="eyebrow">DAILY CANDLES · PRICE LEVELS</p><h2>日K与交易价位</h2></div><select id="chartPeriod" aria-label="显示交易日数"><option value="20">近20根</option><option value="60" selected>近60根</option><option value="120">近120根</option></select></div>
       <p id="chartQuote" class="chart-quote"></p><div id="chartBasis" class="chart-basis"></div>
@@ -70,6 +85,10 @@
   <script src="fill-markers.js?v=fills1"></script>
   <script src="fill-replay.js?v=fills1"></script>
   <script src="trade-chart.js?v=fills1"></script>
-  <script src="asset.js?v=ao-k1"></script>
+  <script src="copper-warrant-audit.js?v=cu-20261206"></script>
+  <script src="asset.js?v=warrant-audit-1"></script>
+  <script src="copper-option-data.js"></script>
+  <script src="copper-option-close.js"></script>
+  <script src="copper-options.js"></script>
 </body>
 </html>

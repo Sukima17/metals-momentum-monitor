@@ -1,0 +1,305 @@
+(() => {
+  const source = window.marketStyleObservations;
+  if (!source) return;
+  const get = id => document.getElementById(id);
+  const date = get('smDate'), side = get('smSide'), wing = get('smWing');
+  const dates = Object.keys(source.rows).sort();
+  for (const day of [...dates].reverse()) date.add(new Option(day, day));
+  date.value = source.date;
+  let active = 'copper';
+  const finite = Number.isFinite;
+  const fmt = (value, digits = 3) => Number(value).toLocaleString('zh-CN', {maximumFractionDigits: digits});
+  const signed = value => (value > 0 ? '+' : '') + fmt(value);
+  const span = (start, end, step) => Array.from({length: Math.round((end-start)/step)+1}, (_, i) => start+i*step);
+  const colors = ['#745792','#a06434','#527597','#287f74'];
+  const fills = ['#f2eef7','#faf0e6','#eaf2f9','#e8f4ef'];
+
+  function element(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function svgNode(tag, attrs, parent, text) {
+    const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [key,value] of Object.entries(attrs)) e.setAttribute(key, value);
+    if (text != null) e.textContent = text;
+    parent.append(e);
+    return e;
+  }
+
+  function specs(rows) {
+    const dir = Number(side.value), w = wing.value;
+    const wingName = w === 'up' ? '上行' : '下行';
+    const plotted = rows.filter(r => finite(r.rank) && finite(r.spread));
+    const peak = Math.max(1.35, ...plotted.map(r => r[w]?.[0]).filter(finite));
+    const tailStep = peak <= 2 ? .25 : peak <= 4 ? .5 : 1;
+    const top = Math.ceil(peak/tailStep)*tailStep;
+    const valueMax = Math.max(40, ...rows.filter(r => finite(r.value)).map(r => Math.abs(r.value)));
+    const valueStep = valueMax > 85 ? 40 : 20;
+    const edge = Math.ceil(valueMax/valueStep)*valueStep;
+    return [{
+      id:'smCarry', xName:'顺向月差分位', yName:wingName+'尾部倍数',
+      xLabel:'顺向月差分位', yLabel:wingName+'尾部倍数（倍）',
+      xCut:75, yCut:1.2, bounds:[-110,110,0,top+tailStep*.16],
+      xticks:[-100,-50,0,50,100], yticks:span(0,top,tailStep),
+      coords:r => [finite(r.rank) && finite(r.spread) ? dir*Math.sign(r.spread)*r.rank : null, r[w]?.[0] ?? null],
+      titles:['仅尾部增强','尾部与 Carry 兼具','两项均弱','仅 Carry'],
+      short:['尾部增强','兼具','均弱','Carry'],
+      xFmt:signed, yFmt:n=>fmt(n,4)+' 倍', missing:['有效月差分位',wingName+'尾部样本'],
+      boundary:'顺向月差分位 ≥ +75，'+wingName+'尾部倍数 ≥ 1.20。纵轴随所选日期与观察翼缩放。',
+      explain:r => {
+        const unit=r.symbol==='AU0'?'元/克':r.symbol==='AG0'?'元/千克':'元/吨';
+        const tail=r[w];
+        return [finite(r.spread)?'近月减次月 '+signed(r.spread)+' '+unit+'。':'当日缺少有效的近月与次月价差。',
+          tail?'最近 24 期平均'+wingName+'超幅 '+fmt(tail[1],4)+'%，此前 120 期为 '+fmt(tail[2],4)+'%。':'所选方向缺少有效的历史尾部样本。'].join('');
+      }
+    },{
+      id:'smValue', xName:'顺向估值偏离', yName:'顺向趋势净票',
+      xLabel:'顺向估值偏离（对数百分点）', yLabel:'顺向趋势净票（票）',
+      xCut:20, yCut:4, bounds:[-edge-valueStep*.15,edge+valueStep*.15,-9.5,9.5],
+      xticks:span(-edge,edge,valueStep), yticks:[-8,-4,0,4,8],
+      coords:r => [finite(r.value)?dir*r.value:null,finite(r.votes)?dir*r.votes:null],
+      titles:['仅 Momentum','Value 与 Momentum 兼具','两项均弱','仅 Value'],
+      short:['趋势','兼具','均弱','估值'],
+      xFmt:n=>signed(n)+' 对数百分点', yFmt:n=>signed(n)+' 票', missing:['五年价格锚','趋势净票'],
+      boundary:'顺向估值偏离 ≥ +20 对数百分点，顺向趋势净票 ≥ +4 票',
+      explain:r => [finite(r.value)?'五年前同期名义均价相对当日收盘的对数偏离为 '+signed(r.value)+'。':'五年前同期有效价格不足。',
+        finite(r.votes)?'八项趋势规则原始净票为 '+signed(r.votes)+'。':'当日缺少趋势净票。'].join('')
+    }];
+  }
+
+  const quadrant = (s,x,y) => (y >= s.yCut ? 0 : 2) + Number(x >= s.xCut);
+  function coordinates(s,r) {
+    const [x,y] = s.coords(r);
+    return {r,x,y,q:finite(x) && finite(y) ? quadrant(s,x,y) : null};
+  }
+  function explainStyles(r,day,[carry,value]) {
+    const dir=side.value==='1'?'做多':'做空', selectedWing=wing.value==='up'?'上行':'下行';
+    const c=coordinates(carry,r), v=coordinates(value,r);
+    const unit=r.symbol==='AU0'?'元/克':r.symbol==='AG0'?'元/千克':'元/吨';
+    get('smGuideSelection').textContent='图中实例　'+r.name+' · '+day+' 收盘 · '+dir+' · 观察'+selectedWing;
+    const spread=finite(r.spread)?'近月减次月 '+signed(r.spread)+' '+unit+'。':'';
+    get('smGuideCarry').textContent=spread+(finite(c.x)
+      ?'顺向月差分位 '+signed(c.x)+'，'+(c.x>=carry.xCut?'达到':'低于')+' '+signed(carry.xCut)+' 的门槛。'
+      :'当日缺有效月差分位，Carry 待判断。');
+    const ratio=a=>finite(a?.[0])?fmt(a[0],4)+' 倍':'样本不足';
+    get('smGuideTail').textContent='上行 '+ratio(r.up)+'，下行 '+ratio(r.down)+'。'+(finite(c.y)
+      ?'当前观察'+selectedWing+'，'+(c.y>=carry.yCut?'达到增强门槛。':'未达到增强门槛。')
+      :'当前观察翼缺少有效尾部样本。');
+    if(finite(v.x)){
+      const gap=100*Math.expm1(-r.value/100);
+      const relative=gap===0?'现价与五年前同期均价相当。':'现价'+(gap>0?'高于':'低于')+'五年前同期均价约 '+fmt(Math.abs(gap),1)+'%。';
+      get('smGuideValue').textContent=relative+dir+'读数 '+signed(v.x)+'，'+(v.x>=value.xCut?'达到':'低于')+' '+signed(value.xCut)+' 的门槛。';
+    }else get('smGuideValue').textContent='缺少有效的长期估值读数，Value 待判断。';
+    get('smGuideMomentum').textContent=finite(v.y)
+      ?'原始净票 '+signed(r.votes)+(r.votes===8?'，八项规则全部看涨。':r.votes===-8?'，八项规则全部看跌。':'。')+
+        dir+'读数 '+signed(v.y)+'，'+(v.y>=value.yCut?'达到':'低于')+' '+signed(value.yCut)+' 票的门槛。'
+      :'缺少当日趋势净票，Momentum 待判断。';
+  }
+  function missingReason(s,p) {
+    return [p.x,p.y].flatMap((v,i)=>finite(v)?[]:[s.missing[i]]).join('、');
+  }
+  function choose(id, restore) {
+    active = id; draw();
+    if (restore) get(restore)?.querySelector('[data-market="'+id+'"]')?.focus({preventScroll:true});
+  }
+  function assetButton(p) {
+    const b = element('button','sm-name',p.r.name);
+    b.type='button'; b.dataset.market=p.r.id;
+    b.setAttribute('aria-pressed', String(p.r.id===active));
+    b.onclick=ev=>choose(p.r.id,ev.detail===0?b.parentElement.closest('[id]')?.id:null);
+    return b;
+  }
+
+  function reading(s, points, day) {
+    const note=get(s.id+'Note'), missing=get(s.id+'Miss');
+    const p=points.find(a=>a.r.id===active) || points[0];
+    const title=element('div','sm-read-head');
+    const titleText=element('h4','',p.r.name);
+    titleText.append(element('small','',p.r.symbol));
+    const link=element('a','','品种详情 ↗'); link.href='asset.html?id='+encodeURIComponent(p.r.id);
+    title.append(titleText,link);
+    const state=element('div','sm-state',p.q===null?'待归类':s.titles[p.q]);
+    state.style.color=p.q===null?'#57728a':colors[p.q];
+    const numbers=element('dl','sm-numbers');
+    for(const [label,v,format] of [[s.xName,p.x,s.xFmt],[s.yName,p.y,s.yFmt]]){
+      numbers.append(element('dt','',label),element('dd','',finite(v)?format(v):'缺数据'));
+    }
+    note.replaceChildren(title,state,numbers,element('p','sm-explanation',s.explain(p.r)));
+    const previous=dates[dates.indexOf(day)-1];
+    const prior=previous && source.rows[previous].find(r=>r.id===p.r.id);
+    if(prior && p.q!==null){
+      const old=coordinates(s,prior);
+      if(old.q!==null) note.append(element('p','sm-previous',old.q===p.q?'与 '+previous+' 同处此象限。':previous+' → '+day+'　'+s.titles[old.q]+' → '+s.titles[p.q]));
+    }
+    const groups=element('div','sm-groups');
+    for(const i of [1,0,3,2]){
+      const members=points.filter(m=>m.q===i);
+      const row=element('div','sm-group'), text=element('strong','',s.titles[i]);
+      text.style.setProperty('--sm-color',colors[i]); row.append(text);
+      const names=element('span','sm-names');
+      if(!members.length) names.textContent='无';
+      for(const m of members) names.append(assetButton(m));
+      row.append(names); groups.append(row);
+    }
+    note.append(groups);
+    const absent=points.filter(m=>m.q===null);
+    missing.replaceChildren();
+    const reasons=new Map();
+    for(const m of absent){
+      const reason=missingReason(s,m); if(!reasons.has(reason)) reasons.set(reason,[]);
+      reasons.get(reason).push(m);
+    }
+    const dataSource=s.id==='smCarry'?'CTA 月差与主连日线':'主连日线与 CTA 趋势票';
+    missing.append(element('span','sm-coverage',day+' 收盘 · '+dataSource+' · '+(points.length-absent.length)+' / '+points.length+' 个品种有坐标'));
+    for(const [reason,members] of reasons){
+      const row=element('span','sm-missing-group');
+      row.append('缺'+reason+' · ',...members.map(assetButton)); missing.append(row);
+    }
+  }
+
+  // Evaluate label positions in screen pixels. Only labels may move.
+  const overlap = (a,b) => Math.max(0,Math.min(a.r,b.r)-Math.max(a.l,b.l))*Math.max(0,Math.min(a.b,b.b)-Math.max(a.t,b.t));
+  function placeLabels(points, box, reserved, size) {
+    const assigned=[...reserved];
+    const markers=points.map(p=>({l:p.px-6,r:p.px+6,t:p.py-6,b:p.py+6}));
+    const result=new Map();
+    const order=[...points].sort((a,b)=>Number(b.r.id===active)-Number(a.r.id===active) || a.px-b.px);
+    for(const p of order){
+      const width=size*p.r.name.length+4;
+      let best, min=Infinity;
+      for(const distance of [0,12,24,37,52,70]){
+        for(const [dx,dy] of [[1,-.6],[-1,-.6],[1,.9],[-1,.9],[0,-1],[0,1],[1,0],[-1,0]]){
+          const left=p.px+dx*(8+distance)-(dx<0?width:dx===0?width/2:0);
+          const middle=p.py+dy*(10+distance);
+          const l=Math.max(box.l+2,Math.min(box.r-width-2,left));
+          const t=Math.max(box.t+2,Math.min(box.b-size-4,middle-size/2));
+          const candidate={l,r:l+width,t,b:t+size+3};
+          const cost=assigned.reduce((v,b)=>v+overlap(candidate,b)*8,0)
+                   +markers.reduce((v,b)=>v+overlap(candidate,b)*18,0)
+                   +Math.hypot(l-left,t-(middle-size/2))+distance*.45;
+          if(cost<min){min=cost;best=candidate;}
+        }
+      }
+      result.set(p.r.id,best); assigned.push(best);
+    }
+    return result;
+  }
+
+  function plot(s, all, day) {
+    const root=get(s.id);
+    const width=Math.max(260,Math.floor(root.clientWidth)), small=width<540;
+    const height=small?305:340, size=small?11:12;
+    const box={l:small?33:43,r:width-(small?11:17),t:32,b:height-48};
+    const [xmin,xmax,ymin,ymax]=s.bounds;
+    const X=x=>box.l+(x-xmin)/(xmax-xmin)*(box.r-box.l);
+    const Y=y=>box.b-(y-ymin)/(ymax-ymin)*(box.b-box.t);
+    const xc=X(s.xCut),yc=Y(s.yCut);
+    root.replaceChildren();
+    const chart=svgNode('svg',{viewBox:'0 0 '+width+' '+height,width:'100%',height,role:'group','aria-label':s.xLabel+' × '+s.yLabel},root);
+    const text=(x,y,str,cls,more={})=>svgNode('text',{x,y,class:cls,...more},chart,str);
+    const line=(x1,y1,x2,y2,cls)=>svgNode('line',{x1,y1,x2,y2,class:cls},chart);
+    text(box.l,16,s.yLabel,'sm-axis-title');
+    text(box.r,height-5,s.xLabel,'sm-axis-title',{'text-anchor':'end'});
+    const regions=[[box.l,box.t,xc,yc],[xc,box.t,box.r,yc],[box.l,yc,xc,box.b],[xc,yc,box.r,box.b]];
+    regions.forEach(([x,y,r,b],i)=>svgNode('rect',{x,y,width:r-x,height:b-y,fill:fills[i]},chart));
+    const xticks=s.xticks.filter((_,i)=>!small || s.xticks.length<8 || i%2===0);
+    for(const n of [...new Set([...xticks,s.xCut])]){
+      if(n!==s.xCut) line(X(n),box.t,X(n),box.b,'sm-gridline');
+      if(n===s.xCut || Math.abs(X(n)-xc)>23) text(X(n),box.b+17,n===s.xCut?signed(n):fmt(n),
+        n===s.xCut?'sm-cut-tick':'sm-tick',{'text-anchor':'middle'});
+    }
+    for(const n of [...new Set([...s.yticks,s.yCut])]){
+      if(n!==s.yCut) line(box.l,Y(n),box.r,Y(n),'sm-gridline');
+      if(n===s.yCut || Math.abs(Y(n)-yc)>15) text(box.l-6,Y(n)+4,n===s.yCut && s.id==='smValue'?signed(n):fmt(n),
+        n===s.yCut?'sm-cut-tick':'sm-tick',{'text-anchor':'end'});
+    }
+    line(box.l,box.b,box.r,box.b,'sm-axis'); line(box.l,box.t,box.l,box.b,'sm-axis');
+    line(xc,box.t,xc,box.b,'sm-boundary'); line(box.l,yc,box.r,yc,'sm-boundary');
+    const points=all.filter(p=>p.q!==null).map(p=>({...p,px:X(p.x),py:Y(p.y)}));
+    const reserved=[];
+    regions.forEach(([l,t,r,b],i)=>{
+      const short=small || r-l<137;
+      const name=short?s.short[i]:s.titles[i];
+      const right=i%2===1, top=i<2;
+      const n=text(0,0,name,'sm-quadrant',{fill:colors[i]});
+      const labelWidth=n.getBBox().width;
+      const xs=right?[r-6-labelWidth,l+6]:[l+6,r-6-labelWidth];
+      const ys=top?[t+15,b-7]:[b-7,t+15];
+      let best, min=Infinity;
+      for(const y of ys) for(const x of xs){
+        const crowd=points.reduce((sum,p)=>sum+Math.max(0,24-Math.hypot(
+          Math.max(x-p.px,p.px-x-labelWidth,0),Math.max(y-12-p.py,p.py-y,0))),0);
+        if(crowd<min){min=crowd;best={x,y};}
+      }
+      n.setAttribute('x',best.x);n.setAttribute('y',best.y);
+      const rect=n.getBBox(); reserved.push({l:rect.x-3,r:rect.x+rect.width+3,t:rect.y-2,b:rect.y+rect.height+2});
+    });
+    const labels=placeLabels(points,box,reserved,size);
+    const guides=svgNode('g',{class:'sm-cross',visibility:'hidden','pointer-events':'none'},chart);
+    const vertical=svgNode('line',{y1:box.t,y2:box.b},guides);
+    const horizontal=svgNode('line',{x1:box.l,x2:box.r},guides);
+    const tip=element('div','sm-tip'); tip.hidden=true;root.append(tip);
+    function inspect(p){
+      vertical.setAttribute('x1',p.px);vertical.setAttribute('x2',p.px);
+      horizontal.setAttribute('y1',p.py);horizontal.setAttribute('y2',p.py);
+      guides.setAttribute('visibility','visible');tip.hidden=false;
+      tip.replaceChildren(element('b','',p.r.name+' · '+day),
+        element('span','',s.xName+'　'+s.xFmt(p.x)),element('span','',s.yName+'　'+s.yFmt(p.y)));
+      tip.style.left=Math.max(2,Math.min(width-tip.offsetWidth-2,p.px+12))+'px';
+      tip.style.top=Math.max(1,p.py-tip.offsetHeight-10)+'px';
+    }
+    function hide(){guides.setAttribute('visibility','hidden');tip.hidden=true;}
+    const map=new Map(points.map(p=>[p.r.id,p]));
+    for(const p of points){
+      const selected=p.r.id===active, b=labels.get(p.r.id);
+      const g=svgNode('g',{class:'sm-dot'+(selected?' selected':''),role:'button',tabindex:0,'aria-pressed':selected,
+        'aria-label':[p.r.name,day,s.xName+s.xFmt(p.x),s.yName+s.yFmt(p.y),s.titles[p.q]].join('，'),
+        'data-market':p.r.id,'data-x':p.x,'data-y':p.y,'data-quadrant':p.q},chart);
+      const endX=Math.max(b.l+2,Math.min(b.r-2,p.px)),endY=Math.max(b.t,Math.min(b.b,p.py));
+      if(Math.hypot(p.px-endX,p.py-endY)>12) svgNode('line',{x1:p.px,y1:p.py,x2:endX,y2:endY,stroke:colors[p.q],class:'sm-leader'},g);
+      if(selected) svgNode('circle',{cx:p.px,cy:p.py,r:8.5,class:'sm-ring'},g);
+      svgNode('circle',{cx:p.px,cy:p.py,r:5,fill:colors[p.q],class:'sm-marker'},g);
+      svgNode('circle',{cx:p.px,cy:p.py,r:9,fill:'transparent'},g);
+      svgNode('text',{x:b.l+2,y:b.t+size,'font-size':size,class:'sm-point-name'},g,p.r.name);
+      g.onfocus=()=>inspect(p);g.onblur=hide;
+      g.onkeydown=ev=>{
+        if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();choose(p.r.id,s.id);}
+        if(ev.key==='Escape') hide();
+      };
+    }
+    function target(ev) {
+      const hit=ev.target.closest('[data-market]');
+      if(hit) return map.get(hit.dataset.market);
+      const rc=chart.getBoundingClientRect(),x=(ev.clientX-rc.left)*width/rc.width,y=(ev.clientY-rc.top)*height/rc.height;
+      let nearest,delta=20;
+      for(const p of points){const d=Math.hypot(p.px-x,p.py-y);if(d<delta){delta=d;nearest=p;}}
+      return nearest;
+    }
+    chart.onpointermove=ev=>{const p=target(ev);if(p) inspect(p);else hide();};
+    chart.onpointerleave=hide;
+    chart.onclick=ev=>{const p=target(ev);if(p) choose(p.r.id);};
+  }
+
+  function draw(){
+    const day=date.value, rows=source.rows[day];
+    const charts=specs(rows);
+    explainStyles(rows.find(r=>r.id===active) || rows[0],day,charts);
+    for(const s of charts){
+      const points=rows.map(r=>coordinates(s,r));
+      reading(s,points,day);
+      const cutoff=element('p','sm-cutoff', '象限分界 · '+s.boundary);
+      const container=get(s.id);
+      plot(s,points,day);
+      container.append(cutoff);
+    }
+  }
+  [date,side,wing].forEach(c=>c.addEventListener('change',draw));
+  let lastWidth=get('smCarry').clientWidth;
+  new ResizeObserver(()=>{
+    const current=get('smCarry').clientWidth;
+    if(current!==lastWidth){lastWidth=current;draw();}
+  }).observe(get('smCarry'));
+  draw();
+})();
