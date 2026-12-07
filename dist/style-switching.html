@@ -6,15 +6,21 @@
   <meta name="color-scheme" content="light">
   <title>风格切换 · 商品动量模型</title>
   <link rel="stylesheet" href="styles.css?v=pgm-watch-1">
-  <link rel="stylesheet" href="style-matrices.css?v=style-guide-1">
-  <script defer src="style-observations.js"></script>
-  <script defer src="style-matrices.js?v=style-guide-1"></script>
+  <link rel="stylesheet" href="style-matrices.css?v=close-switch-1">
+  <script defer src="style-observations.js?v=close-switch-1"></script>
+  <script defer src="style-matrices.js?v=close-switch-1"></script>
 </head>
 <body class="style-page">
   <main>
     <a class="sm-home" href="index.html">← 返回主页</a>
     <section class="panel style-panel" id="styleMaps">
       <div class="section-head"><div><h1>风格切换</h1></div><div class="sm-controls"><label>研究日期 <select id="smDate"></select></label><label>期货方向 <select id="smSide"><option value="1">做多</option><option value="-1">做空</option></select></label><label>期权观察翼 <select id="smWing"><option value="up">看涨 · 上行</option><option value="down">看跌 · 下行</option></select></label></div></div>
+      <section id="daily-switches" class="sm-switch" aria-labelledby="smSwitchTitle">
+        <div class="sm-guide-heading"><h2 id="smSwitchTitle">当日象限切换</h2><a href="#carry-convexity">查看两张象限图 ↓</a></div>
+        <p id="smComparison" class="sm-intro"></p>
+        <div id="smEvents" aria-live="polite"></div>
+        <details id="smCoverage"><summary id="smSwitchCoverage"></summary><div id="smGaps"></div></details>
+      </section>
       <section id="style-guide" class="sm-guide" aria-labelledby="sm-guide-heading">
         <div class="sm-guide-heading"><h2 id="sm-guide-heading">四种风格怎么读</h2><a href="#carry-convexity">跳到象限图 ↓</a></div>
         <p class="sm-intro">同一个品种可以同时满足几项条件。「期货方向」决定月差、估值和趋势按多头还是空头解读。「期权观察翼」单独选择要看大涨还是大跌。例如，持有多头时可以选择下行翼，检查急跌风险。</p>
@@ -63,7 +69,8 @@
         <div id="smValueMiss" class="sm-missing"></div>
       </article>
       <details class="sm-method"><summary>核对计算窗口、数据来源与研究文献</summary>
-        <p><b>月差与趋势</b>　近月、次月收盘取自本地期限结构行情缓存，趋势票取自 CTA 研究快照。顺向月差分位 = 绝对月差的历史分位 × 月差符号 × 期货方向（多头 +1，空头 −1）。趋势规则包括 8/32、16/64、32/128 日指数均线，20、60、120 日涨跌，以及 20/10、55/20 日通道的突破和退出。净票范围为 −8 至 +8。</p>
+        <p><b>收盘更新</b>　动量模型完成收盘扫描后，风格页读取同一批 CTA 国内主连收盘与趋势票。12 月 1 日后的月差优先复用已缓存的分月合约日线，缺腿时补取对应合约。只用同一交易日两腿有成交的收盘价。任一腿连续三次读数不变，本日暂停月差排名。品种缺指标或两天不连续时列入覆盖说明。</p>
+        <p><b>月差与趋势</b>　月差等于近月减次月收盘。以此前 252 个有效观测为基准，对绝对月差计算百分位，同值按中位排名。顺向分位等于该分位乘月差符号，再乘期货方向（做多 +1，做空 −1）。趋势规则包括 8/32、16/64、32/128 日指数均线，20、60、120 日涨跌，以及 20/10、55/20 日通道的突破和退出。净票范围为 −8 至 +8。</p>
         <p><b>尾部与估值</b>　两者使用本地期货主连日线。将 720 个交易日分成 144 个不重叠的五日期间，每段从首日开盘到第五日收盘。前 120 期绝对涨跌幅的中位数为门槛 k。上行超幅取 max（涨跌幅 − k，0），下行取 max（−涨跌幅 − k，0）。各翼参考期至少有四次越过门槛。估值锚取距今 4.5 至 5.5 年的名义收盘均价，至少需要 180 个有效交易日；主连换月也会影响比较。</p>
         <p>页面门槛用于本模型的风格分类。单翼倍数来自期货历史；期权 Gamma 需要具体合约，净收益核验还需要可成交报价。沪铜品种详情中的方向实验另用事先固定的条件分位数信号。<a href="asset.html?id=copper#copperOptionStudy">查看沪铜期权验证</a></p>
         <p>经济学与交易研究出处　<a href="https://www.nber.org/papers/w19325">Koijen 等《Carry》</a> · <a href="https://www.cmegroup.com/education/courses/option-greeks/options-gamma-the-greeks">CME 期权 Gamma</a> · <a href="https://www.aqr.com/Insights/Research/Journal-Article/Value-and-Momentum-Everywhere">Asness 等《Value and Momentum Everywhere》</a> · <a href="https://fairmodel.econ.yale.edu/ec439/jpde.pdf">Moskowitz 等《Time Series Momentum》</a></p>

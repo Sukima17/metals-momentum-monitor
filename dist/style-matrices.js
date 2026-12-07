@@ -51,7 +51,8 @@
       explain:r => {
         const unit=r.symbol==='AU0'?'元/克':r.symbol==='AG0'?'元/千克':'元/吨';
         const tail=r[w];
-        return [finite(r.spread)?'近月减次月 '+signed(r.spread)+' '+unit+'。':'当日缺少有效的近月与次月价差。',
+        const legs=r.legs?'（'+r.legs[0]+' '+fmt(r.legs[2])+' − '+r.legs[1]+' '+fmt(r.legs[3])+'）':'';
+        return [finite(r.spread)?'近月减次月 '+signed(r.spread)+' '+unit+legs+'。':'当日缺少有效的近月与次月价差。',
           tail?'最近 24 期平均'+wingName+'超幅 '+fmt(tail[1],4)+'%，此前 120 期为 '+fmt(tail[2],4)+'%。':'所选方向缺少有效的历史尾部样本。'].join('');
       }
     },{
@@ -98,7 +99,76 @@
       :'缺少当日趋势净票，Momentum 待判断。';
   }
   function missingReason(s,p) {
-    return [p.x,p.y].flatMap((v,i)=>finite(v)?[]:[s.missing[i]]).join('、');
+    const reasons=s.missing.slice();
+    if(s.id==='smCarry' && p.r.curveStatus==='missing') reasons[0]='同日有效分月收盘价';
+    if(s.id==='smCarry' && p.r.curveStatus==='stale') reasons[0]='有效月差分位（一腿连续三次同价）';
+    return [p.x,p.y].flatMap((v,i)=>finite(v)?[]:[reasons[i]]).join('、');
+  }
+  function previousDay(day) {
+    return source.priorDays?.[day] ?? dates[dates.indexOf(day)-1];
+  }
+  function consecutive(r,previous) {
+    return !Object.hasOwn(r,'prior') || r.prior===previous;
+  }
+  function showSwitches(day,rows,charts) {
+    const previous=previousDay(day), priorRows=source.rows[previous];
+    const body=get('smEvents'), gaps=get('smGaps'), coverage=get('smCoverage');
+    body.replaceChildren(); gaps.replaceChildren();
+    const context=(side.value==='1'?'做多':'做空')+' · '+(wing.value==='up'?'上行翼':'下行翼');
+    const period=(previous?previous+' → ':'')+day+' 收盘 · '+context;
+    get('smComparison').textContent=period;
+    coverage.hidden=!priorRows;
+    if(!priorRows){
+      body.append(element('p','sm-switch-empty','缺少上一交易日的展示记录，无法比较。'));
+      return;
+    }
+    const oldRows=new Map(priorRows.map(r=>[r.id,r]));
+    const events=[], counts=[], markets=new Set();
+    let comparable=0;
+    for(const s of charts){
+      const name=s.id==='smCarry'?'Carry × 尾部':'Value × Momentum';
+      const start=events.length;
+      let compared=0;
+      const skipped=[];
+      for(const r of rows){
+        const before=oldRows.get(r.id), p=coordinates(s,r), old=before && coordinates(s,before);
+        const reasons=[];
+        if(!old) reasons.push('前日无记录');
+        else if(old.q===null) reasons.push('前日缺'+missingReason(s,old));
+        if(p.q===null) reasons.push('当日缺'+missingReason(s,p));
+        if(!reasons.length && !consecutive(r,previous)) reasons.push('缺连续收盘');
+        if(reasons.length){skipped.push(r.name+'（'+reasons.join('，')+'）');continue;}
+        compared++;
+        if(old.q===p.q) continue;
+        const changes=[];
+        for(const [axis,cut,label,format] of [['x',s.xCut,s.xName,s.xFmt],['y',s.yCut,s.yName,s.yFmt]]){
+          const high=p[axis]>=cut;
+          if((old[axis]>=cut)===high) continue;
+          changes.push(label+' '+format(old[axis])+' → '+format(p[axis])+'，'+(high?'上穿':'下穿')+' '+format(cut));
+        }
+        events.push({p,name,from:s.titles[old.q],to:s.titles[p.q],changes});
+        markets.add(r.id);
+      }
+      counts.push(name+' '+compared+'/'+rows.length+'，'+(events.length-start)+' 次切换');
+      comparable+=compared;
+      gaps.append(element('p','',name+'　'+(skipped.length?'未比较　'+skipped.join('、'):'全部品种均可比较。')));
+    }
+    get('smSwitchCoverage').textContent='相邻收盘可比　'+counts.join('　·　');
+    if(!events.length){
+      body.append(element('p','sm-switch-empty',comparable?'可比品种当日没有换象限。':'两个矩阵均缺少可比的相邻收盘记录。'));
+      return;
+    }
+    get('smComparison').textContent=period+'　·　'+markets.size+' 个品种，'+events.length+' 次切换';
+    const table=element('table','sm-switch-table'), head=table.createTHead().insertRow(), tbody=table.createTBody();
+    for(const title of ['品种','矩阵','前一日 → 当日','跨过门槛的指标']) head.append(element('th','',title));
+    for(const {p,name,from,to,changes} of events){
+      const tr=tbody.insertRow();
+      tr.insertCell().append(assetButton(p)); tr.insertCell().textContent=name;
+      const migration=tr.insertCell(); migration.append(from+' → ',element('strong','',to));
+      const evidence=tr.insertCell();
+      for(const change of changes) evidence.append(element('div','',change));
+    }
+    const scroll=element('div','sm-switch-scroll'); scroll.append(table); body.append(scroll);
   }
   function choose(id, restore) {
     active = id; draw();
@@ -127,9 +197,9 @@
       numbers.append(element('dt','',label),element('dd','',finite(v)?format(v):'缺数据'));
     }
     note.replaceChildren(title,state,numbers,element('p','sm-explanation',s.explain(p.r)));
-    const previous=dates[dates.indexOf(day)-1];
-    const prior=previous && source.rows[previous].find(r=>r.id===p.r.id);
-    if(prior && p.q!==null){
+    const previous=previousDay(day);
+    const prior=source.rows[previous]?.find(r=>r.id===p.r.id);
+    if(prior && p.q!==null && consecutive(p.r,previous)){
       const old=coordinates(s,prior);
       if(old.q!==null) note.append(element('p','sm-previous',old.q===p.q?'与 '+previous+' 同处此象限。':previous+' → '+day+'　'+s.titles[old.q]+' → '+s.titles[p.q]));
     }
@@ -285,6 +355,7 @@
   function draw(){
     const day=date.value, rows=source.rows[day];
     const charts=specs(rows);
+    showSwitches(day,rows,charts);
     explainStyles(rows.find(r=>r.id===active) || rows[0],day,charts);
     for(const s of charts){
       const points=rows.map(r=>coordinates(s,r));

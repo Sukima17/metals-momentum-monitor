@@ -27,5 +27,7 @@ if __name__=="__main__":
             print("Weekly update failed. Rebuilding prices with last validated weekly vintage.",file=sys.stderr)
     code=run("cta_preview.py",*(["--offline"] if args.offline else []))
     if code==0:
+        code=run("style_dashboard.py",*(["--offline"] if args.offline else []))
+    if code==0:
         print("Preview:",ROOT/"dist"/"cta.html")
     sys.exit(code or (0 if weekly_ok else 2))

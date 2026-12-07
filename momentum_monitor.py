@@ -146,6 +146,18 @@ def parse_sina_rows(raw: str, minimum: int, label: str) -> list[dict[str, Any]]:
     return bars
 
 
+def cache_style_leg(code, bars, now):
+    """Share already-fetched monthly closes with post-close style research."""
+    local = now.astimezone(ZoneInfo("Asia/Shanghai"))
+    cutoff = local.date() if (local.hour, local.minute)>=(15,5) else local.date()-timedelta(days=1)
+    path = STATE_DIR / "raw/style-legs" / (code + ".json")
+    old = json.loads(path.read_text(encoding="utf8")) if path.exists() else {}
+    old.update({b["datetime"][:10]:b["close"] for b in bars if b["datetime"][:10]<=cutoff.isoformat()
+                and math.isfinite(b["close"]) and b["close"]>0 and b.get("volume",0)>0})
+    old["_checked"] = now.isoformat()
+    atomic_json(path,old)
+
+
 def request_text(url: str) -> str:
     request = urllib.request.Request(
         url,
@@ -382,6 +394,11 @@ def _aggregate_open_interest_changes(symbol: str, now: datetime) -> dict[str, An
             series.append({**row, "bars": bars})
         except Exception as exc:
             failures.append(f"{row['symbol']}: {exc}")
+            continue
+        try:
+            cache_style_leg(row["symbol"], bars, now)
+        except (OSError, TypeError, ValueError, KeyError) as exc:
+            print(f"{row['symbol']} 分月收盘缓存写入失败: {exc}", file=sys.stderr)
     if len(series) < 2:
         raise ValueError("分月合约历史不足，无法形成全合约汇总口径")
     covered = sum(row["position"] for row in series)
