@@ -8,6 +8,7 @@
   for(const a of assets.values()){
     const m=research.assets[a.symbol];a.reports=m.reports;
     for(const r of a.history)r.research=m.rows[r.date];
+    a.historyByDate=new Map(a.history.map(r=>[r.date,r]));
   }
   const dates=[...new Set(data.assets.flatMap(a=>a.history.map(r=>r.date)))].sort().reverse();
   $("day").replaceChildren(...dates.map(d=>new Option(d,d)));for(const name of new Set(data.assets.map(a=>a.exchange)))$("market").add(new Option(name,name));
@@ -134,21 +135,31 @@
     return rawText+anchoredText+($("model").value==="weekly"?" 当日缺少可比周报，沿用该基准。":"");
   }
   function signals(u){
-    const a=prepareSelection(u),filter=$("signalFilter").value;
-    const rows=[];
+    const filter=$("signalFilter").value,mode=$("model").value;
+    const rows=[],matches=[];
+    document.querySelectorAll("[data-reading]").forEach(el=>el.classList.toggle("selected-reading",el.dataset.reading===filter));
     for(const market of u){
-      const r=atDate(market),m=r?.research,prior=m&&r.change!=null?market.history.find(z=>z.date===r.prior)?.research:null;
-      const h=m?.h;
-      const flips=h&&prior?h.flatMap((v,i)=>Math.sign(v)!==Math.sign(prior.h[i])?[["Short","Medium","Long"][i]]:[]):[];
-      if(filter==="flip"&&!flips.length)continue;
-      if(filter==="mixed"&&!(h?.some(v=>v>0)&&h.some(v=>v<0)))continue;
+      const r=atDate(market),m=r?.research,estimate=model(r);
+      const state=CtaContributions.flags(market,r);
+      if(filter==="flip"&&!state.flipped.length)continue;
+      if(filter==="mixed"&&!state.mixed)continue;
+      matches.push(market);
       const label='<button class="table-link" data-symbol="'+market.symbol+'">'+market.name+' · '+market.exchange+'</button>';
-      rows.push([label,r?.date??"—",...[0,1,2].map(i=>h?'<span class="signal-score '+tone(h[i])+'">'+signed(h[i],1)+'<i style="background:currentColor;width:'+Math.abs(h[i])*.27+'px"></i></span>':"—"),signed(m?.raw,1),signed(model(r).p,1),prior?(flips.join(" / ")||"Unchanged"):"—"]);
+      const parts=[0,1,2].map(i=>m?'<b>'+signed(m.h[i]/3,2)+'</b><small class="score-caption">Score '+signed(m.h[i],1)+'</small>':"—");
+      const adjustments=[];
+      if(mode!=="raw")adjustments.push(estimate.anchor?signed(m.p-m.raw,2):"—");
+      if(mode==="weekly")adjustments.push(estimate.week?signed(estimate.p-m.p,2):"—");
+      rows.push([label,r?.date??"—",...parts,signed(m?.raw,2),...adjustments,signed(estimate.p,2),state.prior?(state.flipped.map(i=>CtaContributions.horizons[i]).join(" / ")||"Unchanged"):"—"]);
     }
-    $("signalsTable").innerHTML=table(["Market","Close date","Short score","Medium score","Long score","Raw exposure (%)","Tracker net (%)","Direction change"],rows,"wide-audit")+(rows.length?"":'<p class="empty-note">没有符合此条件的市场。</p>');
-    $("signalsTable").querySelectorAll("button").forEach(b=>b.onclick=()=>{selected=b.dataset.symbol;signals(u);$("detail").scrollIntoView()});
-    $("focusSelect").replaceChildren(...u.map(i=>new Option(i.name+" · "+i.exchange+" · "+i.symbol,i.symbol)));
+    const adjustments=mode==="raw"?[]:mode==="weekly"?["Report & cap (pp)","Weekly (pp)"]:["Report & cap (pp)"];
+    $("signalsTable").innerHTML=table(["Market","Close date","Short (pp)","Medium (pp)","Long (pp)","Raw exposure (%)",...adjustments,"Tracker net (%)","Direction change"],rows,"wide-audit")+(rows.length?"":'<p class="empty-note">没有符合此条件的市场。</p>');
+    $("signalsTable").querySelectorAll("button").forEach(b=>b.onclick=()=>{selected=b.dataset.symbol;signals(u);$("contributionPanel").scrollIntoView()});
+    const a=matches.length?prepareSelection(matches):null;
+    $("focusSelect").replaceChildren(...matches.map(i=>new Option(i.name+" · "+i.exchange+" · "+i.symbol,i.symbol)));
+    $("focusSelect").disabled=!a;
     if(a)$("focusSelect").value=a.symbol;
+    $("deskCount").textContent=matches.length+" / "+u.length+" markets";
+    CtaContributions.draw(a,asOf(),model,mode);
     const r=atDate(a),m=r?.research;
     $("ruleTitle").textContent=a?a.name+" · "+a.exchange+" signal attribution":"Signal attribution";
     if(!m){$("signalDetail").textContent="样本不足，暂无当日归因。";$("signalLevels").textContent="";return}
@@ -175,5 +186,6 @@
   }
   for(const id of ["day","model","market","sector","sort","window","priceMode","signalFilter"])$(id).addEventListener("change",render);
   $("focusSelect").onchange=()=>{selected=$("focusSelect").value;signals(filtered())};$("weekAsset").onchange=showWeekly;
+  $("contributionWindow").onchange=()=>signals(filtered());
   window.addEventListener("hashchange",openView);openView();
 })();
