@@ -51,16 +51,28 @@ const OperationReview=(()=>{
       (f?'<p><b>已冻结：</b>'+esc(planMethod(f))+' · '+esc(day(f.signal_date))+' → '+esc(day(f.execution_date))+' · '+esc(frozenVotes)+'。'+(f.reason?' 依据：'+esc(f.reason):'')+'</p>':'<p>没有可核验的冻结计划；未使用盘中试算手数代替。</p>'))+
       (diff.length?'<p class="or-diff"><b>研究与冻结口径不同：</b>'+esc(diff.join('；'))+'。保留原票，不推断成交。</p>':'')+
       (s?'<p>'+esc(guard)+'。影子仅供研究，未启用自动替换。</p>':'')+
-      '<div class="or-observe"><p><b>资金结构</b> '+esc(v.capital_reference)+' · '+esc(v.capital_alignment)+'</p><p><b>近月月差</b> '+esc(v.calendar_reference)+' · '+esc(v.calendar_alignment)+'</p><p><b>PPO动能 / 量价持仓</b> '+esc(r.momentum?.detail||r.momentum?.label)+' / '+esc(r.positioning?.detail||r.positioning?.label)+'</p><p><b>蓄势 / 当日异动</b> '+esc(w?.setup?.state)+' / '+esc(w?.move?.state)+'（不投票）</p></div>'+
+      '<div class="or-observe"><p><b>PPO动能 / 量价持仓</b> '+esc(r.momentum?.detail||r.momentum?.label)+' / '+esc(r.positioning?.detail||r.positioning?.label)+'</p></div>'+
       (v.risk_warnings?.length?'<p><b>风险提示（不计方向票）：</b>'+esc(v.risk_warnings.join('；'))+'</p>':'')+
       (w?.setup&&w?.move?'<details><summary>查看异动依据和时段</summary>'+moveEvidence(w)+'</details>':'')+
       '<a class="asset-page-link" href="asset.html?id='+encodeURIComponent(a.id)+'#factors">品种四因子与技术全景 →</a></div>';
   }
+  function riskStrip(x){
+    const {a,v}=x,w=a.move_watch||{},spread=v.calendar_spread||a.calendar_spread||{};
+    const item=(title,description,warn)=>'<span class="risk-item'+(warn?' risk-flag':'')+'"><strong>'+esc(title)+'</strong><span>'+esc(description)+'</span></span>';
+    const alignment=v.capital_alignment==='确认'?'同向参考':v.capital_alignment;
+    const tag=(terms)=>terms.filter(Boolean).join(' · ')||'待核';
+    const curve=v.calendar_reference?.split(' · ').at(-1);
+    const delta=spread.status==='ok'&&Number.isFinite(spread.spread)?(spread.spread>0?'+':'')+spread.spread.toLocaleString('zh-CN',{maximumFractionDigits:4})+(a.unit?' '+a.unit:''):null;
+    return '<span class="or-risk-strip" aria-label="风险观察，不参与方向投票">'+
+      item('异动观察','蓄势：'+(w.setup?.state||'待核')+' / 当日：'+(w.move?.state||'待核'),w.setup?.active||w.move?.active)+
+      item('资金结构',tag([v.capital_reference,alignment]),alignment==='背离'||v.capital_reference?.includes('警惕'))+
+      item('近月月差',tag([curve,delta,v.calendar_alignment]),v.calendar_alignment==='风险提示')+'</span>';
+  }
   function row(x,c){
-    const name='<span class="or-instrument"><b>'+esc(x.a.name)+'</b><small>'+esc(x.a.symbol)+'</small></span>';
+    const name='<span class="or-instrument"><b><a class="research-link" aria-label="'+esc(x.a.name+'独立研究页')+'" href="'+ResearchLinks.url(x.a.id)+'">'+esc(x.a.name)+'</a></b><small>'+esc(x.a.symbol)+'</small></span>';
     const cells=c?label("研究第一名",x.first)+label("影子现任",shadowName(x,"incumbent"))+label("月末挑战者",shadowName(x,"challenger"))+label("实际持仓",x.current)+label("下期冻结目标",x.next):
       '<b class="or-action">'+esc(x.v.action||"研究判断待核")+'</b>'+boxes(x)+badge(x);
-    return '<details class="or-row" data-asset="'+esc(x.a.id)+'"><summary>'+name+cells+'<span class="or-more">详情</span></summary>'+(c?boxes(x)+badge(x):'')+detail(x)+'</details>';
+    return '<details class="or-row" data-asset="'+esc(x.a.id)+'"><summary>'+name+cells+'<span class="or-more">详情</span>'+riskStrip(x)+'</summary>'+(c?boxes(x)+badge(x):'')+detail(x)+'</details>';
   }
   let mode=null;
   function render(data){
@@ -80,7 +92,7 @@ const OperationReview=(()=>{
     const c=mode==='C';parent.dataset.view=mode;
     document.querySelector('#operationDate').textContent='研究日 '+[...new Set(all.map(x=>day(x.a.daily_date)))].sort().join(' / ');
     document.querySelector('#operationCount').textContent=visible.length+' / '+all.length+' 个品种';
-    document.querySelector('#orContext').textContent=c?'正式账本：'+(data.paper_trading?.updated_at||'待核')+' · 影子最近留档：'+(obs?.day||'无')+'（非实时、非实持）。未冻结不等于目标为零。':'四项核验保留原票。黄色表示共用依据，不增加或扣除票数；展开可看未通过原因、资金和月差。';
+    document.querySelector('#orContext').textContent=c?'正式账本：'+(data.paper_trading?.updated_at||'待核')+' · 影子最近留档：'+(obs?.day||'无')+'（非实时、非实持）。未冻结不等于目标为零；下列观察不计票。':'四项核验保留原票。品种名直达研究页；异动、资金、月差仅作风险观察，不增减票数。点「详情」查看未通过原因。';
     rows.innerHTML=visible.map(x=>row(x,c)).join('')||'<p class="panel-note">当前筛选无匹配品种。</p>';
     const lines=[...rows.querySelectorAll('.or-row')],toggle=document.querySelector('#operationToggle');
     const update=()=>{toggle.disabled=!lines.length;toggle.textContent=lines.length&&lines.every(d=>d.open)?'收起全部核验':'展开全部核验'};
@@ -92,6 +104,6 @@ const OperationReview=(()=>{
       b.onclick=()=>{mode=b.dataset.operationView;const u=new URL(location.href);u.searchParams.delete('variant');if(mode==='C')u.searchParams.set('view','C');else u.searchParams.delete('view');u.hash='operation';history.replaceState(null,'',u);render(data)};
     });
   }
-  return {render,project,family};
+  return {render,project,family,riskStrip};
 })();
 if(typeof module!=='undefined')module.exports=OperationReview;

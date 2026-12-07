@@ -109,14 +109,14 @@ const allocationReview=(function createAllocationReview(){
     el("arWeightTime").textContent=`账本估值 ${p.updated_at||"时间待核"} · 合计占权益 ${pc(p.strategies?.[0]?.gross_margin_usage_pct)}`;
     el("arTrial").innerHTML=p.scope.map(s=>{
       const r=map.get(s.symbol)||{};
-      return `<tr data-symbol="${text(s.symbol)}"><th>${text(s.name)}</th><td>${lots(r.signed_lots)}</td><td>${r.frozen_plan?lots(r.next_target_lots):"未登记"}</td><td>${lots(r.trial_target_lots)}</td><td>${pc(r.trial_margin_pct)}</td><td>${text(r.trial_reason)}</td></tr>`;
+      return `<tr data-symbol="${text(s.symbol)}"><th>${ResearchLinks.link(s,s.name,state.data.assets)}</th><td>${lots(r.signed_lots)}</td><td>${r.frozen_plan?lots(r.next_target_lots):"未登记"}</td><td>${lots(r.trial_target_lots)}</td><td>${pc(r.trial_margin_pct)}</td><td>${text(r.trial_reason)}</td></tr>`;
     }).join("");
     el("arWeights").innerHTML=p.scope.map(s=>{
       const r=map.get(s.symbol);
-      if(!r)return `<tr><th scope="row">${text(s.name)}</th><td colspan="3">行情或持仓记录缺失</td></tr>`;
+      if(!r)return `<tr><th scope="row">${ResearchLinks.link(s,s.name,state.data.assets)}</th><td colspan="3">行情或持仓记录缺失</td></tr>`;
       const why=planChange(p,r,state.data.assets.find(a=>a.symbol===r.symbol));
       const pair=(period,qty,w)=>`<td class="ar-pair-cell"><small class="ar-period">${period}</small><strong class="${qty>0?"up":qty<0?"down":""}">${lots(qty)}</strong> <span>${pc(w)}</span></td>`;
-      return `<tr data-symbol="${text(s.symbol)}"><th scope="row">${text(s.name)}<small>${text(s.symbol)}</small></th>
+      return `<tr data-symbol="${text(s.symbol)}"><th scope="row">${ResearchLinks.link(s,s.name,state.data.assets)}<small>${text(s.symbol)}</small></th>
         ${pair("当前",r.signed_lots,r.margin_usage_pct)}${pair("下期",why.label==="待核"?null:r.next_target_lots,why.label==="待核"?null:r.next_budget_pct)}
         <td class="ar-change ${why.tone==="stop"?"ar-stop":""}"><b>${text(why.label)}</b> <strong>${text(why.headline)}</strong>${why.detail?`<small>${text(why.detail)}</small>`:""}</td></tr>`;
     }).join("");

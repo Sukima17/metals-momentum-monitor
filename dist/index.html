@@ -7,7 +7,7 @@
   <meta name="description" content="国内商品动量模型：金属多周期信号与黑色品种观察、模拟盘、全市场广度、支撑压力和头寸变化">
   <title>金属多周期交易模型</title>
   <link rel="stylesheet" href="styles.css?v=pgm-watch-1">
-  <link rel="stylesheet" href="operation-review.css?v=ac-1">
+  <link rel="stylesheet" href="operation-review.css?v=direct-risk-1">
   <link rel="stylesheet" href="move-watch.css?v=pgm-watch-1">
   <link rel="stylesheet" href="trade-chart.css?v=compact-open-1">
   <link rel="stylesheet" href="allocation-review.css?v=plan-compare-1">
@@ -99,8 +99,8 @@
     </section>
 
     <section class="panel research-entry" id="detail">
-      <div class="section-head compact"><div><p class="eyebrow">INSTRUMENT RESEARCH</p><h2>品种研究</h2></div><div class="detail-tools"><label for="detailAssetSelect">选择品种</label><select id="detailAssetSelect"></select><a id="assetPageLink" class="asset-page-link" href="asset.html#factors">查看四因子与技术全景 →</a></div></div>
-      <p class="panel-note">单品种的四因子、技术指标、支撑压力和日K在研究页查看；跨品种比较请看下方风险调整趋势。</p>
+      <div class="section-head compact"><div><p class="eyebrow">INSTRUMENT RESEARCH</p><h2>品种研究</h2></div><span class="scope-note">点击品种名直达独立研究页</span></div>
+      <nav id="researchDirectory" class="research-directory" aria-label="按品种打开独立研究页"></nav>
     </section>
 
     <section class="panel trend-quality-panel" id="trendQuality">
@@ -173,10 +173,11 @@
     <section class="panel method-panel" id="method"><div><p class="eyebrow">MODEL SPECIFICATION</p><h2>模型口径</h2></div><div id="methodList" class="method-list"></div><div id="warnings" class="warnings"></div></section>
   </main>
   <div id="toast" class="toast" role="status"></div>
-  <script src="allocation-review.js?v=allocation-order-2"></script>
+  <script src="research-links.js?v=1"></script>
+  <script src="allocation-review.js?v=direct-risk-1"></script>
   <script src="trade-levels.js?v=allocation-order-2"></script>
   <script src="method-observation.js?v=20261207"></script>
-  <script src="operation-review.js?v=ac-1"></script>
-  <script src="app.js?v=operation-ac-1"></script>
+  <script src="operation-review.js?v=direct-risk-1"></script>
+  <script src="app.js?v=direct-risk-1"></script>
 </body>
 </html>
