@@ -63,8 +63,11 @@ const OperationReview=(()=>{
     const tag=(terms)=>terms.filter(Boolean).join(' · ')||'待核';
     const curve=v.calendar_reference?.split(' · ').at(-1);
     const delta=spread.status==='ok'&&Number.isFinite(spread.spread)?(spread.spread>0?'+':'')+spread.spread.toLocaleString('zh-CN',{maximumFractionDigits:4})+(a.unit?' '+a.unit:''):null;
+    const momentum=v.risk_checks?.momentum;
+    const pace=['clear','alert'].includes(momentum?.status)&&momentum.label?momentum.label:null;
     return '<span class="or-risk-strip" aria-label="风险观察，不参与方向投票">'+
       item('异动观察','蓄势：'+(w.setup?.state||'待核')+' / 当日：'+(w.move?.state||'待核'),w.setup?.active||w.move?.active)+
+      item('PPO 柱动能',pace||'待核',!!pace&&momentum.status==='alert')+
       item('资金结构',tag([v.capital_reference,alignment]),alignment==='背离'||v.capital_reference?.includes('警惕'))+
       item('近月月差',tag([curve,delta,v.calendar_alignment]),v.calendar_alignment==='风险提示')+'</span>';
   }
@@ -92,7 +95,7 @@ const OperationReview=(()=>{
     const c=mode==='C';parent.dataset.view=mode;
     document.querySelector('#operationDate').textContent='研究日 '+[...new Set(all.map(x=>day(x.a.daily_date)))].sort().join(' / ');
     document.querySelector('#operationCount').textContent=visible.length+' / '+all.length+' 个品种';
-    document.querySelector('#orContext').textContent=c?'正式账本：'+(data.paper_trading?.updated_at||'待核')+' · 影子最近留档：'+(obs?.day||'无')+'（非实时、非实持）。未冻结不等于目标为零；下列观察不计票。':'四项核验保留原票。品种名直达研究页；异动、资金、月差仅作风险观察，不增减票数。点「详情」查看未通过原因。';
+    document.querySelector('#orContext').textContent=c?'正式账本：'+(data.paper_trading?.updated_at||'待核')+' · 影子最近留档：'+(obs?.day||'无')+'（非实时、非实持）。未冻结不等于目标为零；下列观察不计票。':'四项核验保留原票。品种名直达研究页；异动、PPO 柱动能、资金结构、近月月差仅供观察，不增减票数。点「详情」查看未通过原因。';
     rows.innerHTML=visible.map(x=>row(x,c)).join('')||'<p class="panel-note">当前筛选无匹配品种。</p>';
     const lines=[...rows.querySelectorAll('.or-row')],toggle=document.querySelector('#operationToggle');
     const update=()=>{toggle.disabled=!lines.length;toggle.textContent=lines.length&&lines.every(d=>d.open)?'收起全部核验':'展开全部核验'};
