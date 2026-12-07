@@ -19,6 +19,8 @@
 <section class="research-pair" data-views="tracker"><div id="focus" class="chart-slot"></div><section class="panel corroboration"><div class="section-head"><h2 lang="en">Weekly fund positioning</h2><label class="mini-label" lang="en">Market<select id="weekAsset"></select></label></div>
 <div id="weekCheck"></div></section></section>
 <section class="panel" id="signals" data-views="signals" hidden><div class="section-head"><h2 lang="en">Trend strength by horizon</h2><label class="mini-label" lang="en">Show markets<select id="signalFilter"><option value="all">All signals</option><option value="flip">Direction changed</option><option value="mixed">Opposing horizons</option></select></label></div>
+<div id="signalsTable" class="signal-matrix-scroll" tabindex="0" role="region" aria-label="Market positions by horizon"></div>
+<p class="matrix-key">柱从零线向右为正、向左为负。短、中、长期共用 ±33⅓ 个百分点的刻度，净仓位刻度为 ±100%。点品种可查看下方走势图和分解。</p>
 <div class="filter-key">
 <p data-reading="mixed"><strong lang="en">Opposing horizons</strong>看同一天的分歧。至少一个期限为正、一个为负就入选；零为中性。短期偏多、长期偏空就是一例。</p>
 <p data-reading="flip"><strong lang="en">Direction changed</strong>看两次可比收盘之间的转向。任一期限跨过零、离开零或回到零就入选。−2 → +1 算转向，−60 → −10 仍偏空。同一品种可同时符合两项。</p>
@@ -37,7 +39,7 @@
 <p>令 σ 为截至上一收盘的最近 20 个日对数收益的均方根，计算时下限为 0.000001。均线项 z =（快均线 − 慢均线）÷（σ × k），其中 k 由快慢周期决定，短、中、长分别约为 1.901、2.685、3.795。动量项 z = ln（今日收盘 ÷ N 个交易日前收盘）÷（σ × √N）。两项各自用 100 × z ÷ √(1 + z²) 转为强度分，再取平均。表中显示值经过四舍五入。</p>
 <p>选择 <span lang="en">Price model only</span> 时，两列仓位相等。默认模式以最近已公布的 Kpler 净仓位为起点，加上自报告行情截止收盘以来的纯价格仓位变化乘以模型系数，再限制在 ±100%。缺少可用起点时沿用纯价格仓位。手动选择周报模式后，有可比周报的市场还会计入基金持仓调整。</p>
 </details><details><summary>CTA 跟踪与模拟盘各自计算什么</summary><p>Tracker 用收盘价衡量趋势，再用已发布的 Kpler 仓位校准起点，估算跟踪趋势的资金可能持有多少净敞口。默认模型按多周期指数均线差和时间序列动量计算。模拟盘使用自己的方向条件、风险预算与保证金约束计算目标手数，再按执行价和止损规则记账。两者可使用相同的收盘行情，Tracker 的净仓位没有接入模拟委托。</p></details></div>
-<div id="signalsTable" class="audit-scroll signal-scroll"></div></section>
+</section>
 <section class="panel" id="detail" data-views="signals" hidden><div class="section-head"><h2 id="ruleTitle">Signal attribution</h2></div><div id="signalDetail"></div><div id="signalLevels"></div></section>
 <section id="chartbook" data-views="charts" hidden><div class="section-head"><h2 lang="en">Instrument charts</h2><span class="scope-note" id="chartCount"></span></div><p class="subtitle">每张图从上到下展示价格、仓位与三个期限的连续强度。移动鼠标、轻点图面或使用方向键，查看对应收盘日的英文数据与中文解读。</p><div id="gallery" class="cta-gallery"></div></section>
 <section class="panel" id="validation" data-views="audit" hidden><div class="section-head"><h2 lang="en">Kpler out-of-sample check</h2><a class="asset-page-link" href="cta-review/index.html">原版逐期复盘与原始报告读数</a></div><div id="validationBody"></div></section>
@@ -49,5 +51,5 @@
 <details><summary>行情、连续合约与换月</summary><p>境内使用主力连续日线，境外使用连续期货或差价合约报价。盘中触及阈值只表示按该价格收盘时的模型情景。图中柱为价格模型，蓝线为有报告起点的跟踪仓位，圆点按报告行情截止日定位，悬停可查看发布日期。</p></details>
 <details><summary>验证与公开资料</summary><p>按整期报告划分开发期与留出期，以相同品种和日期比较新版、旧版和持仓不动基准。误差单位为百分点。程序只读取价格、归档报告与公开周报，每次行情更新后，发布程序会重新计算仓位、触发价与历史对照。</p><p><a href="https://help.kpler.com/en/articles/14005229-financial-flows-strategy-overview">Kpler 公开说明</a> · <a href="https://www.lme.com/market-data/reports-and-data/commitments-of-traders">LME COTR</a> · <a href="https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm">CFTC COT</a></p></details>
 </div></section></main>
-<script src="cta-insights-data.js"></script><script src="cta-charts.js?v=5"></script><script src="cta-research.js"></script><script src="cta-contributions.js"></script><script src="cta.js?v=7"></script>
+<script src="cta-insights-data.js"></script><script src="cta-charts.js?v=5"></script><script src="cta-research.js"></script><script src="cta-contributions.js"></script><script src="cta.js?v=8"></script>
 </body></html>

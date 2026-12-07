@@ -24,7 +24,40 @@
 .audit-cols{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin:10px 0}.audit-cols section{min-width:0}.audit-cols h3{font-size:14px;margin:8px 0}
 .compact-method{padding:14px 18px}.method-grid{display:block;columns:2;column-gap:22px}.method-grid details{break-inside:avoid;border-bottom:1px solid var(--line);padding:5px 0}
 .method-grid summary{cursor:pointer;font-weight:650;font-size:13px;padding:3px 0}.method-grid p{font-size:12px;color:var(--muted);line-height:1.65;margin:3px 0 7px;max-width:none}
-#signalsTable{max-height:none}.signal-score{display:inline-flex;align-items:center;gap:6px;min-width:70px}.signal-score i{display:inline-block;height:4px;min-width:1px;border-radius:3px}
+.signal-matrix-scroll{overflow:auto;max-height:min(46vh,460px);border:1px solid var(--line);border-radius:7px}
+.signal-matrix-scroll:focus-visible{outline:2px solid var(--blue)}
+.signal-matrix-scroll>.audit-scroll{overflow:visible;max-height:none}
+.signal-matrix{min-width:880px}
+.signal-matrix thead th{position:sticky;top:0;z-index:2}
+.signal-matrix tr.picked{background:#e9f3fd}
+.signal-matrix tr.picked td:first-child{box-shadow:inset 3px 0 var(--blue)}
+.signal-matrix .num-with-bar{display:grid;grid-template-columns:minmax(56px,1fr) auto;gap:5px;align-items:center}
+.signal-matrix .d-bar{display:block;width:100%;background:linear-gradient(to right,transparent calc(50% - .5px),#8fa7ba calc(50% - .5px),#8fa7ba calc(50% + .5px),transparent calc(50% + .5px))}
+.signal-matrix .d-number{min-width:47px;font-variant-numeric:tabular-nums}
+.signal-matrix td:nth-child(5) .d-number{min-width:55px}
+.signal-matrix tr .score-caption{margin-top:1px}
+.matrix-key{margin:7px 0;font-size:12px;color:var(--muted);line-height:1.45}
+@media(max-width:950px){
+  .signal-matrix{width:max-content;min-width:100%}
+  .signal-matrix thead th:first-child,.signal-matrix td:first-child{position:sticky;left:0}
+  .signal-matrix thead th:first-child{z-index:3}
+  .signal-matrix td:first-child{z-index:1;background:#fff}
+  .signal-matrix tr:nth-child(even) td:first-child{background:#f6fafd}
+  .signal-matrix tr.picked td:first-child{background:#e9f3fd}
+}
+@media(max-width:620px){
+  .signal-matrix-scroll{max-height:44vh}
+  .signal-matrix td,.signal-matrix th{padding:4px 3px}
+  .signal-matrix th{font-size:10px}
+  .signal-matrix td:first-child,.signal-matrix th:first-child{width:78px;max-width:78px}
+  .signal-matrix .signal-unit{display:block;font-weight:400}
+  .signal-matrix .table-link{display:block;max-width:100%;white-space:normal;text-align:left;overflow-wrap:anywhere}
+  .exposure-toolbar .mini-label{flex:0 1 auto;min-width:0}
+  .exposure-toolbar .mini-label select{min-width:0;width:clamp(66px,20vw,110px)}
+  .signal-matrix .num-with-bar{display:flex;flex-direction:column-reverse;gap:1px;min-width:46px;align-items:stretch}
+  .signal-matrix .d-number,.signal-matrix td:nth-child(5) .d-number{min-width:0;text-align:center;font-size:11px}
+  .signal-matrix td:nth-child(n+2):nth-child(-n+4) .score-caption{text-align:center;font-size:9px}
+}
 .position-board .level-col{min-width:115px}.panel .chart-explanation,.panel .chart-insight{font-size:12px;line-height:1.65}
 .cot-svg{display:block;width:100%;height:auto}.cot-svg text{fill:var(--muted);font:10px system-ui,sans-serif}.cot-hover:focus-visible{outline:2px solid var(--blue)}
 .method-basis{font-size:11px;color:var(--muted)}.cta-page .audit-scroll{max-width:100%}.empty-note{padding:15px 0;font-size:13px;color:var(--muted)}.mobile-tip{display:none}

@@ -157,7 +157,40 @@ body{background:linear-gradient(135deg,#f5fbff 0,#eaf6ff 52%,#dff1ff 100%)}.rail
 .audit-cols{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin:10px 0}.audit-cols section{min-width:0}.audit-cols h3{font-size:14px;margin:8px 0}
 .compact-method{padding:14px 18px}.method-grid{display:block;columns:2;column-gap:22px}.method-grid details{break-inside:avoid;border-bottom:1px solid var(--line);padding:5px 0}
 .method-grid summary{cursor:pointer;font-weight:650;font-size:13px;padding:3px 0}.method-grid p{font-size:12px;color:var(--muted);line-height:1.65;margin:3px 0 7px;max-width:none}
-#signalsTable{max-height:none}.signal-score{display:inline-flex;align-items:center;gap:6px;min-width:70px}.signal-score i{display:inline-block;height:4px;min-width:1px;border-radius:3px}
+.signal-matrix-scroll{overflow:auto;max-height:min(46vh,460px);border:1px solid var(--line);border-radius:7px}
+.signal-matrix-scroll:focus-visible{outline:2px solid var(--blue)}
+.signal-matrix-scroll>.audit-scroll{overflow:visible;max-height:none}
+.signal-matrix{min-width:880px}
+.signal-matrix thead th{position:sticky;top:0;z-index:2}
+.signal-matrix tr.picked{background:#e9f3fd}
+.signal-matrix tr.picked td:first-child{box-shadow:inset 3px 0 var(--blue)}
+.signal-matrix .num-with-bar{display:grid;grid-template-columns:minmax(56px,1fr) auto;gap:5px;align-items:center}
+.signal-matrix .d-bar{display:block;width:100%;background:linear-gradient(to right,transparent calc(50% - .5px),#8fa7ba calc(50% - .5px),#8fa7ba calc(50% + .5px),transparent calc(50% + .5px))}
+.signal-matrix .d-number{min-width:47px;font-variant-numeric:tabular-nums}
+.signal-matrix td:nth-child(5) .d-number{min-width:55px}
+.signal-matrix tr .score-caption{margin-top:1px}
+.matrix-key{margin:7px 0;font-size:12px;color:var(--muted);line-height:1.45}
+@media(max-width:950px){
+  .signal-matrix{width:max-content;min-width:100%}
+  .signal-matrix thead th:first-child,.signal-matrix td:first-child{position:sticky;left:0}
+  .signal-matrix thead th:first-child{z-index:3}
+  .signal-matrix td:first-child{z-index:1;background:#fff}
+  .signal-matrix tr:nth-child(even) td:first-child{background:#f6fafd}
+  .signal-matrix tr.picked td:first-child{background:#e9f3fd}
+}
+@media(max-width:620px){
+  .signal-matrix-scroll{max-height:44vh}
+  .signal-matrix td,.signal-matrix th{padding:4px 3px}
+  .signal-matrix th{font-size:10px}
+  .signal-matrix td:first-child,.signal-matrix th:first-child{width:78px;max-width:78px}
+  .signal-matrix .signal-unit{display:block;font-weight:400}
+  .signal-matrix .table-link{display:block;max-width:100%;white-space:normal;text-align:left;overflow-wrap:anywhere}
+  .exposure-toolbar .mini-label{flex:0 1 auto;min-width:0}
+  .exposure-toolbar .mini-label select{min-width:0;width:clamp(66px,20vw,110px)}
+  .signal-matrix .num-with-bar{display:flex;flex-direction:column-reverse;gap:1px;min-width:46px;align-items:stretch}
+  .signal-matrix .d-number,.signal-matrix td:nth-child(5) .d-number{min-width:0;text-align:center;font-size:11px}
+  .signal-matrix td:nth-child(n+2):nth-child(-n+4) .score-caption{text-align:center;font-size:9px}
+}
 .position-board .level-col{min-width:115px}.panel .chart-explanation,.panel .chart-insight{font-size:12px;line-height:1.65}
 .cot-svg{display:block;width:100%;height:auto}.cot-svg text{fill:var(--muted);font:10px system-ui,sans-serif}.cot-hover:focus-visible{outline:2px solid var(--blue)}
 .method-basis{font-size:11px;color:var(--muted)}.cta-page .audit-scroll{max-width:100%}.empty-note{padding:15px 0;font-size:13px;color:var(--muted)}.mobile-tip{display:none}
@@ -188,6 +221,8 @@ body{background:linear-gradient(135deg,#f5fbff 0,#eaf6ff 52%,#dff1ff 100%)}.rail
 <section class="research-pair" data-views="tracker"><div id="focus" class="chart-slot"></div><section class="panel corroboration"><div class="section-head"><h2 lang="en">Weekly fund positioning</h2><label class="mini-label" lang="en">Market<select id="weekAsset"></select></label></div>
 <div id="weekCheck"></div></section></section>
 <section class="panel" id="signals" data-views="signals" hidden><div class="section-head"><h2 lang="en">Trend strength by horizon</h2><label class="mini-label" lang="en">Show markets<select id="signalFilter"><option value="all">All signals</option><option value="flip">Direction changed</option><option value="mixed">Opposing horizons</option></select></label></div>
+<div id="signalsTable" class="signal-matrix-scroll" tabindex="0" role="region" aria-label="Market positions by horizon"></div>
+<p class="matrix-key">柱从零线向右为正、向左为负。短、中、长期共用 ±33⅓ 个百分点的刻度，净仓位刻度为 ±100%。点品种可查看下方走势图和分解。</p>
 <div class="filter-key">
 <p data-reading="mixed"><strong lang="en">Opposing horizons</strong>看同一天的分歧。至少一个期限为正、一个为负就入选；零为中性。短期偏多、长期偏空就是一例。</p>
 <p data-reading="flip"><strong lang="en">Direction changed</strong>看两次可比收盘之间的转向。任一期限跨过零、离开零或回到零就入选。−2 → +1 算转向，−60 → −10 仍偏空。同一品种可同时符合两项。</p>
@@ -206,7 +241,7 @@ body{background:linear-gradient(135deg,#f5fbff 0,#eaf6ff 52%,#dff1ff 100%)}.rail
 <p>令 σ 为截至上一收盘的最近 20 个日对数收益的均方根，计算时下限为 0.000001。均线项 z =（快均线 − 慢均线）÷（σ × k），其中 k 由快慢周期决定，短、中、长分别约为 1.901、2.685、3.795。动量项 z = ln（今日收盘 ÷ N 个交易日前收盘）÷（σ × √N）。两项各自用 100 × z ÷ √(1 + z²) 转为强度分，再取平均。表中显示值经过四舍五入。</p>
 <p>选择 <span lang="en">Price model only</span> 时，两列仓位相等。默认模式以最近已公布的 Kpler 净仓位为起点，加上自报告行情截止收盘以来的纯价格仓位变化乘以模型系数，再限制在 ±100%。缺少可用起点时沿用纯价格仓位。手动选择周报模式后，有可比周报的市场还会计入基金持仓调整。</p>
 </details><details><summary>CTA 跟踪与模拟盘各自计算什么</summary><p>Tracker 用收盘价衡量趋势，再用已发布的 Kpler 仓位校准起点，估算跟踪趋势的资金可能持有多少净敞口。默认模型按多周期指数均线差和时间序列动量计算。模拟盘使用自己的方向条件、风险预算与保证金约束计算目标手数，再按执行价和止损规则记账。两者可使用相同的收盘行情，Tracker 的净仓位没有接入模拟委托。</p></details></div>
-<div id="signalsTable" class="audit-scroll signal-scroll"></div></section>
+</section>
 <section class="panel" id="detail" data-views="signals" hidden><div class="section-head"><h2 id="ruleTitle">Signal attribution</h2></div><div id="signalDetail"></div><div id="signalLevels"></div></section>
 <section id="chartbook" data-views="charts" hidden><div class="section-head"><h2 lang="en">Instrument charts</h2><span class="scope-note" id="chartCount"></span></div><p class="subtitle">每张图从上到下展示价格、仓位与三个期限的连续强度。移动鼠标、轻点图面或使用方向键，查看对应收盘日的英文数据与中文解读。</p><div id="gallery" class="cta-gallery"></div></section>
 <section class="panel" id="validation" data-views="audit" hidden><div class="section-head"><h2 lang="en">Kpler out-of-sample check</h2><a class="asset-page-link" href="https://sukima17.github.io/metals-momentum-monitor/cta-review/index.html">原版逐期复盘与原始报告读数</a></div><div id="validationBody"></div></section>
@@ -607,6 +642,7 @@ const CtaCharts = (() => {
   $("day").replaceChildren(...dates.map(d=>new Option(d,d)));for(const name of new Set(data.assets.map(a=>a.exchange)))$("market").add(new Option(name,name));
   const query=new URLSearchParams(location.search);if(dates.includes(query.get("date")))$("day").value=query.get("date");
   if(["weekly","raw"].includes(query.get("model")))$("model").value=query.get("model");
+  if(["mixed","flip"].includes(query.get("signalFilter")))$("signalFilter").value=query.get("signalFilter");
   let selected=assets.has(query.get("symbol"))?query.get("symbol"):"CU0",expanded=null,view="tracker";
   const weeklySymbols=Object.keys(research.weekly.assets).filter(s=>assets.has(s));
   for(const id of weeklySymbols){const a=assets.get(id);$("weekAsset").add(new Option(a.name+" · "+a.exchange,id))}
@@ -626,10 +662,10 @@ const CtaCharts = (() => {
   const lastBuilt=data.built.slice(0,16).replace("T"," ");$("lastBuilt").textContent=lastBuilt;
   const gain=research.audit.gain;
   $("anchorMethod").textContent="有报告时，从当时已发布的最近一期 Kpler 仓位起算，按行情截止日以来连续模型仓位变化的 "+fmt(gain,2)+" 倍调整，限制在 ±100%。单日变化使用同一个报告起点，剔除新报告本身的跳变。缺少可用起点或中途缺行情时，首屏改用纯价格模型并在品种旁标注 Price model。";
-  function bar(v,unit,scale){
+  function bar(v,unit,scale,precision=1){
     if(!Number.isFinite(v))return '<span class="tone-flat">—</span>';
     const color=v>=0?"var(--long)":"var(--short)";
-    return '<span class="num-with-bar"><span class="d-bar" aria-hidden="true"><i style="'+(v>0?"left":"right")+':50%;width:'+Math.min(50,Math.abs(v)*50/scale)+'%;background:'+color+'"></i></span><span class="d-number '+tone(v)+'">'+signed(v,1)+unit+'</span></span>';
+    return '<span class="num-with-bar"><span class="d-bar" aria-hidden="true"><i style="'+(v>0?"left":"right")+':50%;width:'+Math.min(50,Math.abs(v)*50/scale)+'%;background:'+color+'"></i></span><span class="d-number '+tone(v)+'">'+signed(v,precision)+unit+'</span></span>';
   }
   function level(q,m,upper){
     if(m.p==null)return "—";
@@ -737,17 +773,21 @@ const CtaCharts = (() => {
       if(filter==="flip"&&!state.flipped.length)continue;
       if(filter==="mixed"&&!state.mixed)continue;
       matches.push(market);
-      const label='<button class="table-link" data-symbol="'+market.symbol+'">'+market.name+' · '+market.exchange+'</button>';
-      const parts=[0,1,2].map(i=>m?'<b>'+signed(m.h[i]/3,2)+'</b><small class="score-caption">Score '+signed(m.h[i],1)+'</small>':"—");
+      const label='<button class="table-link" data-symbol="'+market.symbol+'">'+market.name+' · '+market.exchange+'</button><small class="score-caption">'+(r?.date??"—")+'</small>';
+      const parts=[0,1,2].map(i=>m?bar(m.h[i]/3,"",100/3,2)+'<small class="score-caption">Score '+signed(m.h[i],1)+'</small>':"—");
       const adjustments=[];
       if(mode!=="raw")adjustments.push(estimate.anchor?signed(m.p-m.raw,2):"—");
       if(mode==="weekly")adjustments.push(estimate.week?signed(estimate.p-m.p,2):"—");
-      rows.push([label,r?.date??"—",...parts,signed(m?.raw,2),...adjustments,signed(estimate.p,2),state.prior?(state.flipped.map(i=>CtaContributions.horizons[i]).join(" / ")||"Unchanged"):"—"]);
+      rows.push([label,...parts,bar(estimate.p,"%",100,2),signed(m?.raw,2),...adjustments,state.prior?(state.flipped.map(i=>CtaContributions.horizons[i]).join(" / ")||"Unchanged"):"—"]);
     }
     const adjustments=mode==="raw"?[]:mode==="weekly"?["Report & cap (pp)","Weekly (pp)"]:["Report & cap (pp)"];
-    $("signalsTable").innerHTML=table(["Market","Close date","Short (pp)","Medium (pp)","Long (pp)","Raw exposure (%)",...adjustments,"Tracker net (%)","Direction change"],rows,"wide-audit")+(rows.length?"":'<p class="empty-note">没有符合此条件的市场。</p>');
-    $("signalsTable").querySelectorAll("button").forEach(b=>b.onclick=()=>{selected=b.dataset.symbol;signals(u);$("contributionPanel").scrollIntoView()});
     const a=matches.length?prepareSelection(matches):null;
+    $("signalsTable").innerHTML=table(["Market / close","Short <span class='signal-unit'>(pp)</span>","Medium <span class='signal-unit'>(pp)</span>","Long <span class='signal-unit'>(pp)</span>","Tracker net <span class='signal-unit'>(%)</span>","Raw exposure (%)",...adjustments,"Direction change"],rows,"signal-matrix")+(rows.length?"":'<p class="empty-note">没有符合此条件的市场。</p>');
+    $("signalsTable").querySelectorAll("button").forEach(b=>{
+      b.setAttribute("aria-pressed",String(b.dataset.symbol===a?.symbol));
+      b.closest("tr").classList.toggle("picked",b.dataset.symbol===a?.symbol);
+      b.onclick=()=>{selected=b.dataset.symbol;signals(u);$("contributionPanel").scrollIntoView({block:"start"})};
+    });
     $("focusSelect").replaceChildren(...matches.map(i=>new Option(i.name+" · "+i.exchange+" · "+i.symbol,i.symbol)));
     $("focusSelect").disabled=!a;
     if(a)$("focusSelect").value=a.symbol;

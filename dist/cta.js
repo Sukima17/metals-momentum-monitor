@@ -14,6 +14,7 @@
   $("day").replaceChildren(...dates.map(d=>new Option(d,d)));for(const name of new Set(data.assets.map(a=>a.exchange)))$("market").add(new Option(name,name));
   const query=new URLSearchParams(location.search);if(dates.includes(query.get("date")))$("day").value=query.get("date");
   if(["weekly","raw"].includes(query.get("model")))$("model").value=query.get("model");
+  if(["mixed","flip"].includes(query.get("signalFilter")))$("signalFilter").value=query.get("signalFilter");
   let selected=assets.has(query.get("symbol"))?query.get("symbol"):"CU0",expanded=null,view="tracker";
   const weeklySymbols=Object.keys(research.weekly.assets).filter(s=>assets.has(s));
   for(const id of weeklySymbols){const a=assets.get(id);$("weekAsset").add(new Option(a.name+" · "+a.exchange,id))}
@@ -33,10 +34,10 @@
   const lastBuilt=data.built.slice(0,16).replace("T"," ");$("lastBuilt").textContent=lastBuilt;
   const gain=research.audit.gain;
   $("anchorMethod").textContent="有报告时，从当时已发布的最近一期 Kpler 仓位起算，按行情截止日以来连续模型仓位变化的 "+fmt(gain,2)+" 倍调整，限制在 ±100%。单日变化使用同一个报告起点，剔除新报告本身的跳变。缺少可用起点或中途缺行情时，首屏改用纯价格模型并在品种旁标注 Price model。";
-  function bar(v,unit,scale){
+  function bar(v,unit,scale,precision=1){
     if(!Number.isFinite(v))return '<span class="tone-flat">—</span>';
     const color=v>=0?"var(--long)":"var(--short)";
-    return '<span class="num-with-bar"><span class="d-bar" aria-hidden="true"><i style="'+(v>0?"left":"right")+':50%;width:'+Math.min(50,Math.abs(v)*50/scale)+'%;background:'+color+'"></i></span><span class="d-number '+tone(v)+'">'+signed(v,1)+unit+'</span></span>';
+    return '<span class="num-with-bar"><span class="d-bar" aria-hidden="true"><i style="'+(v>0?"left":"right")+':50%;width:'+Math.min(50,Math.abs(v)*50/scale)+'%;background:'+color+'"></i></span><span class="d-number '+tone(v)+'">'+signed(v,precision)+unit+'</span></span>';
   }
   function level(q,m,upper){
     if(m.p==null)return "—";
@@ -144,17 +145,21 @@
       if(filter==="flip"&&!state.flipped.length)continue;
       if(filter==="mixed"&&!state.mixed)continue;
       matches.push(market);
-      const label='<button class="table-link" data-symbol="'+market.symbol+'">'+market.name+' · '+market.exchange+'</button>';
-      const parts=[0,1,2].map(i=>m?'<b>'+signed(m.h[i]/3,2)+'</b><small class="score-caption">Score '+signed(m.h[i],1)+'</small>':"—");
+      const label='<button class="table-link" data-symbol="'+market.symbol+'">'+market.name+' · '+market.exchange+'</button><small class="score-caption">'+(r?.date??"—")+'</small>';
+      const parts=[0,1,2].map(i=>m?bar(m.h[i]/3,"",100/3,2)+'<small class="score-caption">Score '+signed(m.h[i],1)+'</small>':"—");
       const adjustments=[];
       if(mode!=="raw")adjustments.push(estimate.anchor?signed(m.p-m.raw,2):"—");
       if(mode==="weekly")adjustments.push(estimate.week?signed(estimate.p-m.p,2):"—");
-      rows.push([label,r?.date??"—",...parts,signed(m?.raw,2),...adjustments,signed(estimate.p,2),state.prior?(state.flipped.map(i=>CtaContributions.horizons[i]).join(" / ")||"Unchanged"):"—"]);
+      rows.push([label,...parts,bar(estimate.p,"%",100,2),signed(m?.raw,2),...adjustments,state.prior?(state.flipped.map(i=>CtaContributions.horizons[i]).join(" / ")||"Unchanged"):"—"]);
     }
     const adjustments=mode==="raw"?[]:mode==="weekly"?["Report & cap (pp)","Weekly (pp)"]:["Report & cap (pp)"];
-    $("signalsTable").innerHTML=table(["Market","Close date","Short (pp)","Medium (pp)","Long (pp)","Raw exposure (%)",...adjustments,"Tracker net (%)","Direction change"],rows,"wide-audit")+(rows.length?"":'<p class="empty-note">没有符合此条件的市场。</p>');
-    $("signalsTable").querySelectorAll("button").forEach(b=>b.onclick=()=>{selected=b.dataset.symbol;signals(u);$("contributionPanel").scrollIntoView()});
     const a=matches.length?prepareSelection(matches):null;
+    $("signalsTable").innerHTML=table(["Market / close","Short <span class='signal-unit'>(pp)</span>","Medium <span class='signal-unit'>(pp)</span>","Long <span class='signal-unit'>(pp)</span>","Tracker net <span class='signal-unit'>(%)</span>","Raw exposure (%)",...adjustments,"Direction change"],rows,"signal-matrix")+(rows.length?"":'<p class="empty-note">没有符合此条件的市场。</p>');
+    $("signalsTable").querySelectorAll("button").forEach(b=>{
+      b.setAttribute("aria-pressed",String(b.dataset.symbol===a?.symbol));
+      b.closest("tr").classList.toggle("picked",b.dataset.symbol===a?.symbol);
+      b.onclick=()=>{selected=b.dataset.symbol;signals(u);$("contributionPanel").scrollIntoView({block:"start"})};
+    });
     $("focusSelect").replaceChildren(...matches.map(i=>new Option(i.name+" · "+i.exchange+" · "+i.symbol,i.symbol)));
     $("focusSelect").disabled=!a;
     if(a)$("focusSelect").value=a.symbol;
