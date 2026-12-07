@@ -32,7 +32,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from allocation_clock import session_next, exact_bar, book_lock, freeze_timely, close_available
-from close_packet import build as build_close_packet, for_freeze
+from close_packet import build as build_close_packet, for_freeze, close_direction
 from market_universe import fetch_market_breadth
 from research_backtest import compare_strategies
 from move_watch import inspect as inspect_move, forming_move
@@ -3197,16 +3197,7 @@ def analyze_asset(asset: dict[str, Any], config: dict[str, Any], generated_at: d
             raise ValueError("5分钟预警指标预热数据不足")
 
         confirmation = hourly_trend["vote"] + weekly_trend["vote"]
-        if latest["signal"] == "long" and confirmation >= 0:
-            overall_signal = "long"
-        elif latest["signal"] == "short" and confirmation <= 0:
-            overall_signal = "short"
-        elif latest["signal"] == "watch_long" or confirmation >= 3:
-            overall_signal = "watch_long"
-        elif latest["signal"] == "watch_short" or confirmation <= -3:
-            overall_signal = "watch_short"
-        else:
-            overall_signal = "neutral"
+        overall_signal = close_direction(latest["signal"], confirmation)
         overall_score = round(clamp(latest["score"] * 0.6 + hourly_trend["vote"] / 3 * 20 + weekly_trend["vote"] / 3 * 20, -100, 100))
 
         bar_time = datetime.fromisoformat(five[-1]["datetime"]).replace(tzinfo=ZoneInfo(asset["bar_timezone"]))

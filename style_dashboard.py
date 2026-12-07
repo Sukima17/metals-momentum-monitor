@@ -163,6 +163,8 @@ def build(offline=False, now=None):
     replace(tmp.name,OUTPUT)
     print(f"Style close {view[-1]}: {len(rows[view[-1]])} markets. Ranked curves: "
           f"{sum(r.get('rank') is not None for r in rows[view[-1]])}.")
+    from style_model_closes import build as build_model_closes
+    build_model_closes(styles=payload)
     return payload
 
 

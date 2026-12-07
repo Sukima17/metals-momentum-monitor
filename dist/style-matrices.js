@@ -2,11 +2,10 @@
   const source = window.marketStyleObservations;
   if (!source) return;
   const get = id => document.getElementById(id);
-  const date = get('smDate'), side = get('smSide'), wing = get('smWing');
-  const dates = Object.keys(source.rows).sort();
-  for (const day of [...dates].reverse()) date.add(new Option(day, day));
-  date.value = source.date;
-  let active = 'copper';
+  const date = get('smDate'), wing = get('smWing');
+  const F=window.StyleFactors;
+  const choice=get('stageAsset');
+  let active=choice.value;
   const finite = Number.isFinite;
   const fmt = (value, digits = 3) => Number(value).toLocaleString('zh-CN', {maximumFractionDigits: digits});
   const signed = value => (value > 0 ? '+' : '') + fmt(value);
@@ -29,25 +28,25 @@
   }
 
   function specs(rows) {
-    const dir = Number(side.value), w = wing.value;
+    const dir = 1, w = wing.value;
     const wingName = w === 'up' ? '上行' : '下行';
     const plotted = rows.filter(r => finite(r.rank) && finite(r.spread));
-    const peak = Math.max(1.35, ...plotted.map(r => r[w]?.[0]).filter(finite));
+    const previous=F.previous(date.value), prior=F.find(previous,active);
+    const comparable=prior && F.adjacent(F.find(date.value,active),previous) && finite(F.values(prior,dir)[0]);
+    const oldY=comparable?prior[w]?.[0]:null;
+    const peak = Math.max(1.35, finite(oldY)?oldY:0, ...plotted.map(r => r[w]?.[0]).filter(finite));
     const tailStep = peak <= 2 ? .25 : peak <= 4 ? .5 : 1;
     const top = Math.ceil(peak/tailStep)*tailStep;
-    const valueMax = Math.max(40, ...rows.filter(r => finite(r.value)).map(r => Math.abs(r.value)));
-    const valueStep = valueMax > 85 ? 40 : 20;
-    const edge = Math.ceil(valueMax/valueStep)*valueStep;
     return [{
-      id:'smCarry', xName:'顺向月差分位', yName:wingName+'尾部倍数',
-      xLabel:'顺向月差分位', yLabel:wingName+'尾部倍数（倍）',
-      xCut:75, yCut:1.2, bounds:[-110,110,0,top+tailStep*.16],
+      id:'smCarry', xName:'有符号月差分位', yName:wingName+'尾部倍数',
+      xLabel:'有符号月差分位', yLabel:wingName+'尾部倍数（倍）',
+      xCut:F.factors[0].cut, yCut:F.tailCut, bounds:[-110,110,0,top+tailStep*.16],
       xticks:[-100,-50,0,50,100], yticks:span(0,top,tailStep),
-      coords:r => [finite(r.rank) && finite(r.spread) ? dir*Math.sign(r.spread)*r.rank : null, r[w]?.[0] ?? null],
-      titles:['仅尾部增强','尾部与 Carry 兼具','两项均弱','仅 Carry'],
-      short:['尾部增强','兼具','均弱','Carry'],
+      coords:r => [F.values(r,dir)[0], r[w]?.[0] ?? null],
+      titles:['仅尾部增强','尾部与多头 Carry 兼具','多头 Carry 与尾部均未达标','仅多头 Carry 达标'],
+      short:['仅尾部','两项兼具','两项未达标','多头 Carry'],
       xFmt:signed, yFmt:n=>fmt(n,4)+' 倍', missing:['有效月差分位',wingName+'尾部样本'],
-      boundary:'顺向月差分位 ≥ +75，'+wingName+'尾部倍数 ≥ 1.20。纵轴随所选日期与观察翼缩放。',
+      boundary:'有符号月差分位 ≥ +75，'+wingName+'尾部倍数 ≥ 1.20。纵轴随所选日期与观察翼缩放。',
       explain:r => {
         const unit=r.symbol==='AU0'?'元/克':r.symbol==='AG0'?'元/千克':'元/吨';
         const tail=r[w];
@@ -55,18 +54,6 @@
         return [finite(r.spread)?'近月减次月 '+signed(r.spread)+' '+unit+legs+'。':'当日缺少有效的近月与次月价差。',
           tail?'最近 24 期平均'+wingName+'超幅 '+fmt(tail[1],4)+'%，此前 120 期为 '+fmt(tail[2],4)+'%。':'所选方向缺少有效的历史尾部样本。'].join('');
       }
-    },{
-      id:'smValue', xName:'顺向估值偏离', yName:'顺向趋势净票',
-      xLabel:'顺向估值偏离（对数百分点）', yLabel:'顺向趋势净票（票）',
-      xCut:20, yCut:4, bounds:[-edge-valueStep*.15,edge+valueStep*.15,-9.5,9.5],
-      xticks:span(-edge,edge,valueStep), yticks:[-8,-4,0,4,8],
-      coords:r => [finite(r.value)?dir*r.value:null,finite(r.votes)?dir*r.votes:null],
-      titles:['仅 Momentum','Value 与 Momentum 兼具','两项均弱','仅 Value'],
-      short:['趋势','兼具','均弱','估值'],
-      xFmt:n=>signed(n)+' 对数百分点', yFmt:n=>signed(n)+' 票', missing:['五年价格锚','趋势净票'],
-      boundary:'顺向估值偏离 ≥ +20 对数百分点，顺向趋势净票 ≥ +4 票',
-      explain:r => [finite(r.value)?'五年前同期名义均价相对当日收盘的对数偏离为 '+signed(r.value)+'。':'五年前同期有效价格不足。',
-        finite(r.votes)?'八项趋势规则原始净票为 '+signed(r.votes)+'。':'当日缺少趋势净票。'].join('')
     }];
   }
 
@@ -75,46 +62,18 @@
     const [x,y] = s.coords(r);
     return {r,x,y,q:finite(x) && finite(y) ? quadrant(s,x,y) : null};
   }
-  function explainStyles(r,day,[carry,value]) {
-    const dir=side.value==='1'?'做多':'做空', selectedWing=wing.value==='up'?'上行':'下行';
-    const c=coordinates(carry,r), v=coordinates(value,r);
-    const unit=r.symbol==='AU0'?'元/克':r.symbol==='AG0'?'元/千克':'元/吨';
-    get('smGuideSelection').textContent='图中实例　'+r.name+' · '+day+' 收盘 · '+dir+' · 观察'+selectedWing;
-    const spread=finite(r.spread)?'近月减次月 '+signed(r.spread)+' '+unit+'。':'';
-    get('smGuideCarry').textContent=spread+(finite(c.x)
-      ?'顺向月差分位 '+signed(c.x)+'，'+(c.x>=carry.xCut?'达到':'低于')+' '+signed(carry.xCut)+' 的门槛。'
-      :'当日缺有效月差分位，Carry 待判断。');
-    const ratio=a=>finite(a?.[0])?fmt(a[0],4)+' 倍':'样本不足';
-    get('smGuideTail').textContent='上行 '+ratio(r.up)+'，下行 '+ratio(r.down)+'。'+(finite(c.y)
-      ?'当前观察'+selectedWing+'，'+(c.y>=carry.yCut?'达到增强门槛。':'未达到增强门槛。')
-      :'当前观察翼缺少有效尾部样本。');
-    if(finite(v.x)){
-      const gap=100*Math.expm1(-r.value/100);
-      const relative=gap===0?'现价与五年前同期均价相当。':'现价'+(gap>0?'高于':'低于')+'五年前同期均价约 '+fmt(Math.abs(gap),1)+'%。';
-      get('smGuideValue').textContent=relative+dir+'读数 '+signed(v.x)+'，'+(v.x>=value.xCut?'达到':'低于')+' '+signed(value.xCut)+' 的门槛。';
-    }else get('smGuideValue').textContent='缺少有效的长期估值读数，Value 待判断。';
-    get('smGuideMomentum').textContent=finite(v.y)
-      ?'原始净票 '+signed(r.votes)+(r.votes===8?'，八项规则全部看涨。':r.votes===-8?'，八项规则全部看跌。':'。')+
-        dir+'读数 '+signed(v.y)+'，'+(v.y>=value.yCut?'达到':'低于')+' '+signed(value.yCut)+' 票的门槛。'
-      :'缺少当日趋势净票，Momentum 待判断。';
-  }
   function missingReason(s,p) {
     const reasons=s.missing.slice();
     if(s.id==='smCarry' && p.r.curveStatus==='missing') reasons[0]='同日有效分月收盘价';
     if(s.id==='smCarry' && p.r.curveStatus==='stale') reasons[0]='有效月差分位（一腿连续三次同价）';
     return [p.x,p.y].flatMap((v,i)=>finite(v)?[]:[reasons[i]]).join('、');
   }
-  function previousDay(day) {
-    return source.priorDays?.[day] ?? dates[dates.indexOf(day)-1];
-  }
-  function consecutive(r,previous) {
-    return !Object.hasOwn(r,'prior') || r.prior===previous;
-  }
+  const previousDay=F.previous, consecutive=F.adjacent;
   function showSwitches(day,rows,charts) {
     const previous=previousDay(day), priorRows=source.rows[previous];
     const body=get('smEvents'), gaps=get('smGaps'), coverage=get('smCoverage');
     body.replaceChildren(); gaps.replaceChildren();
-    const context=(side.value==='1'?'做多':'做空')+' · '+(wing.value==='up'?'上行翼':'下行翼');
+    const context='固定月差口径'+' · '+(wing.value==='up'?'上行翼':'下行翼');
     const period=(previous?previous+' → ':'')+day+' 收盘 · '+context;
     get('smComparison').textContent=period;
     coverage.hidden=!priorRows;
@@ -126,7 +85,7 @@
     const events=[], counts=[], markets=new Set();
     let comparable=0;
     for(const s of charts){
-      const name=s.id==='smCarry'?'Carry × 尾部':'Value × Momentum';
+      const name='Carry × 尾部';
       const start=events.length;
       let compared=0;
       const skipped=[];
@@ -155,7 +114,7 @@
     }
     get('smSwitchCoverage').textContent='相邻收盘可比　'+counts.join('　·　');
     if(!events.length){
-      body.append(element('p','sm-switch-empty',comparable?'可比品种当日没有换象限。':'两个矩阵均缺少可比的相邻收盘记录。'));
+      body.append(element('p','sm-switch-empty',comparable?'可比品种当日没有换象限。':'缺少可比的相邻收盘记录。'));
       return;
     }
     get('smComparison').textContent=period+'　·　'+markets.size+' 个品种，'+events.length+' 次切换';
@@ -171,7 +130,8 @@
     const scroll=element('div','sm-switch-scroll'); scroll.append(table); body.append(scroll);
   }
   function choose(id, restore) {
-    active = id; draw();
+    if(choice.value!==id){choice.value=id;choice.dispatchEvent(new Event('change'));}
+    else draw();
     if (restore) get(restore)?.querySelector('[data-market="'+id+'"]')?.focus({preventScroll:true});
   }
   function assetButton(p) {
@@ -188,7 +148,7 @@
     const title=element('div','sm-read-head');
     const titleText=element('h4','',p.r.name);
     titleText.append(element('small','',p.r.symbol));
-    const link=element('a','','品种详情 ↗'); link.href='asset.html?id='+encodeURIComponent(p.r.id);
+    const link=element('a','','品种详情 ↗'); link.href=F.url('asset.html',day,1,p.r.id,'styleTrajectory');
     title.append(titleText,link);
     const state=element('div','sm-state',p.q===null?'待归类':s.titles[p.q]);
     state.style.color=p.q===null?'#57728a':colors[p.q];
@@ -201,7 +161,14 @@
     const prior=source.rows[previous]?.find(r=>r.id===p.r.id);
     if(prior && p.q!==null && consecutive(p.r,previous)){
       const old=coordinates(s,prior);
-      if(old.q!==null) note.append(element('p','sm-previous',old.q===p.q?'与 '+previous+' 同处此象限。':previous+' → '+day+'　'+s.titles[old.q]+' → '+s.titles[p.q]));
+      if(old.q!==null){
+        const dx=Math.sign(p.x-old.x),dy=Math.sign(p.y-old.y);
+        const arrows=[['↙','↓','↘'],['←','·','→'],['↖','↑','↗']];
+        const drift=element('p','stage-compass');
+        drift.append(element('b','',arrows[dy+1][dx+1]),
+          element('span','','月差分位'+(dx>0?'上升':dx<0?'下降':'持平')+'，'+s.yName+(dy>0?'上升':dy<0?'下降':'持平')));
+        note.append(drift,element('p','sm-previous',previous+' → '+day+'　'+s.titles[old.q]+(old.q===p.q?' · 象限延续':' → '+s.titles[p.q])));
+      }
     }
     const groups=element('div','sm-groups');
     for(const i of [1,0,3,2]){
@@ -221,7 +188,7 @@
       const reason=missingReason(s,m); if(!reasons.has(reason)) reasons.set(reason,[]);
       reasons.get(reason).push(m);
     }
-    const dataSource=s.id==='smCarry'?'CTA 月差与主连日线':'主连日线与 CTA 趋势票';
+    const dataSource='CTA 月差与主连日线';
     missing.append(element('span','sm-coverage',day+' 收盘 · '+dataSource+' · '+(points.length-absent.length)+' / '+points.length+' 个品种有坐标'));
     for(const [reason,members] of reasons){
       const row=element('span','sm-missing-group');
@@ -282,7 +249,7 @@
     }
     for(const n of [...new Set([...s.yticks,s.yCut])]){
       if(n!==s.yCut) line(box.l,Y(n),box.r,Y(n),'sm-gridline');
-      if(n===s.yCut || Math.abs(Y(n)-yc)>15) text(box.l-6,Y(n)+4,n===s.yCut && s.id==='smValue'?signed(n):fmt(n),
+      if(n===s.yCut || Math.abs(Y(n)-yc)>15) text(box.l-6,Y(n)+4,fmt(n),
         n===s.yCut?'sm-cut-tick':'sm-tick',{'text-anchor':'end'});
     }
     line(box.l,box.b,box.r,box.b,'sm-axis'); line(box.l,box.t,box.l,box.b,'sm-axis');
@@ -306,6 +273,27 @@
       n.setAttribute('x',best.x);n.setAttribute('y',best.y);
       const rect=n.getBBox(); reserved.push({l:rect.x-3,r:rect.x+rect.width+3,t:rect.y-2,b:rect.y+rect.height+2});
     });
+    const selectedPoint=points.find(p=>p.r.id===active), prev=F.previous(day), prior=F.find(prev,active);
+    if(selectedPoint && prior && F.adjacent(selectedPoint.r,prev)){
+      const old=coordinates(s,prior);
+      if(old.q!==null){
+        const x0=X(old.x), y0=Y(old.y), dx=selectedPoint.px-x0, dy=selectedPoint.py-y0;
+        const distance=Math.hypot(dx,dy), changed=old.q!==selectedPoint.q;
+        const trace=svgNode('g',{'data-trace':active,'data-prev':prev,'data-from-x':old.x,'data-from-y':old.y,
+          'data-to-x':selectedPoint.x,'data-to-y':selectedPoint.y,'data-switched':changed,'pointer-events':'none'},chart);
+        const ink=changed?'#a34b1d':'#35658b';
+        if(distance>0){
+          svgNode('line',{x1:x0,y1:y0,x2:selectedPoint.px,y2:selectedPoint.py,stroke:ink,'stroke-width':changed?3.5:1.8},trace);
+          if(distance>13){
+            const ux=dx/distance,uy=dy/distance,offset=distance>35?Math.min(32,distance*.35):6,tipX=selectedPoint.px-offset*ux,tipY=selectedPoint.py-offset*uy;
+            const len=changed?10:7,half=changed?5:3.5;
+            const bx=tipX-len*ux,by=tipY-len*uy;
+            svgNode('polygon',{points:[[tipX,tipY],[bx-half*uy,by+half*ux],[bx+half*uy,by-half*ux]].map(p=>p.join(',')).join(' '),fill:ink},trace);
+          }
+        }
+        svgNode('circle',{cx:x0,cy:y0,r:distance<1?10:5,fill:'none',stroke:ink,'stroke-width':1.8},trace);
+      }
+    }
     const labels=placeLabels(points,box,reserved,size);
     const guides=svgNode('g',{class:'sm-cross',visibility:'hidden','pointer-events':'none'},chart);
     const vertical=svgNode('line',{y1:box.t,y2:box.b},guides);
@@ -322,7 +310,7 @@
     }
     function hide(){guides.setAttribute('visibility','hidden');tip.hidden=true;}
     const map=new Map(points.map(p=>[p.r.id,p]));
-    for(const p of points){
+    for(const p of [...points].sort((a,b)=>Number(a.r.id===active)-Number(b.r.id===active))){
       const selected=p.r.id===active, b=labels.get(p.r.id);
       const g=svgNode('g',{class:'sm-dot'+(selected?' selected':''),role:'button',tabindex:0,'aria-pressed':selected,
         'aria-label':[p.r.name,day,s.xName+s.xFmt(p.x),s.yName+s.yFmt(p.y),s.titles[p.q]].join('，'),
@@ -353,10 +341,11 @@
   }
 
   function draw(){
+    active=choice.value;
     const day=date.value, rows=source.rows[day];
     const charts=specs(rows);
     showSwitches(day,rows,charts);
-    explainStyles(rows.find(r=>r.id===active) || rows[0],day,charts);
+
     for(const s of charts){
       const points=rows.map(r=>coordinates(s,r));
       reading(s,points,day);
@@ -366,7 +355,7 @@
       container.append(cutoff);
     }
   }
-  [date,side,wing].forEach(c=>c.addEventListener('change',draw));
+  [date,wing,choice].forEach(c=>c.addEventListener('change',draw));
   let lastWidth=get('smCarry').clientWidth;
   new ResizeObserver(()=>{
     const current=get('smCarry').clientWidth;

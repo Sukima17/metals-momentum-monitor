@@ -93,7 +93,7 @@ jobs:
           key: ${{ steps.cta_week_cache.outputs.cache-primary-key }}
       - name: Build CTA tracker from this run's closing prices
         run: python cta_preview.py --offline
-      - name: Update style quadrants from the confirmed CTA close
+      - name: Update style changes and model decisions from the confirmed CTA close
         run: python style_dashboard.py
       - name: Preserve latest cloud snapshot
         run: mkdir -p state && cp dist/latest.json state/cloud_latest.json

@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="operation-review.css?v=ac-1">
   <link rel="stylesheet" href="trade-chart.css?v=fills1">
+  <link rel="stylesheet" href="style-board.css?v=style-close-1">
 </head>
 <body>
   <main class="asset-page">
@@ -33,6 +34,11 @@
       <div class="section-head"><div><p class="eyebrow">OPERATION VIEW</p><h2>操作总结 · 技术指标为主</h2></div><span id="assetAsOf" class="scope-note">等待数据</span></div>
       <div id="assetSummary" class="asset-summary-grid"></div>
       <p class="panel-note">综合技术、通过硬门槛的品种方法与风险调整趋势决定方向；高绩效低样本方法只作前向观察，近月月差与品种总持仓只作风险参考。该页面不构成自动交易指令。</p>
+    </section>
+
+    <section class="panel sb-trajectory" id="styleTrajectory">
+      <div class="sb-toolbar"><h2>Value × Momentum 轨迹</h2><div class="sm-controls"><label>截至收盘<select id="trDate"></select></label><label>观察窗口<select id="trWindow"><option value="5">5 次收盘</option><option value="10" selected>10 次收盘</option><option value="20">20 次收盘</option></select></label></div></div>
+      <div class="sb-tr-layout"><div id="trPlot"></div><div><p class="sb-tr-read" id="trRead" aria-live="polite"></p><label class="sb-slider" id="trSlider">逐日查看<input type="range" id="trIndex" min="0" value="0"></label><p class="sb-foot" id="trNote"></p><a id="trBack" href="style-switching.html">返回三风格矩阵</a></div></div>
     </section>
 
     <section id="warrantResearch" class="panel" hidden aria-label="历史仓单研究">
@@ -95,7 +101,10 @@
   <script src="fill-replay.js?v=fills1"></script>
   <script src="trade-chart.js?v=fills1"></script>
   <script src="copper-warrant-audit.js?v=cu-20261206"></script>
-  <script src="asset.js?v=factors-ac-1"></script>
+  <script src="style-observations.js?v=style-close-1"></script>
+  <script src="style-factors.js?v=style-close-1"></script>
+  <script src="style-trajectory.js?v=style-close-1"></script>
+  <script src="asset.js?v=style-close-1"></script>
   <script src="copper-option-data.js"></script>
   <script src="copper-option-close.js"></script>
   <script src="copper-options.js"></script>

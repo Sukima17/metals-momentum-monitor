@@ -1,6 +1,20 @@
 """Build the selective book's inputs at confirmed close, independently of mutable display fields."""
 from datetime import datetime,timedelta
 from allocation_clock import exact_bar
+
+
+def close_direction(daily_signal, confirmation):
+    if daily_signal == "long" and confirmation >= 0:
+        return "long"
+    if daily_signal == "short" and confirmation <= 0:
+        return "short"
+    if daily_signal == "watch_long" or confirmation >= 3:
+        return "watch_long"
+    if daily_signal == "watch_short" or confirmation <= -3:
+        return "watch_short"
+    return "neutral"
+
+
 def build(asset,daily,hourly,config):
     import momentum_monitor as m
     import close_methods as rb
@@ -15,8 +29,7 @@ def build(asset,daily,hourly,config):
     df=m.daily_four_factor(daily,len(daily)-1,config)
     if not df:return None
     d=df['signal']
-    side=('long' if d=='long' and votes>=0 else 'short' if d=='short' and votes<=0 else
-          'watch_long' if d=='watch_long' or votes>=3 else 'watch_short' if d=='watch_short' or votes<=-3 else 'neutral')
+    side=close_direction(d,votes)
     trend=m.trend_quality_snapshot(daily);vol=m.volatility_position_control(daily,int(config['atr_period']))
     if trend['status']!='ok' or vol['regime']=='unknown':return None
     selection=asset['strategy_selection'];sel=selection.get('selected');method=[]
