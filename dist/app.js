@@ -36,10 +36,10 @@ function liveDaily(asset){const live=asset.live_daily||{};return{...asset,...liv
 function cardTemplate(asset){
   const color=colors[asset.signal]||colors.neutral;
   if(asset.status==="missing")return `<article class="card missing ${state.selected===asset.id?"selected":""}" data-id="${asset.id}"><div class="card-top"><div><span class="contract">${escapeHtml(asset.name)}</span><span class="symbol">${asset.symbol}</span><small class="exchange">${asset.exchange}</small></div><span class="signal-pill">数据缺失</span></div><div class="error-text">${escapeHtml(asset.error||"等待行情接入")}</div><div class="card-foot"><span>${escapeHtml(asset.source)}</span><span>—</span></div></article>`;
-  const live=liveDaily(asset),factors=live.daily_score>=0?live.long_factors:live.short_factors;
+  const live=liveDaily(asset);
   const status=asset.status==="closed"?"休市 · ":asset.status==="stale"?"陈旧 · ":"";
   const dailyLabel=live.status==="forming"?"日K形成中":live.status==="close_observed"?"收盘待确认":"确认日K";
-  return `<article class="card ${state.selected===asset.id?"selected":""}" data-id="${asset.id}" style="--signal-color:${color}"><div class="card-top"><div><span class="contract">${asset.name}</span><span class="symbol">${asset.symbol}</span><small class="exchange">${asset.exchange} · ${marketCategoryNames[asset.sector]||asset.sector}</small></div><span class="signal-pill">${labels[asset.signal]}</span></div><div class="price-row"><span class="price">${fmt(live.close??asset.price,asset.decimals)}</span><span class="change">${pct(asset.change_pct)}</span></div><div class="timeframe-pills">${timeframePill("周",asset.timeframes.week)}${timeframePill("日确认",asset.timeframes.day)}${timeframePill("日试算",asset.timeframes.day_live)}${timeframePill("时",asset.timeframes.hour)}</div><div class="factor-pills">${Object.entries(factors).map(([key,on])=>`<span class="${on?"on":""}">${factorNames[key]} ${on?"✓":"×"}</span>`).join("")}</div><div class="card-foot"><span>${status}${dailyLabel} ${String(live.date||asset.daily_date).slice(5)} · ${String(live.as_of||asset.bar_time).slice(5)}</span><span>确认收盘 ${asset.daily_date.slice(5)} · 试算多${live.long_count}/空${live.short_count}</span></div></article>`
+  return `<article class="card ${state.selected===asset.id?"selected":""}" data-id="${asset.id}" style="--signal-color:${color}"><div class="card-top"><div><span class="contract">${asset.name}</span><span class="symbol">${asset.symbol}</span><small class="exchange">${asset.exchange} · ${marketCategoryNames[asset.sector]||asset.sector}</small></div><span class="signal-pill">${labels[asset.signal]}</span></div><div class="price-row"><span class="price">${fmt(live.close??asset.price,asset.decimals)}</span><span class="change">${pct(asset.change_pct)}</span></div><div class="timeframe-pills">${timeframePill("周",asset.timeframes.week)}${timeframePill("日确认",asset.timeframes.day)}${timeframePill("日试算",asset.timeframes.day_live)}${timeframePill("时",asset.timeframes.hour)}</div><div class="card-foot"><span>${status}${dailyLabel} ${String(live.date||asset.daily_date).slice(5)} · ${String(live.as_of||asset.bar_time).slice(5)}</span><span>确认收盘 ${asset.daily_date.slice(5)} · 试算多${live.long_count}/空${live.short_count}</span></div></article>`
 }
 function renderCards(){const assets=filteredAssets();document.querySelector("#cards").innerHTML=assets.length?assets.map(cardTemplate).join(""):`<div class="empty-detail">当前筛选没有品种</div>`;document.querySelectorAll(".card").forEach(card=>card.addEventListener("click",()=>selectAsset(card.dataset.id)))}
 function renderAssetSelect(){const select=document.querySelector("#detailAssetSelect"),groups=[["金属",state.data.assets.filter(a=>a.sector!=="ferrous")],["黑色",state.data.assets.filter(a=>a.sector==="ferrous")]];select.innerHTML=groups.map(([label,assets])=>`<optgroup label="${label}">${assets.map(a=>`<option value="${a.id}">${escapeHtml(a.short_name)} · ${a.symbol}</option>`).join("")}</optgroup>`).join("");if(state.selected)select.value=state.selected}
@@ -58,80 +58,7 @@ function moveEvidence(w){
     <p><b>当日异动 · ${e(w.move_date||"日期待核")}：</b>${m.ret==null?e(m.why||"资料待核"):"昨收 "+fmt(m.base,2)+"；最高 "+fmt(m.high,2)+"（"+pct(m.up)+"），最低 "+fmt(m.low,2)+"（"+pct(m.down)+"）；"+(m.provisional?"盘中":"收盘")+" "+fmt(m.close,2)+"（"+pct(m.ret)+"） · "+e(m.outcome)+"。"} ${e(m.as_of||"")}</p>
     ${Object.entries(m.first||{}).map(([k,v])=>"<p>首次"+e(k)+"侧触及时段："+e(v)+"</p>").join("")}</div>`;
 }
-function renderOperation(){
-  const rows=document.querySelector("#operationRows"), filter=document.querySelector("#operationFilter");
-  const toggle=document.querySelector("#operationToggle");
-  const opened=new Set([...rows.querySelectorAll("details[open]")].map(d=>d.dataset.asset));
-  const e=escapeHtml, all=state.data.assets, key=filter.value;
-  const observeSelect=document.querySelector("#moveWatchFilter");
-  const watch=a=>a.move_watch||{setup:{state:"待核"},move:{state:"待核"}};
-  const visible=all.filter(a=>{
-    const w=watch(a),k=observeSelect?.value||"all";
-    if(k==="unknown"&&w.setup.state!=="待核"&&w.move.state!=="待核")return false;
-    if((k==="move"||k==="setup")&&!w[k].active)return false;
-    const checks=Object.values(a.operation_view?.risk_checks||{});
-    if(key==="ready")return a.operation_view?.entry_ready===true;
-    if(key==="alert")return checks.some(c=>c.status==="alert");
-    if(key==="unavailable")return checks.length!==2||checks.some(c=>c.status==="unavailable");
-    return true;
-  });
-  document.querySelector("#operationCount").textContent=`${visible.length} / ${all.length} 个品种`;
-  const dates=[...new Set(visible.map(a=>a.daily_date).filter(Boolean))].sort();
-  document.querySelector("#operationDate").textContent=dates.length===1?`确认日K · ${dates[0]}`:dates.length>1?`确认日K · ${dates[0]} 至 ${dates.at(-1)}`:"";
-  filter.onchange=renderOperation;
-  if(observeSelect)observeSelect.onchange=renderOperation;
-
-  const meta=text=>text?`<small class="op-meta">${e(text)}</small>`:"";
-  const sideClass=side=>side>0?"is-long":side<0?"is-short":"";
-  const cell=(name,value,sub,tone="")=>`<span class="op-vote ${tone}"><span class="op-field">${e(name)}</span><b>${e(value)}</b>${meta(sub)}</span>`;
-  rows.innerHTML=visible.map(a=>{
-    const v=a.operation_view, url=`asset.html?id=${encodeURIComponent(a.id)}`;
-    const instrument=`<b class="op-name">${e(a.short_name||a.name)}</b> <small class="op-meta op-symbol">${e(a.symbol)}</small>`;
-    if(a.status==="missing"||!v?.risk_checks||!v.votes)return `<div class="op-missing">${instrument} · 核验待更新（${a.status==="missing"?"行情缺失":"旧快照"}）</div>`;
-    const {technical,method,trend,volatility}=v.votes, {momentum,positioning}=v.risk_checks;
-    const blockers=v.conflicts||[], spread=v.calendar_spread||{}, oi=a.trend_diagnostics?.oi_week_pct;
-    const flowLabel=v.capital_alignment==="确认"?"同向参考":v.capital_alignment;
-    const flowText=flowLabel==="待核"?"价格或总持仓待核":[v.capital_reference?.split(" · ").filter((s,i)=>!i||s.includes("警惕")).join(" · "),flowLabel].filter(Boolean).join(" · ");
-    const spreadText=v.calendar_alignment==="数据缺失"?"月差数据缺失":[v.calendar_reference?.split(" · ").at(-1),v.calendar_alignment==="风险提示"?"背离":v.calendar_alignment].filter(Boolean).join(" · ");
-    const spreadDetail=spread.near_symbol&&spread.far_symbol?`${spread.near_symbol} − ${spread.far_symbol} = ${fmt(spread.spread,a.decimals)} · ${spread.as_of||"时刻待核"}`:"缺少可比近远月报价";
-    const observe=(name,r)=>`<span class="${r.status==="alert"?"noted":""}"><i>${e(name)}</i>${e(r.label)}</span>`;
-    const trendValue=v.risk_adjusted_trend;
-    const trendText=trendValue==null?"待核":`${trendValue>0?"+":""}${fmt(trendValue,2)}`;
-    return `<details class="op-line" data-asset="${e(a.id)}" ${opened.has(a.id)?"open":""}>
-      <summary class="op-grid">
-        <span class="op-instrument">${instrument}${dates.length>1?meta(a.daily_date):""}${a.status==="stale"?meta("盘中行情陈旧"):""}</span>
-        <span class="op-verdict"><span class="op-action ${v.entry_ready?sideClass(technical.side):""}">${e(v.action)}</span></span>
-        <span class="op-checks">
-          ${cell("技术方向",technical.label,"",sideClass(technical.side))}
-          ${cell("适配方法",method.label,v.selected_method?.name,sideClass(method.side))}
-          ${cell("风险调整趋势",trendText,trendValue==null?"":trend.label,sideClass(trend.side))}
-          ${cell("波动仓位",v.position_multiplier>0?`×${fmt(v.position_multiplier,2)}`:"不可用",volatility.detail,"sizing")}
-        </span>
-        <span class="watch-pair">${[["蓄势",watch(a).setup],["异动",watch(a).move]].map(([label,x])=>`<span class="${x.active?"on":x.state==="待核"?"uncertain":""}"><i>${label}</i><b>${e(x.state)}</b></span>`).join("")}</span>
-        <span class="op-observe">${observe("PPO",momentum)}${observe("%B / OI",positioning)}</span>
-        <span class="op-context"><span><b class="op-funding">资金结构</b>${e(flowText)}</span><span><b class="op-spread">近月月差</b>${e(spreadText)}</span></span>
-        <span class="op-caret" aria-hidden="true"></span>
-      </summary>
-      <div class="op-detail"><div><h3>${blockers.length?"未通过原因":"开仓核验"} · ${e(a.daily_date||"日期待核")}</h3>
-        ${blockers.length?`<ul>${blockers.map(s=>`<li>${e(s)}</li>`).join("")}</ul>`:"<p>达到研究开仓条件，同向延续不等于再次开仓。</p>"}
-        <p>技术：${e(technical.detail)}。适配：${e(method.detail)}。</p>
-        <p>趋势：${e(trend.detail)}。仓位：${e(volatility.label)}。</p><a href="${url}">品种方法与回测 →</a></div>
-        <div><h3>盘面观察 · 不决定多空</h3>
-        <p>${e(momentum.name)}：${e(momentum.label)}。${e(momentum.detail)}</p><p>${e(positioning.name)}：${e(positioning.label)}。${e(positioning.detail)}</p>
-        <p><b class="op-funding">资金结构</b>（${e(flowLabel)}）：${e(v.capital_reference)}${v.capital_alignment!=="待核"?` · 20日价格 ${pct(a.returns?.month)} / 5日总持仓 ${pct(oi)}`:""}。</p>
-        <p><b class="op-spread">近月月差</b>（${e(v.calendar_alignment)}）：${e(v.calendar_reference)} · ${e(spreadDetail)}。</p></div>
-        ${moveEvidence(watch(a))}
-      </div></details>`;
-  }).join("")||'<p class="op-empty">当前筛选没有符合的品种。</p>';
-  const lines=[...rows.querySelectorAll(".op-line")];
-  function updateToggle(){
-    toggle.disabled=!lines.length;
-    toggle.textContent=lines.length&&lines.every(d=>d.open)?"收起全部核验":"展开全部核验";
-  }
-  lines.forEach(d=>d.ontoggle=updateToggle);
-  toggle.onclick=()=>{const open=lines.some(d=>!d.open);lines.forEach(d=>d.open=open);updateToggle()};
-  updateToggle();
-}
+function renderOperation(){OperationReview.render(state.data)}
 function opportunityDiagnostics(asset) {
   const readings = asset.trend_diagnostics;
   if (!readings) return '<p class="panel-note">趋势风险指标等待确认日线更新</p>';
@@ -186,7 +113,7 @@ function renderTrendQuality(){
   const trend=state.data.trend_ranking;if(!trend)return;document.querySelector("#trendQualityTime").textContent=`日线 ${String(state.data.assets.find(a=>a.daily_date)?.daily_date||trend.as_of).slice(0,10)}`;
   const quality=inAssetOrder(trend.high_quality);document.querySelector("#qualityTrendChips").innerHTML=`<b>高质量趋势</b>${quality.length?quality.map(row=>`<span class="${row.direction}">${escapeHtml(row.short_name)} · ${row.direction==="long"?"多":"空"} <em>${fmt(row.risk_adjusted_trend,2)}</em></span>`).join(""):`<span class="neutral">当前无品种同时通过强度与噪音门槛</span>`}`;
   document.querySelector("#trendQualityRows").innerHTML=inAssetOrder(trend.rows).map(row=>`<tr class="${row.high_quality?"high-quality":""}"><td>${row.rank}</td><td><b>${escapeHtml(row.name)}</b> <small>${row.symbol}</small></td><td><span class="side-pill ${row.direction}">${row.direction==="long"?"多":row.direction==="short"?"空":"中性"}</span></td><td class="${row.return_20d_pct>=0?"positive":"negative"}">${pct(row.return_20d_pct)}</td><td>${pct(row.volatility_20d_pct)}</td><td><b class="${row.risk_adjusted_trend>=0?"positive":"negative"}">${row.risk_adjusted_trend>=0?"+":""}${fmt(row.risk_adjusted_trend,2)}</b></td><td>${pct(row.return_3d_pct)}</td><td>${fmt(row.noise_ratio*100,1)}%</td><td>${row.high_quality?'<span class="quality-pass">高质量</span>':'<span class="quality-watch">观察</span>'}</td></tr>`).join("");
-  document.querySelector("#trendQualityNote").textContent=`${trend.method} ${trend.quality_rule} 排名按带方向的风险调整后趋势从高到低排列；正值偏多、负值偏空。`
+  document.querySelector("#trendQualityNote").textContent=`${trend.method} ${trend.quality_rule} 名次按带方向的风险调整趋势从高到低计算，表格沿用固定品种顺序；正值偏多、负值偏空。`
 }
 function renderPaper(){
   const paper=state.data.paper_trading;if(!paper)return;const individual=paper.individual_forced||{accounts:[],recent_changes:[]},accounts=inAssetOrder(individual.accounts),lotText=value=>!Number(value)?"空仓":`${Number(value)>0?"多":"空"}${fmt(Math.abs(Number(value)),0)}手`,reasonText={initial_open:"首次建仓",open:"开仓",close:"平仓",reverse:"换向",rebalance:"再平衡",hard_stop:"硬止损",hard_stop_exit:"收盘确认后开盘止损退出",stop_close_confirmed_pending:"收盘确认，待开盘退出",intraday_touch_no_exit:"盘中触线，收盘未确认"};document.querySelector("#paperTime").textContent=`组合起始 ${paper.started_at.slice(0,10)} · 单品种起始 ${String(individual.started_at||paper.started_at).slice(0,10)}`;
@@ -209,23 +136,16 @@ function renderSignalChanges(){
   document.querySelector("#changeNote").textContent=ledger.note||""
 }
 function sparkPoints(points){if(!points||points.length<2)return"";const values=points.map(p=>p.value),min=Math.min(...values),max=Math.max(...values),range=max-min||1;return values.map((v,i)=>`${(i/(values.length-1)*100).toFixed(2)},${(92-(v-min)/range*82).toFixed(2)}`).join(" ")}
-function bindSpark(asset){const wrap=document.querySelector("#detailContent .spark-wrap"),svg=wrap?.querySelector("svg");if(!wrap||!svg||!asset.sparkline?.length)return;const line=svg.querySelector(".crosshair"),dot=svg.querySelector(".hover-dot"),tip=wrap.querySelector(".spark-tooltip"),values=asset.sparkline.map(p=>p.value),min=Math.min(...values),max=Math.max(...values),range=max-min||1;const inspect=event=>{const rect=svg.getBoundingClientRect(),ratio=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width)),index=Math.round(ratio*(asset.sparkline.length-1)),point=asset.sparkline[index],x=index/(asset.sparkline.length-1)*100,y=92-(point.value-min)/range*82;line.setAttribute("x1",x);line.setAttribute("x2",x);line.style.opacity=1;dot.setAttribute("cx",x);dot.setAttribute("cy",y);dot.style.opacity=1;tip.textContent=`${point.time} · ${fmt(point.value,asset.decimals)} ${asset.unit}`;tip.style.left=`${Math.max(9,Math.min(91,x))}%`;tip.classList.add("show")};svg.addEventListener("pointermove",inspect);svg.addEventListener("pointerdown",inspect);svg.addEventListener("pointerleave",()=>{line.style.opacity=0;dot.style.opacity=0;tip.classList.remove("show")})}
-function factorDetail(asset,key,passed,snapshot=asset){const side=snapshot.daily_score>=0?"多":"空";const values={momentum:`${pct(snapshot.momentum_pct)}；${side}头阈值 ${side==="多"?">":"< -"}${fmt(snapshot.threshold_pct,1)}%`,breakout:`日K价 ${fmt(snapshot.close??asset.sparkline.at(-1).value,asset.decimals)}；20日高/低 ${fmt(snapshot.prior_high,asset.decimals)} / ${fmt(snapshot.prior_low,asset.decimals)}`,trend:`日K价相对 MA20 ${fmt(snapshot.ma20,asset.decimals)}`,rsi:`RSI14 = ${fmt(snapshot.rsi,1)}`};return `<div class="factor-row ${passed?"pass":""}"><i></i><div><b>${factorNames[key]}</b><small>${values[key]}</small></div><small>${passed?"通过":"未通过"}</small></div>`}
-function renderTechnical(asset){
-  document.querySelector("#technicalTitle").textContent=asset.status==="missing"?"主流技术指标全景":`${asset.name} · 主流技术指标全景`;
-  const grid=document.querySelector("#technicalGrid"),risk=document.querySelector("#riskPanel");
-  if(!asset.technical_methods){grid.innerHTML=`<div class="empty-detail">该品种暂无技术指标数据</div>`;risk.innerHTML="";return}
-  grid.innerHTML=Object.entries(asset.technical_methods).map(([group,items])=>`<section class="tech-group"><h3>${groupNames[group]||group}</h3>${items.map(item=>`<div class="tech-item ${item.signal}"><i class="tech-dot"></i><div class="tech-copy"><b>${item.name}</b><small>${item.note}</small></div><span class="tech-value">${item.value}</span></div>`).join("")}</section>`).join("");
-  const r=asset.risk_levels,d=asset.decimals,levelRows=items=>(items||[]).map(item=>`<span><em>${item.name}</em><b>${fmt(item.value,d)}</b></span>`).join("");
-  const vol=asset.volatility_control||{};risk.innerHTML=`<div class="risk-heading"><b>技术支撑、压力与波动控仓</b><small>${r.level_method||"日线区间、均线、布林带与ATR"}；仅作研究参考</small></div><div class="risk-card level-card support"><small>下方支撑位</small>${levelRows(r.supports)}</div><div class="risk-card level-card resistance"><small>上方压力位</small>${levelRows(r.resistances)}</div><div class="risk-card volatility-card ${vol.regime||"unknown"}"><small>ATR波动率控仓</small><b>${vol.regime_text||"—"} · 目标 ${fmt((vol.position_multiplier||0)*100,0)}%</b><span>ATR ${pct(vol.atr_pct)} · P${fmt(vol.percentile_252,0)} · 跃升 ${fmt(vol.spike_ratio,2)}×</span><em>${vol.note||""}</em></div><div class="risk-card"><small>2×ATR 初始止损</small><b>多 ${fmt(r.long_atr_stop,d)} / 空 ${fmt(r.short_atr_stop,d)}</b></div><div class="risk-card"><small>0.618 动态跟踪</small><b>多 ${fmt(r.long_fib_trail,d)} / 空 ${fmt(r.short_fib_trail,d)}</b></div><div class="risk-card"><small>保本触发 BTP</small><b>多 ${fmt(r.long_break_even_trigger,d)} / 空 ${fmt(r.short_break_even_trigger,d)}</b></div>`
+function selectAsset(id,shouldScroll=true){
+  const asset=state.data?.assets.find(a=>a.id===id);if(!asset)return;
+  state.selected=id;document.querySelector("#detailAssetSelect").value=id;
+  const link=document.querySelector("#assetPageLink");link.href="asset.html?id="+encodeURIComponent(id)+"#factors";
+  link.textContent="查看"+asset.name+"的四因子与技术全景 →";
+  if(shouldScroll){renderCards();document.querySelector("#detail").scrollIntoView({behavior:"smooth"})}
 }
-function selectAsset(id,shouldScroll=true){state.selected=id;renderCards();const asset=state.data.assets.find(a=>a.id===id),title=document.querySelector("#detailTitle"),badge=document.querySelector("#detailBadge"),body=document.querySelector("#detailContent"),selector=document.querySelector("#detailAssetSelect"),pageLink=document.querySelector("#assetPageLink");if(selector)selector.value=id;if(pageLink)pageLink.href=`asset.html?id=${encodeURIComponent(id)}`;title.textContent=`${asset.name} ${asset.symbol}`;badge.textContent=labels[asset.signal];badge.style.color=colors[asset.signal];badge.style.borderColor=colors[asset.signal];renderTechnical(asset);if(asset.status==="missing"){body.className="empty-detail";body.textContent=asset.error;return}const factors=asset.daily_score>=0?asset.long_factors:asset.short_factors,color=colors[asset.signal],bt=asset.backtest||{},oi=asset.position_changes||{},selection=strategySelection(asset),chosen=selection.selected,oiAudit=(oi.constituents||[]).map(row=>`${row.symbol} ${fmt(row.share_pct,0)}%`).join(" / "),oiLabel=oi.mode==="weighted_contract"?`${oi.series_name||"品种加权"} · 直接取数`:oi.mode==="aggregate_all_contracts"?`全部挂牌合约加总 / 覆盖${fmt(oi.coverage_pct,0)}%`:"持仓主连降级";body.className="detail-body";body.style.setProperty("--detail-color",color);body.innerHTML=`<div class="spark-wrap"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="最近60个交易日日线收盘价，可移动指针查看真实观测"><polyline points="${sparkPoints(asset.sparkline)}"></polyline><line class="crosshair" y1="7" y2="95"></line><circle class="hover-dot" r="2.3"></circle></svg><div class="spark-tooltip"></div><div class="spark-meta"><span>${asset.sparkline.length}个交易日 · ${asset.unit}</span><span>日线截止 ${asset.daily_date}</span></div><div class="spark-source">${asset.source} · ${asset.bar_timezone}</div></div><div class="factor-list">${Object.entries(factors).map(([key,on])=>factorDetail(asset,key,on)).join("")}</div><div class="timeframe-detail"><b>多周期确认</b>${timeframePill("周",asset.timeframes.week)}${timeframePill("日",asset.timeframes.day)}${timeframePill("时",asset.timeframes.hour)}${timeframePill("5分",asset.timeframes.five)}</div><div class="metrics"><div class="metric"><small>价格 1日 / 5日 / 20日</small><b>${pct(asset.returns.day)} · ${pct(asset.returns.week)} · ${pct(asset.returns.month)}</b></div><div class="metric oi-metric" title="${escapeHtml(oiAudit||oi.error||oi.method||"")}"><small>${oiLabel} · 1/5/20日</small><b>${pct(oi.day)} · ${pct(oi.week)} · ${pct(oi.month)}</b><i>${escapeHtml(oiAudit||oi.source||"等待品种总持仓数据")}</i></div><div class="metric"><small>日线四因子</small><b>多 ${asset.long_count}/4 · 空 ${asset.short_count}/4</b></div><div class="metric"><small>品种适配方法</small><b>${chosen?escapeHtml(chosen.name):"暂无达标方法"}</b></div><div class="metric"><small>方法收益 / Sharpe</small><b>${chosen?pct(chosen.net_return_pct):"—"} · ${chosen?fmt(chosen.sharpe,2):"—"}</b></div></div>`;bindSpark(asset);if(shouldScroll)document.querySelector("#detail").scrollIntoView({behavior:"smooth",block:"center"})}
-const selectAssetConfirmed=selectAsset;
-selectAsset=function(id,shouldScroll=true){selectAssetConfirmed(id,shouldScroll);const asset=state.data.assets.find(a=>a.id===id);if(!asset||asset.status==="missing")return;const live=liveDaily(asset),factors=live.daily_score>=0?live.long_factors:live.short_factors,factorList=document.querySelector("#detailContent .factor-list"),meta=document.querySelector("#detailContent .spark-meta span:last-child"),source=document.querySelector("#detailContent .spark-source"),metrics=document.querySelector("#detailContent .metrics");if(factorList)factorList.innerHTML=`<div class="live-daily-note"><b>${escapeHtml(live.status_text||"已确认收盘")}</b><span>${escapeHtml(live.date||asset.daily_date)} · 截至 ${escapeHtml(live.as_of||asset.bar_time)}</span><small>盘中试算只供观察；正式方向票仍用 ${escapeHtml(asset.daily_date)} 已确认收盘</small></div>${Object.entries(factors).map(([key,on])=>factorDetail(asset,key,on,live)).join("")}`;if(meta)meta.textContent=`日K ${live.date||asset.daily_date} · ${live.status==="closed"?"已确认":"盘中/待确认"}`;if(source)source.textContent=`${asset.source} · ${asset.bar_timezone} · ${live.source_mode||"provider_completed_daily"}`;if(metrics)metrics.insertAdjacentHTML("afterbegin",`<div class="metric live-daily-metric"><small>实时日K O / H / L / C</small><b>${fmt(live.open,asset.decimals)} / ${fmt(live.high,asset.decimals)} / ${fmt(live.low,asset.decimals)} / ${fmt(live.close,asset.decimals)}</b><i>${escapeHtml(live.status_text||"已确认收盘")}</i></div>`)};
-function renderRanking(){const ranked=state.data.assets.filter(a=>a.score!=null).sort((a,b)=>b.score-a.score);document.querySelector("#ranking").innerHTML=inAssetOrder(ranked).map(a=>{const color=a.score>=0?colors.long:colors.short,left=a.score>=0?50:50-Math.abs(a.score)/2;return `<div class="rank-row" style="--rank-color:${color}"><span class="num">${String(ranked.indexOf(a)+1).padStart(2,"0")}</span><b>${a.short_name}</b><span class="rank-track"><i style="left:${left}%;width:${Math.abs(a.score)/2}%"></i></span><em>${a.score>0?"+":""}${a.score}</em></div>`}).join("")}
 function renderSummary(){const s=state.data.summary,valid=state.data.assets.filter(a=>a.status!=="missing").length;document.querySelector("#longCount").textContent=s.long;document.querySelector("#shortCount").textContent=s.short;document.querySelector("#watchCount").textContent=s.watch_long+s.watch_short;document.querySelector("#healthCount").textContent=`${valid}/${state.data.assets.length}`;const scores=state.data.assets.filter(a=>a.score!=null).map(a=>a.score),average=scores.length?scores.reduce((a,b)=>a+b,0)/scores.length:0;document.querySelector("#spectrumNeedle").style.left=`${Math.max(3,Math.min(97,50+average/2))}%`;const generated=new Date(state.data.generated_at),now=new Date(),ageMinutes=Math.max(0,Math.floor((now-generated)/60000)),ageText=ageMinutes<60?`${ageMinutes}分钟前`:ageMinutes<1440?`${Math.floor(ageMinutes/60)}小时前`:`${Math.floor(ageMinutes/1440)}天前`,sameDay=generated.toLocaleDateString("zh-CN")===now.toLocaleDateString("zh-CN"),afterClose=now.getDay()>0&&now.getDay()<6&&(now.getHours()+now.getMinutes()/60)>=15.45,hasTodayClose=sameDay&&(generated.getHours()+generated.getMinutes()/60)>=15.25,stale=ageMinutes>2160||(afterClose&&!hasTodayClose),stateText=stale?`收盘扫描缺失 · ${ageText}`:afterClose&&hasTodayClose?`今日收盘版 · ${ageText}`:ageText,scan=document.querySelector("#scanTime");scan.textContent=`模型 ${generated.toLocaleString("zh-CN",{hour12:false})} · ${stateText}`;scan.classList.toggle("stale",stale)}
 function renderMethod(){const names={bar:"频率结构",factors:"日线四因子",decision:"综合判断",execution:"刷新与回测",capital_structure:"资金结构",trend_quality:"趋势质量",allocation:"模拟盘配置",open_interest:"品种总持仓",technical:"技术全景",risk:"风控与波动",cost:"交易摩擦"};document.querySelector("#methodList").innerHTML=Object.entries(state.data.methodology).map(([k,v])=>`<div class="method-item"><b>${names[k]||k}</b><span>${v}</span></div>`).join("");document.querySelector("#warnings").innerHTML=state.data.warnings.map(w=>`<span class="warning">${w}</span>`).join("")}
-function render(){renderSummary();renderOperation();renderOpportunities();renderCapital();renderSignalChanges();renderCards();renderAssetSelect();renderTrendQuality();renderPerformance();renderPaper();renderMarket();renderRanking();renderMethod();const initial=state.data.assets.find(a=>a.id===state.selected)||state.data.assets.find(a=>a.status!=="missing");if(initial)selectAsset(initial.id,false)}
+function render(){renderSummary();renderOperation();renderOpportunities();renderCapital();renderSignalChanges();renderCards();renderAssetSelect();renderTrendQuality();renderPerformance();renderPaper();renderMarket();renderMethod();const initial=state.data.assets.find(a=>a.id===state.selected)||state.data.assets[0];if(initial)selectAsset(initial.id,false)}
 function toast(message){const el=document.querySelector("#toast");el.textContent=message;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),2600)}
 function applyFilter(filter){if(!["all","metals","ferrous","long","short","watch","missing"].includes(filter))throw new Error("筛选值无效");state.filter=filter;document.querySelectorAll(".filter").forEach(b=>b.classList.toggle("active",b.dataset.filter===filter));renderCards();return filteredAssets().length}
 function registerWebMcp(){const context=document.modelContext;if(!context?.registerTool)return;try{Promise.resolve(context.registerTool({name:"filter_futures_momentum_signals",title:"筛选期货多周期信号",description:"按板块、偏多、偏空、观察或数据异常筛选金属与黑色技术信号。",inputSchema:{type:"object",properties:{filter:{type:"string",enum:["all","metals","ferrous","long","short","watch","missing"]}},required:["filter"],additionalProperties:false},annotations:{readOnlyHint:false,untrustedContentHint:false},execute(input){return{filter:input.filter,visible_assets:applyFilter(input.filter)}}})).catch(()=>{})}catch(_){}}

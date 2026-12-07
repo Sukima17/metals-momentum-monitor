@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <meta name="description" content="国内商品动量模型：金属与黑色多周期信号、模拟盘、全市场广度、支撑压力和头寸变化">
-  <title>金属与黑色多周期技术研究工作台</title>
+  <meta name="description" content="国内商品动量模型：金属多周期信号与黑色品种观察、模拟盘、全市场广度、支撑压力和头寸变化">
+  <title>金属多周期交易模型</title>
   <link rel="stylesheet" href="styles.css?v=pgm-watch-1">
+  <link rel="stylesheet" href="operation-review.css?v=ac-1">
   <link rel="stylesheet" href="move-watch.css?v=pgm-watch-1">
   <link rel="stylesheet" href="trade-chart.css?v=compact-open-1">
   <link rel="stylesheet" href="allocation-review.css?v=plan-compare-1">
@@ -28,22 +29,22 @@
       <button class="nav-item" data-scroll="capital"><span>04</span> 资金流向</button>
       <button class="nav-item" data-scroll="changes"><span>05</span> 信号变化</button>
       <button class="nav-item" data-scroll="matrix"><span>06</span> 技术信号矩阵</button>
-      <button class="nav-item" data-scroll="detail"><span>07</span> 品种因子明细</button>
-      <button class="nav-item" data-scroll="technical"><span>08</span> 技术全景</button>
-      <button class="nav-item" data-scroll="trendQuality"><span>09</span> 趋势质量</button>
-      <button class="nav-item" data-scroll="performance"><span>10</span> 策略回测</button>
-      <button class="nav-item" data-scroll="paper"><span>11</span> 模拟盘持仓</button>
-      <button class="nav-item" data-scroll="market"><span>12</span> 全市场</button>
-      <button class="nav-item" data-scroll="method"><span>13</span> 模型口径</button>
-      <a class="nav-item nav-link" href="cta.html"><span>14</span> CTA</a>
-      <a class="nav-item nav-link" href="style-switching.html"><span>15</span> 风格切换</a>
+      <button class="nav-item" data-scroll="detail"><span>07</span> 品种研究</button>
+
+      <button class="nav-item" data-scroll="trendQuality"><span>08</span> 趋势质量</button>
+      <button class="nav-item" data-scroll="performance"><span>09</span> 策略回测</button>
+      <button class="nav-item" data-scroll="paper"><span>10</span> 模拟盘持仓</button>
+      <button class="nav-item" data-scroll="market"><span>11</span> 全市场</button>
+      <button class="nav-item" data-scroll="method"><span>12</span> 模型口径</button>
+      <a class="nav-item nav-link" href="cta.html"><span>13</span> CTA</a>
+      <a class="nav-item nav-link" href="style-switching.html"><span>14</span> 风格切换</a>
     </nav>
     <div class="rail-foot"><i></i><span>实时日K双轨</span><small>盘中形成K · 收盘确认K</small></div>
   </aside>
 
   <main>
     <header class="topbar" id="overview">
-      <div><p class="eyebrow">COMMODITY MOMENTUM / LIVE DAILY BAR</p><h1>金属与黑色多周期研究工作台<span class="title-en">METALS &amp; FERROUS MULTI-TIMEFRAME RESEARCH</span></h1><p class="subtitle">盘中日K随真实5分钟行情刷新；确认收盘单独留存，正式信号与回测不使用未完成K线</p></div>
+      <div><p class="eyebrow">COMMODITY MOMENTUM / LIVE DAILY BAR</p><h1>金属多周期交易模型<span class="title-en">METALS MULTI-TIMEFRAME TRADING MODEL</span></h1><p class="subtitle">盘中日K随真实5分钟行情刷新；确认收盘单独留存，正式信号与回测不使用未完成K线</p></div>
       <div class="top-actions"><div class="clock"><span id="marketState" class="state-dot"></span><div><b id="nowClock">--:--:--</b><small id="scanTime">等待数据</small></div></div><button id="refreshButton" class="refresh" title="读取最近一次已经发布的云端快照">读取最新快照 <span id="countdown">05:00</span></button><a id="cloudScanLink" class="refresh cloud-scan" href="https://github.com/Sukima17/metals-momentum-monitor/actions/workflows/pages.yml" target="_blank" rel="noreferrer" title="先登录 GitHub；右上角会出现 Run workflow，点击后通常1–3分钟完成完整扫描与部署">云端立即扫描（需登录）</a></div>
     </header>
 
@@ -56,13 +57,14 @@
 
     <section class="panel operation-panel" id="operation">
       <div class="section-head op-heading"><div><p class="eyebrow">SIGNAL REVIEW</p><h2>操作总结</h2></div><span id="operationDate" class="op-date"></span></div>
-      <div class="op-toolbar"><div><label><span class="op-sr">筛选品种</span><select id="operationFilter"><option value="all">全部品种</option><option value="ready">达到开仓条件</option><option value="alert">盘面观察已触发</option><option value="unavailable">盘面观察待核</option></select></label><span id="operationCount" aria-live="polite"></span></div><button type="button" id="operationToggle" aria-controls="operationRows">展开全部核验</button></div>
+      <div class="or-switch" role="group" aria-label="选择操作总结视图"><button type="button" data-operation-view="A" aria-pressed="true">A · 核验清单</button><button type="button" data-operation-view="C" aria-pressed="false">C · 方法与持仓对照</button></div>
+      <p class="panel-note" id="orContext"></p>
+      <div class="op-toolbar"><div><label><span class="op-sr">筛选品种</span><select id="operationFilter"><option value="all">全部品种</option><option value="shared">明确共用依据</option><option value="partial">部分重合</option><option value="none">无达标方法</option><option value="scope">择优候选池</option><option value="ready">研究条件已满足</option><option value="alert">盘面观察已触发</option><option value="unavailable">盘面观察待核</option></select></label><span id="operationCount" aria-live="polite"></span></div><button type="button" id="operationToggle" aria-controls="operationRows">展开全部核验</button></div>
       <div class="op-toolbar"><label>异动观察 <select id="moveWatchFilter"><option value="all">全部观察状态</option><option value="setup">只看蓄势临界</option><option value="move">只看当日已触及</option><option value="unknown">只看数据待核</option></select></label></div>
       <div class="op-ledger">
-        <div class="op-headings op-grid" aria-hidden="true"><span>品种</span><span>研究判断</span><span>四项核验</span><span>异动观察 <small>不投票</small></span><span>盘面观察</span><span>资金与月差 <small>仅供参考</small></span><span></span></div>
         <div id="operationRows"></div>
       </div>
-      <details class="audit-guide"><summary>为什么核验这六项？查看规则和开源依据</summary>
+      <details class="audit-guide"><summary>四项核验与非投票观察：查看规则和开源依据</summary>
         <p><b>异动观察独立于交易。</b>蓄势看确认日K：20日布林带宽处于此前120日最低20%，且收盘在前20日高低区间内、距边界不足1个ATR14。日内任一侧触及同一分月前收的±5%即记录；盘中读数与确认收盘分开。两项均不参与多空票、开平仓或仓位。</p>
         <p><b>① 技术方向与强度　② 适配方法当前目标　③ 中期趋势确认。</b>确认日线四因子结合周线、小时线时，只有明确多／空才达到开仓强度。最近一年达标方法的目标和20日风险调整趋势（≥ +0.25 或 ≤ −0.25）都须同向。三项可能使用相同价格数据，不是三个独立信号；同向延续也不是每天重新开仓。</p>
         <p><b>④ 波动仓位。</b>用 ATR 相对价格的分位及跃升幅度缩放基准目标，×0.35 是基准目标的35%，不是占账户权益35%。退出计划和真实模拟持仓另见<a href="#opportunities">开仓与止损计划</a>；操作总结不改写模拟账本。</p>
@@ -76,14 +78,7 @@
       <div class="opportunity-toolbar"><div class="filters" role="group" aria-label="筛选交易机会"><button class="opportunity-filter active" data-opportunity-filter="all">全部</button><button class="opportunity-filter" data-opportunity-filter="held">组合实持</button><button class="opportunity-filter" data-opportunity-filter="flat">组合空仓</button><button class="opportunity-filter" data-opportunity-filter="outside">候选池外</button></div><span id="opportunityCount"></span></div>
       <p class="panel-note">收盘确认计划 → 下一交易日按本品种开盘价模拟成交。日K未到保留待执行，只记一次。只有实持品种展示交易价位；盘中报价和技术观察不是成交。</p>
       <div id="opportunityCards" class="opportunity-cards" aria-live="polite"></div>
-      <details class="opportunity-diagnostics"><summary>怎样读 PPO 柱和布林 %B</summary>
-        <p>PPO 衡量12日与26日指数均线的差，占26日均线的百分比。PPO 柱等于 PPO 减去其9日指数均线。最近三根确认日线的 PPO 均为正、柱值连续两次下降，提示上行动能减弱。PPO 均为负、柱值连续两次上升，提示下行动能减弱。</p>
-        <p>%B 用20日均线和两倍总体标准差确定布林带。收盘 %B 大于1或小于0，同时品种总持仓较5个交易日前增加，标注“上轨外增仓”或“下轨外增仓”。总持仓衡量参与规模，持仓方向归属需要分组多空数据。持仓交易日对不上或分月汇总不全时标注“持仓待核”。</p>
-        <p>这两项是收盘观察规则。连续合约换月可能影响价格指标，提示的预测效果有待前向检验。
-        <a href="https://github.com/bukosabino/ta/blob/565478298cb1d9c8461d69b0296d28e999c1b0ae/ta/momentum.py#L638-L657">PPO 源码</a> ·
-        <a href="https://github.com/bukosabino/ta/blob/565478298cb1d9c8461d69b0296d28e999c1b0ae/ta/volatility.py#L140-L152">%B 源码</a></p>
-      </details>
-      <p class="panel-note">开仓信号须有已确认日线的明确方向，且技术方向、达标适配方法、风险调整趋势一致并允许配置仓位。信号日收盘价仅作参考；模拟成交按下一交易时段观测开盘价记录，夜盘品种可能先在前一晚开盘。计划止损是统一的2×ATR风险参考线，按最小变动价位向风险外侧取整；它不等同于各适配方法的回测退出规则。持仓止损与模拟入场均价取自独立模拟盘，其跟踪止损采用1.5×ATR，初建账本的入场均价按确认收盘价初始化。止损以日线收盘确认，下一交易时段开盘退出，因此跳空亏损可能超过卡片中的每手参考风险。仅使用主力连续合约研究，不能把连续合约代码当作可委托的月份合约。</p>
+      <p class="panel-note">价位只属于择优组合实持。2×ATR 跟踪止损以收盘确认、下期开盘退出；参考目标不自动止盈。实际成交、调仓原因和收益见<a href="#allocationReview">组合账本</a>。</p>
     </section>
 
     <section class="panel capital-panel" id="capital">
@@ -99,19 +94,13 @@
     </section>
 
     <section class="panel" id="matrix">
-      <div class="section-head"><div><p class="eyebrow">TECHNICAL SIGNAL MATRIX</p><h2>金属与黑色技术信号矩阵</h2></div><div class="filters" role="group" aria-label="筛选技术信号"><button class="filter active" data-filter="all">全部</button><button class="filter" data-filter="metals">金属</button><button class="filter" data-filter="ferrous">黑色</button><button class="filter" data-filter="long">偏多</button><button class="filter" data-filter="short">偏空</button><button class="filter" data-filter="watch">观察</button><button class="filter" data-filter="missing">异常</button></div></div>
+      <div class="section-head"><div><p class="eyebrow">TECHNICAL SIGNAL MATRIX</p><h2>技术信号矩阵</h2></div><div class="filters" role="group" aria-label="筛选技术信号"><button class="filter active" data-filter="all">全部</button><button class="filter" data-filter="metals">金属</button><button class="filter" data-filter="ferrous">黑色</button><button class="filter" data-filter="long">偏多</button><button class="filter" data-filter="short">偏空</button><button class="filter" data-filter="watch">观察</button><button class="filter" data-filter="missing">异常</button></div></div>
       <div id="cards" class="cards" aria-live="polite"></div>
     </section>
 
-    <section class="detail-grid" id="detail">
-      <article class="panel detail-panel"><div class="section-head compact"><div><p class="eyebrow">DAILY FOUR FACTORS</p><h2 id="detailTitle">选择品种查看因子</h2></div><div class="detail-tools"><label for="detailAssetSelect">切换品种</label><select id="detailAssetSelect" aria-label="选择品种"></select><a id="assetPageLink" class="asset-page-link" href="asset.html">独立研究页</a><span id="detailBadge" class="detail-badge">—</span></div></div><div id="detailContent" class="empty-detail">点击品种卡片或使用右上角选项，查看四因子、多周期结论与真实日期曲线。</div></article>
-      <article class="panel ranking-panel"><div class="section-head compact"><div><p class="eyebrow">CROSS-SECTION</p><h2>动量强弱排名 · 按品种顺序展示</h2></div></div><div id="ranking" class="ranking"></div></article>
-    </section>
-
-    <section class="panel technical-panel" id="technical">
-      <div class="section-head"><div><p class="eyebrow">TECHNICAL TOOLKIT</p><h2 id="technicalTitle">主流技术指标全景</h2></div><span class="scope-note">交叉验证层 · 不替代日线四因子</span></div>
-      <div id="technicalGrid" class="technical-grid"></div>
-      <div id="riskPanel" class="risk-panel"></div>
+    <section class="panel research-entry" id="detail">
+      <div class="section-head compact"><div><p class="eyebrow">INSTRUMENT RESEARCH</p><h2>品种研究</h2></div><div class="detail-tools"><label for="detailAssetSelect">选择品种</label><select id="detailAssetSelect"></select><a id="assetPageLink" class="asset-page-link" href="asset.html#factors">查看四因子与技术全景 →</a></div></div>
+      <p class="panel-note">单品种的四因子、技术指标、支撑压力和日K在研究页查看；跨品种比较请看下方风险调整趋势。</p>
     </section>
 
     <section class="panel trend-quality-panel" id="trendQuality">
@@ -186,6 +175,8 @@
   <div id="toast" class="toast" role="status"></div>
   <script src="allocation-review.js?v=allocation-order-2"></script>
   <script src="trade-levels.js?v=allocation-order-2"></script>
-  <script src="app.js?v=compact-open-1"></script>
+  <script src="method-observation.js?v=20261207"></script>
+  <script src="operation-review.js?v=ac-1"></script>
+  <script src="app.js?v=operation-ac-1"></script>
 </body>
 </html>
