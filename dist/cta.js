@@ -119,6 +119,20 @@
     const a=assets.get($("weekAsset").value);
     if(a)CtaResearch.weekly(a,asOf(),research.weekly);
   }
+  function signalPositionReading(asset,row,estimate){
+    const m=row.research;
+    const mean=m.h.map(v=>signed(v,2)).join("、");
+    const rawText=row.date+" 的短、中、长期分数分别为 "+mean+"，各占 ⅓，纯价格仓位为 "+signed(m.raw,2)+"%。";
+    if(raw())return rawText+" 当前选择纯价格模式，Tracker 净仓位同为 "+signed(estimate.p,2)+"%。";
+    if(!m.anchor)return rawText+" 当日缺少可用的报告起点，Tracker 沿用纯价格仓位。";
+    const report=asset.reports.find(item=>item.issue===m.anchor);
+    const start=atDate(asset,report.end);
+    const change=m.raw-start.research.raw;
+    const coefficient=row.date>=research.audit.trainEnd?gain:1;
+    const anchoredText=" "+m.anchor+" 发布的 Kpler 报告给出 "+signed(report.net,2)+"%。从对应收盘日 "+start.date+" 至所选收盘日，纯价格仓位由 "+signed(start.research.raw,2)+"% 变为 "+signed(m.raw,2)+"%，变化 "+signed(change,2)+" 个百分点。按 "+fmt(coefficient,2)+" 倍计入起点仓位并限制在 ±100%，得到 "+signed(m.p,2)+"%。";
+    if(estimate.week)return rawText+anchoredText+" 周报调整后相对基准再变化 "+signed(estimate.impact,2)+" 个百分点，Tracker 净仓位为 "+signed(estimate.p,2)+"%。";
+    return rawText+anchoredText+($("model").value==="weekly"?" 当日缺少可比周报，沿用该基准。":"");
+  }
   function signals(u){
     const a=prepareSelection(u),filter=$("signalFilter").value;
     const rows=[];
@@ -129,9 +143,9 @@
       if(filter==="flip"&&!flips.length)continue;
       if(filter==="mixed"&&!(h?.some(v=>v>0)&&h.some(v=>v<0)))continue;
       const label='<button class="table-link" data-symbol="'+market.symbol+'">'+market.name+' · '+market.exchange+'</button>';
-      rows.push([label,r?.date??"—",...[0,1,2].map(i=>h?'<span class="signal-score '+tone(h[i])+'">'+signed(h[i],1)+'<i style="background:currentColor;width:'+Math.abs(h[i])*.27+'px"></i></span>':"—"),signed(m?.raw,1),prior?(flips.join(" / ")||"Unchanged"):"—"]);
+      rows.push([label,r?.date??"—",...[0,1,2].map(i=>h?'<span class="signal-score '+tone(h[i])+'">'+signed(h[i],1)+'<i style="background:currentColor;width:'+Math.abs(h[i])*.27+'px"></i></span>':"—"),signed(m?.raw,1),signed(model(r).p,1),prior?(flips.join(" / ")||"Unchanged"):"—"]);
     }
-    $("signalsTable").innerHTML=table(["Market","Close date","Short score","Medium score","Long score","Raw exposure (%)","Direction change"],rows,"wide-audit")+(rows.length?"":'<p class="empty-note">没有符合此条件的市场。</p>');
+    $("signalsTable").innerHTML=table(["Market","Close date","Short score","Medium score","Long score","Raw exposure (%)","Tracker net (%)","Direction change"],rows,"wide-audit")+(rows.length?"":'<p class="empty-note">没有符合此条件的市场。</p>');
     $("signalsTable").querySelectorAll("button").forEach(b=>b.onclick=()=>{selected=b.dataset.symbol;signals(u);$("detail").scrollIntoView()});
     $("focusSelect").replaceChildren(...u.map(i=>new Option(i.name+" · "+i.exchange+" · "+i.symbol,i.symbol)));
     if(a)$("focusSelect").value=a.symbol;
@@ -139,8 +153,9 @@
     $("ruleTitle").textContent=a?a.name+" · "+a.exchange+" signal attribution":"Signal attribution";
     if(!m){$("signalDetail").textContent="样本不足，暂无当日归因。";$("signalLevels").textContent="";return}
     const labels=["Short · 8/32 EMA & 20d","Medium · 16/64 EMA & 60d","Long · 32/128 EMA & 120d"];
-    $("signalDetail").innerHTML=table(["Horizon","EMA strength","Momentum strength","Horizon score"],labels.map((n,i)=>[n,signed(m.parts[i][0],1),signed(m.parts[i][1],1),signed(m.h[i],1)]))+'<p class="chart-explanation">'+r.date+' 收盘后，各期限分别对均线和动量强度取平均。三期限等权合成的纯价格模型仓位为 '+signed(m.raw,1)+'%。</p>';
-    $("signalLevels").innerHTML='<p class="chart-insight">'+insight(a,r,model(r))+'</p>';
+    const estimate=model(r);
+    $("signalDetail").innerHTML=table(["Horizon","EMA strength","Momentum strength","Horizon score"],labels.map((n,i)=>[n,signed(m.parts[i][0],1),signed(m.parts[i][1],1),signed(m.h[i],1)]))+'<p class="chart-explanation">'+signalPositionReading(a,r,estimate)+'</p>';
+    $("signalLevels").innerHTML='<p class="chart-insight">'+insight(a,r,estimate)+'</p>';
   }
   const descriptions={tracker:"先看各品种仓位，再看哪些收盘价会引发加仓、减仓或转向。",signals:"比较三个期限的连续趋势强度与方向变化。",charts:"按同一日期查看价格、仓位和三个期限的强度。",audit:"用随后五期 Kpler 报告核对新版，并逐笔查看偏差。"};
   function render(){

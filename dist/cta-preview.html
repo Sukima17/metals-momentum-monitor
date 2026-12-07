@@ -164,6 +164,7 @@ body{background:linear-gradient(135deg,#f5fbff 0,#eaf6ff 52%,#dff1ff 100%)}.rail
 @media(max-width:900px){.position-board .num-with-bar{grid-template-columns:36px 46px}.position-board .price-col{display:none}.research-pair,.audit-cols{grid-template-columns:1fr}.desk-stamp{margin-left:0}.method-grid{columns:1}.position-board td,.position-board th{padding-left:4px;padding-right:4px}}
 @media(max-width:620px){.cta-page main{padding:0 9px 23px}.cta-header{padding:11px 0 8px;gap:7px}.cta-tabs{display:flex;flex-wrap:nowrap}.cta-tabs a{flex:1 1 auto;font-size:10.5px;padding:6px 2px;white-space:normal;text-align:center}.cta-context{font-size:11px;margin:6px 0}.desk-controls{padding:7px 8px;gap:5px 7px}.desk-controls label{flex:1 1 42%}.desk-controls select{max-width:100%;font-size:11px}.desk-stamp{font-size:10px}.board{padding:11px 8px}.position-board .level-col{display:none}.position-board th:first-child{width:36%}.position-board .num-with-bar{grid-template-columns:minmax(15px,1fr) 43px}.position-board .d-number{font-size:11px}.board .section-head h2{font-size:17px}.compact-table{font-size:11px}.wide-audit{min-width:560px}.audit-cols{gap:3px}.measure-strip b{font-size:16px}.measure-strip>div{padding:7px}.mobile-tip{display:inline}.compact-method{padding:12px}.research-pair{gap:10px}.horizon-grid{gap:7px}}
 .history-picker{max-width:58%;min-width:0}.history-picker select{max-width:100%;text-overflow:ellipsis}
+.signal-guide{font-size:13px;line-height:1.6;margin:0 0 12px}.signal-guide p{margin:5px 0}.signal-guide b,.signal-guide summary{color:var(--text);font-weight:650}.signal-guide summary{cursor:pointer;color:var(--blue)}.signal-guide details{padding:5px 0;border-bottom:1px solid var(--line)}
 
 .overview-board{padding:12px 18px}.snapshot-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}.snapshot-head h2{margin:0;font-size:20px}.snapshot-head a{font-size:12px;white-space:nowrap}.snapshot-grid{display:grid;grid-template-columns:1fr 1fr;column-gap:22px;align-items:start}.snapshot-table{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;font-variant-numeric:tabular-nums}.snapshot-table th,.snapshot-table td{text-align:left;padding:3px 5px;line-height:1.22;white-space:nowrap;border-bottom:1px solid #e2edf4;font-size:12px;vertical-align:middle}.snapshot-table th{color:#365974;background:#edf5fc;padding:6px 5px;font-size:11px}.snapshot-table th:first-child{width:35%}.snapshot-table button{font:inherit;font-weight:650;color:var(--text);background:none;border:0;padding:1px 0;cursor:pointer;text-align:left;white-space:normal}.snapshot-table small{font-size:9px;color:var(--muted);font-weight:500;white-space:nowrap}.snapshot-table .num-with-bar{display:grid;grid-template-columns:minmax(20px,1fr) 48px;gap:3px;align-items:center}.snapshot-table .is-focused,.snapshot-table tr:hover{background:#e5f1fc}.snapshot-table .d-number{font-size:11px}.snapshot-detail{margin-top:7px;border-top:1px solid var(--line);padding:6px 8px;background:var(--soft)}.snapshot-detail p{font-size:12px;margin:3px 0;line-height:1.5}.snapshot-metrics{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;font-size:12px}.snapshot-metrics small{margin-left:4px;font-size:10px;color:var(--muted)}.snapshot-detail:empty{display:none}
 @media(max-width:900px){.snapshot-grid{gap:10px}.snapshot-table th:first-child{width:37%}.snapshot-table th,.snapshot-table td{padding:4px 3px;font-size:11px}}
@@ -175,7 +176,7 @@ body{background:linear-gradient(135deg,#f5fbff 0,#eaf6ff 52%,#dff1ff 100%)}.rail
 <div class="cta-context"><span id="viewIntro"></span><span>行情快照（上海） <b id="lastBuilt">—</b> · <a href="#method">方法说明</a></span></div>
 <div class="desk-controls" data-views="tracker signals charts" lang="en">
 <label>As of<select id="day"></select></label><label>Sector<select id="sector"><option value="">All sectors</option><option value="nonferrous">Base metals</option><option value="precious">Precious metals</option><option value="ferrous">Ferrous complex</option><option value="new_energy">Battery metals</option></select></label><label>Exchange<select id="market"><option value="">All exchanges</option></select></label>
-<label data-views="tracker charts">Position estimate<select id="model"><option value="primary">Report anchor where available</option><option value="weekly">Weekly-adjusted · experimental</option><option value="raw">Price model only</option></select></label>
+<label data-views="tracker signals charts">Position estimate<select id="model"><option value="primary">Report anchor where available</option><option value="weekly">Weekly-adjusted · experimental</option><option value="raw">Price model only</option></select></label>
 <label data-views="charts">Chart window<select id="window"><option value="all">Since Jan 2026</option><option value="6">6 months</option><option value="3">3 months</option><option value="1">1 month</option></select></label><label data-views="charts">Price display<select id="priceMode"><option value="candle">Candlesticks</option><option value="line">Closing price</option></select></label>
 <span class="desk-stamp" id="deskCount"></span></div>
 <section class="panel overview-board" data-views="tracker"><div class="snapshot-head"><h2 lang="en">Net positions &amp; daily changes</h2><a class="read-link" href="#levels">All trigger levels ↓</a></div><div class="snapshot-grid" id="snapshotBoard"></div><p class="section-help"><span id="boardScale" lang="en"></span>　红色为正值，绿色为负值。单日变化用百分点表示。早于所选日期的报价标注月日，星号表示纯价格估算。点击品种，查看上下方关键收盘价与对应动作。</p><div class="snapshot-detail" id="snapshotDetail"></div></section>
@@ -186,7 +187,16 @@ body{background:linear-gradient(135deg,#f5fbff 0,#eaf6ff 52%,#dff1ff 100%)}.rail
 <section class="research-pair" data-views="tracker"><div id="focus" class="chart-slot"></div><section class="panel corroboration"><div class="section-head"><h2 lang="en">Weekly fund positioning</h2><label class="mini-label" lang="en">Market<select id="weekAsset"></select></label></div>
 <div id="weekCheck"></div></section></section>
 <section class="panel" id="signals" data-views="signals" hidden><div class="section-head"><h2 lang="en">Trend strength by horizon</h2><label class="mini-label" lang="en">Show markets<select id="signalFilter"><option value="all">All signals</option><option value="flip">Direction changed</option><option value="mixed">Opposing horizons</option></select></label></div>
-<div id="signalsTable" class="audit-scroll signal-scroll"></div><p class="chart-explanation">从短、中、长期三栏横向读。数值接近零表示价格趋势较弱，正值偏多、负值偏空。它是连续强度指数；例如 +70 分表示趋势较强，不是 70% 的基金持有多仓。点击品种查看同日仓位和触发价。</p></section>
+<div class="signal-guide">
+<p><b>从信号读到仓位</b>　Short、Medium、Long 分别衡量短、中、长期趋势，三个期限各占 ⅓。正分偏多，负分偏空。等权平均得到 <span lang="en">Raw exposure</span>（纯价格仓位）。右邻的 <span lang="en">Tracker net</span> 显示 Tracker 在同一品种、同一收盘日和当前模式下的净仓位。点品种可核对两列的计算过程。</p>
+<p><b lang="en">Opposing horizons</b>　看同一天。三个期限里至少有一个正分、一个负分，就会入选。例如短期转强、中长期仍偏空，说明不同周期对方向有分歧。零分为中性。</p>
+<p><b lang="en">Direction changed</b>　看相邻两次可比收盘。只要一个期限在正、零、负三种状态之间切换，就会入选；表格列出变化的期限。零附近的小幅穿越也会触发。同一品种可以同时符合两项筛选，总仓位也可能仍在原来一侧。缺少可比前值时显示 “—”。</p>
+<details><summary>展开三个期限的公式与权重</summary>
+<p>所有窗口按交易日收盘计。短期用 8 / 32 日指数均线和 20 日动量，中期用 16 / 64 日均线和 60 日动量，长期用 32 / 128 日均线和 120 日动量。每个期限内，均线分和动量分各占 50%。价格先取自然对数，至少积满 128 个有效收盘才出分。</p>
+<p>令 σ 为截至上一收盘的最近 20 个日对数收益的均方根，计算时下限为 0.000001。均线项 z =（快均线 − 慢均线）÷（σ × k），其中 k 由快慢周期决定，短、中、长分别约为 1.901、2.685、3.795。动量项 z = ln（今日收盘 ÷ N 个交易日前收盘）÷（σ × √N）。两项各自用 100 × z ÷ √(1 + z²) 转为强度分，再取平均。表中显示值经过四舍五入。</p>
+<p>选择 <span lang="en">Price model only</span> 时，两列仓位相等。默认模式以最近已公布的 Kpler 净仓位为起点，加上自报告行情截止收盘以来的纯价格仓位变化乘以模型系数，再限制在 ±100%。缺少可用起点时沿用纯价格仓位。手动选择周报模式后，有可比周报的市场还会计入基金持仓调整。</p>
+</details></div>
+<div id="signalsTable" class="audit-scroll signal-scroll"></div></section>
 <section class="panel" id="detail" data-views="signals" hidden><div class="section-head"><h2 id="ruleTitle">Signal attribution</h2><label class="mini-label" lang="en">Instrument<select id="focusSelect"></select></label></div><div id="signalDetail"></div><div id="signalLevels"></div></section>
 <section id="chartbook" data-views="charts" hidden><div class="section-head"><h2 lang="en">Instrument charts</h2><span class="scope-note" id="chartCount"></span></div><p class="subtitle">每张图从上到下展示价格、仓位与三个期限的连续强度。移动鼠标、轻点图面或使用方向键，查看对应收盘日的英文数据与中文解读。</p><div id="gallery" class="cta-gallery"></div></section>
 <section class="panel" id="validation" data-views="audit" hidden><div class="section-head"><h2 lang="en">Kpler out-of-sample check</h2><a class="asset-page-link" href="https://sukima17.github.io/metals-momentum-monitor/cta-review/index.html">原版逐期复盘与原始报告读数</a></div><div id="validationBody"></div></section>
@@ -575,6 +585,20 @@ const CtaCharts = (() => {
     const a=assets.get($("weekAsset").value);
     if(a)CtaResearch.weekly(a,asOf(),research.weekly);
   }
+  function signalPositionReading(asset,row,estimate){
+    const m=row.research;
+    const mean=m.h.map(v=>signed(v,2)).join("、");
+    const rawText=row.date+" 的短、中、长期分数分别为 "+mean+"，各占 ⅓，纯价格仓位为 "+signed(m.raw,2)+"%。";
+    if(raw())return rawText+" 当前选择纯价格模式，Tracker 净仓位同为 "+signed(estimate.p,2)+"%。";
+    if(!m.anchor)return rawText+" 当日缺少可用的报告起点，Tracker 沿用纯价格仓位。";
+    const report=asset.reports.find(item=>item.issue===m.anchor);
+    const start=atDate(asset,report.end);
+    const change=m.raw-start.research.raw;
+    const coefficient=row.date>=research.audit.trainEnd?gain:1;
+    const anchoredText=" "+m.anchor+" 发布的 Kpler 报告给出 "+signed(report.net,2)+"%。从对应收盘日 "+start.date+" 至所选收盘日，纯价格仓位由 "+signed(start.research.raw,2)+"% 变为 "+signed(m.raw,2)+"%，变化 "+signed(change,2)+" 个百分点。按 "+fmt(coefficient,2)+" 倍计入起点仓位并限制在 ±100%，得到 "+signed(m.p,2)+"%。";
+    if(estimate.week)return rawText+anchoredText+" 周报调整后相对基准再变化 "+signed(estimate.impact,2)+" 个百分点，Tracker 净仓位为 "+signed(estimate.p,2)+"%。";
+    return rawText+anchoredText+($("model").value==="weekly"?" 当日缺少可比周报，沿用该基准。":"");
+  }
   function signals(u){
     const a=prepareSelection(u),filter=$("signalFilter").value;
     const rows=[];
@@ -585,9 +609,9 @@ const CtaCharts = (() => {
       if(filter==="flip"&&!flips.length)continue;
       if(filter==="mixed"&&!(h?.some(v=>v>0)&&h.some(v=>v<0)))continue;
       const label='<button class="table-link" data-symbol="'+market.symbol+'">'+market.name+' · '+market.exchange+'</button>';
-      rows.push([label,r?.date??"—",...[0,1,2].map(i=>h?'<span class="signal-score '+tone(h[i])+'">'+signed(h[i],1)+'<i style="background:currentColor;width:'+Math.abs(h[i])*.27+'px"></i></span>':"—"),signed(m?.raw,1),prior?(flips.join(" / ")||"Unchanged"):"—"]);
+      rows.push([label,r?.date??"—",...[0,1,2].map(i=>h?'<span class="signal-score '+tone(h[i])+'">'+signed(h[i],1)+'<i style="background:currentColor;width:'+Math.abs(h[i])*.27+'px"></i></span>':"—"),signed(m?.raw,1),signed(model(r).p,1),prior?(flips.join(" / ")||"Unchanged"):"—"]);
     }
-    $("signalsTable").innerHTML=table(["Market","Close date","Short score","Medium score","Long score","Raw exposure (%)","Direction change"],rows,"wide-audit")+(rows.length?"":'<p class="empty-note">没有符合此条件的市场。</p>');
+    $("signalsTable").innerHTML=table(["Market","Close date","Short score","Medium score","Long score","Raw exposure (%)","Tracker net (%)","Direction change"],rows,"wide-audit")+(rows.length?"":'<p class="empty-note">没有符合此条件的市场。</p>');
     $("signalsTable").querySelectorAll("button").forEach(b=>b.onclick=()=>{selected=b.dataset.symbol;signals(u);$("detail").scrollIntoView()});
     $("focusSelect").replaceChildren(...u.map(i=>new Option(i.name+" · "+i.exchange+" · "+i.symbol,i.symbol)));
     if(a)$("focusSelect").value=a.symbol;
@@ -595,8 +619,9 @@ const CtaCharts = (() => {
     $("ruleTitle").textContent=a?a.name+" · "+a.exchange+" signal attribution":"Signal attribution";
     if(!m){$("signalDetail").textContent="样本不足，暂无当日归因。";$("signalLevels").textContent="";return}
     const labels=["Short · 8/32 EMA & 20d","Medium · 16/64 EMA & 60d","Long · 32/128 EMA & 120d"];
-    $("signalDetail").innerHTML=table(["Horizon","EMA strength","Momentum strength","Horizon score"],labels.map((n,i)=>[n,signed(m.parts[i][0],1),signed(m.parts[i][1],1),signed(m.h[i],1)]))+'<p class="chart-explanation">'+r.date+' 收盘后，各期限分别对均线和动量强度取平均。三期限等权合成的纯价格模型仓位为 '+signed(m.raw,1)+'%。</p>';
-    $("signalLevels").innerHTML='<p class="chart-insight">'+insight(a,r,model(r))+'</p>';
+    const estimate=model(r);
+    $("signalDetail").innerHTML=table(["Horizon","EMA strength","Momentum strength","Horizon score"],labels.map((n,i)=>[n,signed(m.parts[i][0],1),signed(m.parts[i][1],1),signed(m.h[i],1)]))+'<p class="chart-explanation">'+signalPositionReading(a,r,estimate)+'</p>';
+    $("signalLevels").innerHTML='<p class="chart-insight">'+insight(a,r,estimate)+'</p>';
   }
   const descriptions={tracker:"先看各品种仓位，再看哪些收盘价会引发加仓、减仓或转向。",signals:"比较三个期限的连续趋势强度与方向变化。",charts:"按同一日期查看价格、仓位和三个期限的强度。",audit:"用随后五期 Kpler 报告核对新版，并逐笔查看偏差。"};
   function render(){
