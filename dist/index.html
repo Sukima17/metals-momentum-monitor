@@ -8,7 +8,7 @@
   <title>金属与黑色多周期技术研究工作台</title>
   <link rel="stylesheet" href="styles.css?v=pgm-watch-1">
   <link rel="stylesheet" href="move-watch.css?v=pgm-watch-1">
-  <link rel="stylesheet" href="trade-chart.css?v=ao-k1">
+  <link rel="stylesheet" href="trade-chart.css?v=compact-open-1">
   <link rel="stylesheet" href="allocation-review.css?v=plan-compare-1">
   <script>
     function openStyleBookmark() {
@@ -74,7 +74,7 @@
     <section class="panel opportunity-panel" id="opportunities">
       <div class="section-head"><div><p class="eyebrow">CONFIRMED CLOSE / NEXT OPEN</p><h2>交易机会 · 1,000 万元择优组合</h2></div><span id="opportunityTime" class="scope-note">等待确认日线</span></div>
       <div class="opportunity-toolbar"><div class="filters" role="group" aria-label="筛选交易机会"><button class="opportunity-filter active" data-opportunity-filter="all">全部</button><button class="opportunity-filter" data-opportunity-filter="held">组合实持</button><button class="opportunity-filter" data-opportunity-filter="flat">组合空仓</button><button class="opportunity-filter" data-opportunity-filter="outside">候选池外</button></div><span id="opportunityCount"></span></div>
-      <p class="panel-note">只展示择优组合实际持仓的交易价位。组合空仓或不在候选池的品种只看行情；技术方向、试算手数均不代表已开仓。</p>
+      <p class="panel-note">收盘确认计划 → 下一交易日按本品种开盘价模拟成交。日K未到保留待执行，只记一次。只有实持品种展示交易价位；盘中报价和技术观察不是成交。</p>
       <div id="opportunityCards" class="opportunity-cards" aria-live="polite"></div>
       <details class="opportunity-diagnostics"><summary>怎样读 PPO 柱和布林 %B</summary>
         <p>PPO 衡量12日与26日指数均线的差，占26日均线的百分比。PPO 柱等于 PPO 减去其9日指数均线。最近三根确认日线的 PPO 均为正、柱值连续两次下降，提示上行动能减弱。PPO 均为负、柱值连续两次上升，提示下行动能减弱。</p>
@@ -186,6 +186,6 @@
   <div id="toast" class="toast" role="status"></div>
   <script src="allocation-review.js?v=allocation-order-2"></script>
   <script src="trade-levels.js?v=allocation-order-2"></script>
-  <script src="app.js?v=allocation-order-2"></script>
+  <script src="app.js?v=compact-open-1"></script>
 </body>
 </html>

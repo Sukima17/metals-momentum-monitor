@@ -153,11 +153,11 @@ function renderOpportunities(){
   const e=escapeHtml;
   document.querySelector("#opportunityCards").innerHTML=visible.map(({a,v,p})=>{
     const f=n=>fmt(n,a.decimals),q=TradeLevels.quote(a,data);
-    const block=l=>l?`<section class="oc-plan"><small>1,000 万元择优组合 · 当前实持</small><div class="oc-three"><div>开仓价<b>${f(l.entry)}</b></div><div>收盘止损<b>${f(l.stop)}</b></div><div>参考目标一 / 二<b>${f(l.targets[0])} / ${f(l.targets[1])}</b></div></div><small>${e(l.note)}</small></section>`:(p.note?`<p class="panel-note">${e(p.note)}</p>`:"");
+    const block=l=>l?`<section class="oc-plan" aria-label="择优组合当前实持"><dl class="oc-levels"><div><dt>开仓价</dt><dd>${f(l.entry)}</dd></div><div><dt>收盘止损</dt><dd>${f(l.stop)}</dd></div><div><dt>参考目标一</dt><dd>${f(l.targets[0])}</dd></div><div><dt>参考目标二</dt><dd>${f(l.targets[1])}</dd></div></dl><small>止损状态 · ${e(l.note)}</small></section>`:(p.note?`<p class="panel-note">${e(p.note)}</p>`:"");
     const label=e(p.label);
     return `<article data-symbol="${e(a.symbol)}" class="opportunity-card ${p.status}"><div class="opportunity-card-head"><div><b>${e(a.name)}</b><small>${e(a.symbol)} · ${e(a.exchange)}</small></div><span class="opportunity-state">${label}</span></div>
     <div class="oc-quote"><div><small>${e(q.label)}</small><strong>${f(q.value)}</strong> ${e(a.unit)}</div><small>${e(q.at)}<br>北京时间 · 主连</small></div>
-    ${block(p.primary)}<details class="opportunity-diagnostics"><summary>查看技术观察（不代表组合开仓）</summary><p>确认日K ${e(a.daily_date||"—")} · ${e((v.conflicts||[]).join("；")||v.action)}</p>${p.primary?"<p>目标 = 组合开仓价顺向加减 1 / 2 倍最新确认日 ATR14，不自动止盈。盘中触线不执行止损。</p>":""}</details><a href="asset.html?id=${encodeURIComponent(a.id)}#candles">查看品种日K →</a></article>`;
+    ${block(p.primary)}<div class="oc-actions"><details class="opportunity-diagnostics"><summary>技术观察</summary><p>不代表组合开仓。确认日K ${e(a.daily_date||"—")} · ${e((v.conflicts||[]).join("；")||v.action)}</p>${p.primary?"<p>参考目标按开仓价顺向 1 / 2 倍确认日 ATR14 计算，不自动止盈；盘中触线不执行止损。</p>":""}</details><a href="asset.html?id=${encodeURIComponent(a.id)}#candles" aria-label="${e(a.name)}品种日K">品种日K →</a></div></article>`;
   }).join("")||'<div class="empty-detail">此筛选暂无品种</div>';
 }
 function inAssetOrder(rows,chronological=false){

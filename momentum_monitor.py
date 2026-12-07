@@ -31,6 +31,8 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from allocation_clock import session_next, exact_bar, book_lock, freeze_timely, close_available
+from close_packet import build as build_close_packet, for_freeze
 from market_universe import fetch_market_breadth
 from research_backtest import compare_strategies
 from move_watch import inspect as inspect_move, forming_move
@@ -1133,9 +1135,11 @@ def run_backtest(
     asset: dict[str, Any],
     config: dict[str, Any],
 ) -> dict[str, Any]:
-    maximum_hold = int(config["max_holding_bars"])
-    cost = float(config["estimated_round_trip_cost_bps"]) / 10000
-    tick = float(asset["tick"])
+    # Decisions see only a completed bar. Fills use the following bar's open;
+    # the last close is never a synthetic exit for a still-open trade.
+    maximum_hold = max(1, int(config["max_holding_bars"]))
+    fee = float(config.get("commission_per_side_bps", config.get("estimated_round_trip_cost_bps", 2.4) / 2)) / 10000
+    slip = float(asset["tick"]) * float(config.get("slippage_ticks_per_side", 1))
     returns: list[float] = []
     cursor = 1
     while cursor < len(bars) - 2:
@@ -1145,18 +1149,21 @@ def run_backtest(
             continue
         direction = 1 if signal["signal"] == "long" else -1
         entry_index = cursor + 1
-        exit_index = min(entry_index + maximum_hold, len(bars) - 1)
-        for probe in range(entry_index + 1, exit_index + 1):
+        last_decision = entry_index + maximum_hold - 1
+        exit_index = last_decision + 1
+        for probe in range(entry_index, min(last_decision + 1, len(bars) - 1)):
             candidate = signals[probe]
             if candidate and ((direction == 1 and candidate["score"] <= -35) or (direction == -1 and candidate["score"] >= 35)):
-                exit_index = probe
+                exit_index = probe + 1
                 break
-        entry = bars[entry_index]["open"]
-        exit_price = bars[exit_index]["close"]
-        slippage = (2 * tick / entry) if entry else 0
-        trade_return = direction * (exit_price / entry - 1) - cost - slippage
+        if exit_index >= len(bars):
+            break
+        entry, exit_price = bars[entry_index]["open"], bars[exit_index]["open"]
+        if not all(isinstance(v,(int,float)) and math.isfinite(v) and v > 0 for v in (entry, exit_price)):
+            break  # incomplete execution evidence, never substitute a closing mark
+        trade_return = (direction * (exit_price - entry) - fee * (entry + exit_price) - 2 * slip) / entry
         returns.append(trade_return)
-        cursor = exit_index + 1
+        cursor = exit_index  # flat after the open; this bar's close is the next possible decision
     equity = 1.0
     peak = 1.0
     max_drawdown = 0.0
@@ -1170,7 +1177,7 @@ def run_backtest(
         "net_return_pct": (equity - 1) * 100 if returns else None,
         "max_drawdown_pct": max_drawdown * 100 if returns else None,
         "avg_trade_pct": statistics.fmean(returns) * 100 if returns else None,
-        "note": "滚动样本内快速检验，开平各收万1.2并各计1跳滑点；不等同于独立样本回测。",
+        "note": "滚动样本内快速检验；信号、反向与到期均在收盘确认，下一根K线开盘成交，未到退出开盘不计已实现收益。开平各万1.2及1跳；回撤按已完成交易统计，非逐日净值回撤。",
     }
 
 
@@ -2405,7 +2412,7 @@ def build_allocation_targets(
         method_side = _side(rows[selected_keys[0]].get("latest_target")) if selected_keys else 0
         trend = asset.get("trend_quality", {})
         risk_adjusted = float(trend.get("risk_adjusted_trend") or 0)
-        noise_ratio = float(trend.get("noise_ratio") or 99)
+        noise_ratio = float(trend["noise_ratio"]) if trend.get("noise_ratio") is not None else 99.0
         trend_side = _side(risk_adjusted, 0.25)
         signal = asset.get("signal", "neutral")
         technical_side = 1 if signal in ("long", "watch_long") else -1 if signal in ("short", "watch_short") else 0
@@ -2519,23 +2526,29 @@ def frozen_allocation_inputs(plan: dict[str, Any] | None) -> dict[str, Any] | No
         return None
     return {key: plan.get(key) for key in (
         "signal_date", "target_lots", "target_weight", "risk_adjusted_trend",
-        "noise_ratio", "votes", "sizing_basis", "reason",
+        "noise_ratio", "votes", "sizing_basis", "reason", "execution_date", "plan_id", "indicator_date",
     )}
 
 
 def update_allocation_paper_portfolio(
     results: list[dict[str, Any]], generated_at: datetime, config: dict[str, Any], performance_report: dict[str, Any]
 ) -> dict[str, Any]:
-    """Forward-only CNY10m portfolio with integer reference lots and auditable allocation."""
+    """Serialize retries, including overlapping local scans, before reading any ledger."""
+    with book_lock(PAPER_PATH):
+        return _update_selective_locked(results,generated_at,config,performance_report)
+
+
+def _update_selective_locked(results,generated_at,config,performance_report):
     initial_cash = float(config.get("initial_paper_cash", 10_000_000))
+    # A failed read is not a new account: never recreate or spend a corrupt ledger.
     if PAPER_PATH.exists():
-        try:
-            with PAPER_PATH.open("r", encoding="utf-8") as handle:
-                state = json.load(handle)
-        except (OSError, ValueError):
-            state = {}
+        with PAPER_PATH.open("r", encoding="utf-8") as handle:
+            state = json.load(handle)
     else:
         state = {}
+    last_scan=(state.get('allocation_portfolio_v1',{}).get('history') or [{}])[-1].get('time')
+    if last_scan and generated_at.isoformat(timespec='seconds') < last_scan:
+        raise ValueError('忽略早于账本末次记录的扫描；不能倒序改仓')
     individual_forced = update_individual_forced_books(state, results, generated_at, config)
     portfolio = state.setdefault("allocation_portfolio_v1", {
         "name": "1000万动态多空组合", "started_at": generated_at.isoformat(timespec="seconds"),
@@ -2641,8 +2654,9 @@ def update_allocation_paper_portfolio(
     costs = 0.0
     execution_adjustment = 0.0
     changes: list[dict[str, Any]] = []
-    pending_targets = portfolio.get("pending_targets", {})
-    if portfolio.get("last_signal_date") and confirmed_date > portfolio["last_signal_date"]:
+    pending_targets = portfolio.setdefault("pending_targets", {})
+    watermarks = portfolio.setdefault("executed_signal_dates", {})
+    if pending_targets:
         # The prior confirmed-close signal is executed at today's open. Because
         # the book was marked intraday under the old lots, this adjustment
         # replaces open-to-current P&L with the staged lots without look-ahead.
@@ -2650,9 +2664,24 @@ def update_allocation_paper_portfolio(
             symbol, current_price = asset["symbol"], float(asset["price"])
             multiplier = float(asset.get("multiplier", 1))
             prior_lots = int(portfolio["positions"].get(symbol, 0))
-            staged = pending_targets.get(symbol, {})
-            target_lots = int(staged.get("target_lots", 0))
-            open_price = float(asset.get("daily_open") or current_price)
+            staged = pending_targets.get(symbol)
+            if not staged or staged.get("target_lots") is None:
+                continue  # absent plan is NOT an instruction to flatten
+            signal_day = staged.get("signal_date")
+            if not signal_day or staged.get("requires_review"):
+                continue  # ambiguous or late stop intent is not evidence of a fill
+            if signal_day <= watermarks.get(symbol, ""):
+                del pending_targets[symbol]
+                continue
+            due = session_next(signal_day)
+            if not due or staged.get("execution_date", due) != due:
+                continue
+            bar = exact_bar(asset, due)
+            if bar is None or not close_available(due,generated_at):
+                continue
+            target_lots = int(staged["target_lots"])
+            open_price = float(bar["open"])
+            plan_id = f"{symbol}:{signal_day}:{due}"
             delta_lots = target_lots - prior_lots
             symbol_adjustment = delta_lots * multiplier * (current_price - open_price)
             execution_adjustment += symbol_adjustment
@@ -2669,14 +2698,14 @@ def update_allocation_paper_portfolio(
                     "from_lots": prior_lots, "to_lots": target_lots,
                     "from_position": prior_lots, "to_position": target_lots,
                     "target_weight_pct": float(staged.get("target_weight", 0)) * 100,
-                    "price": open_price, "bar_time": asset["bar_time"], "execution_date": confirmed_date,
-                    "signal_date": portfolio.get("last_signal_date"), "reason": reason,
+                    "price": open_price, "bar_time": asset["bar_time"], "execution_date": due,
+                    "signal_date": signal_day, "plan_id": plan_id, "price_source_date": due, "reason": reason,
                     "allocation_reason": staged.get("reason", "上一确认日信号于下一交易日开盘执行"),
                     "strategy_votes": staged.get("votes", {}),
                     "risk_adjusted_trend": staged.get("risk_adjusted_trend"), "noise_ratio": staged.get("noise_ratio"),
                     "sizing_basis": staged.get("sizing_basis"),
                     "previous_sizing_basis": (portfolio.get("position_reasons", {}).get(symbol) or {}).get("sizing_basis"),
-                    "fill_basis": "daily_open" if asset.get("daily_open") else "mark_fallback",
+                    "fill_basis": "daily_open", "costs_cny": symbol_cost,
                     "stop_before_fill": portfolio["active_stops"].get(symbol),
                     "stop_exit_trigger": dict(portfolio["stop_triggered"][symbol]) if staged.get("stop_exit") and symbol in portfolio["stop_triggered"] else None,
                 }
@@ -2690,7 +2719,7 @@ def update_allocation_paper_portfolio(
                     if staged_stop is not None:
                         portfolio["active_stops"][symbol] = float(staged_stop)
                         portfolio["stop_set_dates"][symbol] = str(staged.get("signal_date") or portfolio.get("last_signal_date") or confirmed_date)
-                        line_events.append({"symbol": symbol, "date": confirmed_date, "time": record["time"],
+                        line_events.append({"symbol": symbol, "date": due, "time": record["time"],
                                             "kind": "initial", "side": _side(target_lots), "previous": None,
                                             "price": float(staged_stop), "basis": staged.get("stop_basis")})
                     portfolio["stop_triggered"].pop(symbol, None)
@@ -2704,10 +2733,19 @@ def update_allocation_paper_portfolio(
             if delta_lots:
                 record["stop_after_fill"] = portfolio["active_stops"].get(symbol) if target_lots else None
             portfolio.setdefault("position_reasons", {})[symbol] = staged
+            watermarks[symbol] = signal_day  # zero-delta plans are consumed too, with no charge
+            del pending_targets[symbol]
         marked_equity = max(1.0, marked_equity + execution_adjustment)
     portfolio["equity"] = max(1.0, marked_equity - costs)
     targets = build_allocation_targets(valid, performance_report, config, portfolio["equity"])
-    if not portfolio.get("last_signal_date") or confirmed_date > portfolio["last_signal_date"]:
+    inputs = [for_freeze(a,confirmed_date) for a in valid]
+    complete_pool = len(valid)==len(paper_ids) and {a['id'] for a in valid}==paper_ids and all(inputs)
+    carry_stops = {s:p for s,p in pending_targets.items() if p.get('stop_exit') and p.get('signal_date')==confirmed_date}
+    due_next = session_next(confirmed_date)
+    if (complete_pool and due_next and confirmed_date > (portfolio.get("last_signal_date") or "")
+            and not (pending_targets.keys()-carry_stops.keys())
+            and freeze_timely(confirmed_date,due_next,generated_at,valid)):
+        frozen_rows = build_allocation_targets(inputs,performance_report,config,portfolio["equity"])
         portfolio["pending_targets"] = {
             row["asset"]["symbol"]: {
                 "target_lots": int(row["target_lots"]), "target_weight": row["target_weight"],
@@ -2716,17 +2754,27 @@ def update_allocation_paper_portfolio(
                 "stop_basis": allocation_stop_basis(row["asset"], _side(row["target_lots"])),
                 "risk_adjusted_trend": row["risk_adjusted_trend"], "noise_ratio": row["noise_ratio"],
                 "stop_price": active_atr_stop(row["asset"], _side(int(row["target_lots"]))) if row["target_lots"] else None,
-                "signal_date": confirmed_date,
-            } for row in targets
+                "signal_date": confirmed_date, "indicator_date": confirmed_date, "execution_date": due_next,
+                "recorded_at": generated_at.isoformat(timespec="seconds"),
+                "plan_id": f"{row['asset']['symbol']}:{confirmed_date}:{due_next}",
+            } for row in frozen_rows
         }
+        portfolio["pending_targets"].update(carry_stops)
         portfolio["last_signal_date"] = confirmed_date
-    # Maintain a trailing 2xATR risk line. Intraday touches are only warnings;
-    # a confirmed daily close through the line schedules a next-open exit.
+    # Separate per-asset stop clock. No mutation of a previous unfinished intent.
+    stop_clock=portfolio.setdefault("last_checked_stop_date", {})
     for asset in valid:
         symbol = asset["symbol"]
         lots = int(portfolio["positions"].get(symbol, 0))
-        if not lots:
+        own_day=str(asset.get("daily_date",""))[:10]
+        close_bar=exact_bar(asset,own_day)
+        outstanding=portfolio['pending_targets'].get(symbol,{})
+        levels=asset.get('risk_levels') or {}
+        if (not lots or not close_bar or not close_available(own_day,generated_at) or own_day!=confirmed_date or levels.get('source_date')!=own_day
+                or levels.get('entry_reference')!=close_bar['close'] or own_day<=stop_clock.get(symbol,'')
+                or (outstanding and (outstanding.get('signal_date','') < own_day or outstanding.get('stop_exit')))):
             continue
+        stop_clock[symbol]=own_day
         side = _side(lots)
         proposed_stop = active_atr_stop(asset, side)
         existing_stop = portfolio["active_stops"].get(symbol)
@@ -2749,27 +2797,21 @@ def update_allocation_paper_portfolio(
                                 "previous": previous_line, "price": existing_stop, "basis": allocation_stop_basis(asset, side)})
         if existing_stop is None:
             continue
-        live = asset.get("live_daily", {})
-        live_price = float(live.get("close") or asset["price"])
-        event_date = str(live.get("date") or asset.get("bar_time") or generated_at.date())[:10]
-        bar_closed = (
-            live.get("status") == "closed" or
-            (live.get("provisional") is False and live.get("confirmed_date") == event_date)
-        )
-        close_price = float(asset.get("daily_close") or live_price)
-        breached = bar_closed and event_date == str(asset.get("daily_date", ""))[:10] and (
+        event_date = own_day
+        close_price = float(close_bar["close"])
+        breached = (
             (side > 0 and close_price <= float(existing_stop)) or
             (side < 0 and close_price >= float(existing_stop))
         )
-        observed_high = float(live.get("high") or live_price)
-        observed_low = float(live.get("low") or live_price)
+        observed_high = float(close_bar["high"])
+        observed_low = float(close_bar["low"])
         trigger = portfolio["stop_triggered"].get(symbol)
         if breached and (not trigger or trigger.get("date") != event_date):
             trigger = {
                 "time": generated_at.isoformat(timespec="seconds"), "date": event_date,
                 "asset_id": asset["id"], "asset": asset["name"], "symbol": symbol,
                 "side": side, "lots": abs(lots), "stop_price": float(existing_stop),
-                "observed_price": live_price, "confirmed_close": close_price,
+                "observed_price": close_price, "confirmed_close": close_price,
                 "observed_high": observed_high, "observed_low": observed_low,
                 "action": "next_open_exit", "mode": "close_confirmed_pending_exit",
                 "note": "日线收盘确认越过2×ATR风险线，已安排下一交易日开盘退出",
@@ -2781,7 +2823,10 @@ def update_allocation_paper_portfolio(
             staged.update({
                 "target_lots": 0, "target_weight": 0.0,
                 "reason": "2×ATR止损收盘确认，下一交易日开盘退出",
-                "stop_exit": True, "signal_date": confirmed_date,
+                "stop_exit": True, "signal_date": own_day, "indicator_date": own_day,
+                "execution_date": session_next(own_day), "plan_id": f"{symbol}:{own_day}:{session_next(own_day)}",
+                "votes": staged.get("votes", {}), "recorded_at": generated_at.isoformat(timespec="seconds"),
+                "requires_review": not session_next(own_day) or not freeze_timely(own_day,session_next(own_day),generated_at,[asset]),
             })
     for asset in valid:
         symbol = asset["symbol"]
@@ -2910,7 +2955,15 @@ def update_allocation_paper_portfolio(
     net_notional = sum(row["notional_cny"] * row["side"] for row in positions)
     gross_margin = sum(row["margin_occupied_cny"] for row in positions)
     net_margin = sum(row["margin_occupied_cny"] * row["side"] for row in positions)
-    pending_margin = sum(float(row.get("target_margin", 0)) for row in targets)
+    pending_margin = sum(abs(int(p.get('target_lots',0))) * float(p.get('sizing_basis',{}).get('margin_per_lot',0) or 0) for p in portfolio['pending_targets'].values() if p.get('sizing_basis'))
+    allocation_status = {
+        "as_of": confirmed_date, "last_frozen_date": portfolio.get("last_signal_date"),
+        "missing_or_stale_inputs": sorted(paper_ids - {a['id'] for a,v in zip(valid,inputs) if v}),
+        "pending_by_symbol": {s:{**frozen_allocation_inputs(p), "expected_open_date":session_next(p.get("signal_date")),
+                                "last_observed_date":by_symbol.get(s,{}).get("daily_date"),
+                                "stop_exit":bool(p.get("stop_exit")), "requires_review":bool(p.get("requires_review"))} for s,p in portfolio["pending_targets"].items()},
+        "next_execution_day":due_next, "deadline_passed":bool(due_next and not freeze_timely(confirmed_date,due_next,generated_at,valid)),
+    }
     peak, max_drawdown = initial_cash, 0.0
     for point in portfolio["history"]:
         peak = max(peak, float(point["equity"]))
@@ -2944,13 +2997,13 @@ def update_allocation_paper_portfolio(
         "selected_strategies": {item["id"]: item.get("strategy_selection", {}).get("selected") for item in valid},
         "assumptions": "1000万元初始权益并延续原账本；仅指定候选品种；适配方法、技术方向、风险调整趋势三票取二即可入选，最多6个持仓。确认日K生成目标，下一交易日开盘执行；按模拟保证金预算配置：目标总占用45%、单品种≤12%、净方向差≤30%、单板块≤30%；名义敞口另列。持仓采用2×ATR跟踪止损，盘中触线只预警，日线收盘确认越线后安排下一交易日开盘退出并按实际开盘价记账。连续合约保证金率为公开规则基础上的模拟假设，实际以具体月份合约与期货公司结算为准；近月月差只作风险提示；开平各万1.2、每侧1跳。",
         "rule_changes": portfolio.get("rule_changes", []),
-        "individual_forced": individual_forced,
+        "individual_forced": individual_forced, "allocation_status": allocation_status,
     }
     atomic_json(PAPER_REPORT_PATH, paper_report)
     return {
         **{key: paper_report[key] for key in ("mode", "started_at", "updated_at", "initial_cash", "scope", "strategies", "positions", "individual_forced", "rule_changes", "daily_history", "stop_events")},
         "recent_changes": all_changes[:30], "history_count": len(all_changes), "history_url": "paper-history.json",
-        "allocation_method": paper_report["assumptions"],
+        "allocation_status": allocation_status, "allocation_method": paper_report["assumptions"],
         "note": "1000万元择优组合与逐品种独立进攻型收盘止损实验盘并行；方向均来自品种自身时间序列信号，不使用板块截面强弱。独立盘正常波动按4%风险预算、55%目标保证金和1.5×ATR止损；盘中触线只预警，日线收盘确认后下一交易日开盘退出。名义敞口与保证金占用分开，均不代表真实委托或期货公司实时结算参数。",
     }
 
@@ -3303,6 +3356,13 @@ def analyze_asset(asset: dict[str, Any], config: dict[str, Any], generated_at: d
             },
             "backtest": run_backtest(daily, daily_signals, asset, config),
         }
+        if asset["id"] in config.get("paper_asset_ids",[]):
+            result["risk_levels"]["source_date"] = daily[-1]["datetime"][:10]
+            try:
+                result["allocation_close_inputs"] = build_close_packet(result,daily,hourly,config)
+            except (KeyError,TypeError,ValueError,ArithmeticError) as exc:
+                result["allocation_close_inputs"] = None
+                result["allocation_input_error"] = str(exc)  # retain dated K for existing plans
         result["operation_view"] = build_operation_research_view(result)
         return result
     except Exception as exc:

@@ -14,7 +14,7 @@ class AllocationReviewTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(m, 'PAPER_PATH', Path(tmp)/'book.json'), \
                 patch.object(m, 'PAPER_REPORT_PATH', Path(tmp)/'report.json'), \
                 patch.object(m, 'update_individual_forced_books', return_value={}):
-            config=m.load_config()
+            config={**m.load_config(),'paper_asset_ids':['copper']}
             template=next(a for a in config['assets'] if a['id']=='copper')
 
             def scan(day, opening, close):
@@ -27,6 +27,11 @@ class AllocationReviewTest(unittest.TestCase):
                      "volatility_control":{"position_multiplier":1},
                      "trend_quality":{"risk_adjusted_trend":1,"noise_ratio":0.2,"volatility_20d_pct":4},
                      "live_daily":{"date":date,"status":"closed","close":close,"high":max(opening,close),"low":min(opening,close)}}
+                row['daily_candles']=[{'date':date,'open':opening,'close':close,'high':max(opening,close),'low':min(opening,close)}]
+                row['risk_levels']['source_date']=date
+                row['strategy_selection']['selected']['sample_end']=date
+                row['strategy_comparison'][0]['signal_asof']=date
+                row['allocation_close_inputs']={**{k:row[k] for k in ('symbol','signal','price','risk_levels','trend_quality','volatility_control','strategy_selection','strategy_comparison')},'asof':date,'hour_asof':date+' 15:00:00','factor_dates':dict.fromkeys(('technical','method','trend','volatility','stops'),date)}
                 p=m.update_allocation_paper_portfolio([row],datetime.fromisoformat(date+"T16:00:00"),config,{})
                 return p['positions'][0],json.loads(m.PAPER_REPORT_PATH.read_text(encoding='utf8'))
 

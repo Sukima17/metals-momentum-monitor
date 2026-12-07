@@ -1,11 +1,21 @@
 """Never replace the published portfolio with a new book or an old 17/10 snapshot."""
 import json
+import hashlib
+import os
 from pathlib import Path
 import sys
 
 
 def read(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def fill_hashes(rows):
+    return [hashlib.sha256(json.dumps(r,sort_keys=True,separators=(",",":"),ensure_ascii=False).encode()).hexdigest() for r in rows]
+
+
+def audit_path():
+    return Path(os.environ["RUNNER_TEMP"])/"selective-book-before.json"
 
 
 def verify_restored():
@@ -16,6 +26,8 @@ def verify_restored():
     accounts=ledger["individual_forced_v1"]["accounts"]
     assert all(row["symbol"] in accounts for row in old["individual_forced"]["accounts"]), "Missing old accounts"
     assert len(accounts)>=17 and port["trades"]>=old["strategies"][0]["trades"], "Ledger incomplete"
+    if os.environ.get("RUNNER_TEMP"):
+        audit_path().write_text(json.dumps([port["trades"],fill_hashes(port["change_history"])]),encoding="utf-8")
 
 
 def verify_built():
@@ -38,6 +50,15 @@ def verify_built():
         if a["id"] not in cfg["forward_onboarding_ids"]:continue
         assert len(a["operation_view"]["votes"])==4 and "move_watch" in a
     assert read("dist/paper-history.json")["updated_at"]==p["updated_at"]
+    if os.environ.get("RUNNER_TEMP"):
+        count,prior=read(audit_path())
+        port=read("state/paper_portfolio.json")["allocation_portfolio_v1"]
+        delta=port["trades"]-count
+        hashes=fill_hashes(port["change_history"])
+        assert 0<=delta<=len(hashes) and len(hashes)==min(3000,len(prior)+delta), "Unexpected selective-book history length"
+        retained=len(hashes)-delta
+        assert not retained or hashes[:retained]==prior[-retained:], "Historical selective fills changed"
+        assert "allocation_status" in p, "Date-safe selective book not published"
 
 
 if __name__=="__main__":
