@@ -64,5 +64,7 @@ jobs:
           git add -- vault report.json
           if ! git diff --cached --quiet; then
             git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Archive contract-month evidence (run $GITHUB_RUN_ID)"
+            git fetch origin codex/month-shadow-data
+            git -c user.name=github-actions -c user.email=actions@users.noreply.github.com rebase FETCH_HEAD
             git push origin HEAD:refs/heads/codex/month-shadow-data
           fi

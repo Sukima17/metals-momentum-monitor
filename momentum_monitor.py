@@ -3410,7 +3410,14 @@ def scan_once() -> dict[str, Any]:
         }
         forward_watch = update_strategy_forward_watch(results, generated_at, config)
         performance_report = aggregate_strategy_performance(results, generated_at, config)
-        paper_trading = update_allocation_paper_portfolio(results, generated_at, config, performance_report)
+        phase_dir=os.environ.get("PAPER_PHASE_DIRECTORY")
+        if phase_dir and (Path(phase_dir)/"active.json").exists():
+            # The old ledger is sealed; a market scan must not book its orders again.
+            paper_trading=json.loads((Path(phase_dir)/"public-paper.json").read_text(encoding="utf8"))
+            if paper_trading.get("phase")!="delivery_month": raise ValueError("分月正式账不可用，禁止退回旧账")
+            atomic_json(PAPER_REPORT_PATH,json.loads((Path(phase_dir)/"history.json").read_text(encoding="utf8")))
+        else:
+            paper_trading = update_allocation_paper_portfolio(results, generated_at, config, performance_report)
         with ThreadPoolExecutor(max_workers=6) as pool:
             list(pool.map(lambda asset: attach_move_watch(asset, generated_at), results))
         for item in results:

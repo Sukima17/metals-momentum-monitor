@@ -38,7 +38,7 @@ def plan(b,root,day,t,route,bars,src,acct,side,spec,reason,caps):
     if p and p['qty']==t and p['month']==dst and not planned:return
     if next_route:reason=next_route['reason']+'；'+reason
     freeze(b,root,day,dst,t,reason,raw_atr(dst,day,bars,src),2 if acct=='portfolio' else CFG['individual_stop_atr_multiple'])
-def commands(world,day,pools,rt,signals,src,specs,caps):
+def commands(world,day,pools,rt,signals,src,specs,caps,prior_side=None):
     pool=[r for r in ASSETS if ASSETS[r]['id'] in CFG['paper_asset_ids']]
     coverage={}
     for side in ('control','model'):
@@ -54,7 +54,7 @@ def commands(world,day,pools,rt,signals,src,specs,caps):
             b=world[r][side];a=packets.get(r);prev=b['positions'].get(r) or {}
             t=None;why='指标未就绪'
             if a and b['valid'] and usable_nav(b,side)>0:
-                d=m.forced_asset_direction(a,direction(prev.get('qty',0)))
+                d=m.forced_asset_direction(a,direction(prev.get('qty',0)) or (prior_side or {}).get(r,0))
                 t=m.forced_asset_lots(a,usable_nav(b,side),d['direction'],CFG)['signed_lots'];why=d['reason']
             plan(b,r,day,t,rt.get(r,{}),pools.get(r,{}),src,r,side,specs[r],why,caps)
     return coverage
@@ -90,6 +90,23 @@ def run(args):
     series={r:Series() for r in ASSETS};coverage={};issues={};lookup={};seals=[]
     policy=hashlib.sha256(json.dumps([CFG,caps,'shadow-roll-v3-opening-evidence'],sort_keys=True).encode()).hexdigest()[:16]
     vault=ROOT/'frozen'/args.start/policy
+    phase=None
+    if getattr(args,'phase_sources',None):
+        from paper_transition import verified
+        phase=verified(args.phase_sources,args.start)
+        if phase['status']!='eligible': raise ValueError('封存交接未就绪：'+'；'.join(phase['issues']))
+        key=hashlib.sha256(json.dumps(phase,sort_keys=True).encode()).hexdigest()
+        root_phase=Path(os.environ.get('PAPER_PHASE_STORE',HERE/'state'/'paper-phases'))/args.start
+        receipt=root_phase/'handoff.json'
+        if receipt.exists() and json.loads(receipt.read_text(encoding='utf8'))!={'key':key,'policy':policy,'phase':phase}:
+            raise ValueError('此切换日已有其他凭据，不得改写承接权益')
+        vault=root_phase/key/policy
+        # No old position, order or fill is assigned to a new month. Only take verified equity.
+        for acct,pair in worlds['strict'].items():
+            for side in pair:pair[side]=book(phase['capital'][acct])
+        if not (vault/(args.start+'.json')).exists():
+            if not args.seal or end!=args.start or not session_next(end) or not freeze_timely(end,session_next(end),datetime.now(TZ),list(ASSETS.values())):
+                raise ValueError('不得事后补建交接冻结单；另选可事前封存的共同收盘')
     # Include an entirely missing session; absence cannot magically mark an open position flat.
     day=min(chains)
     while day and day<=end:
@@ -124,13 +141,18 @@ def run(args):
                 if saved['policy']!=policy or saved['date']!=day:raise ValueError('incompatible forward checkpoint')
                 worlds['strict']=saved['world'];coverage['strict']=saved['coverage'];seals.append([day,saved['sealed_at']])
             elif can_seal:
-                coverage['strict']=commands(worlds['strict'],day,pools,route,signals,src,specs,caps)
-                if getattr(args,'require_complete',False) and (len(pools)!=len(ASSETS) or any(
+                coverage['strict']=commands(worlds['strict'],day,pools,route,signals,src,specs,caps,
+                                           phase['previous_side'] if phase and day==args.start else None)
+                if (getattr(args,'require_complete',False) or (phase and day==args.start)) and (len(pools)!=len(ASSETS) or any(
                         not signals.get(r,{}).get(s) for r in ASSETS for s in ('model','control'))):
                     raise ValueError('收盘证据不全：保留昨日封存，等待下一次重试')
                 stamp=datetime.now(TZ)
                 if not freeze_timely(day,due,stamp,list(ASSETS.values())):raise ValueError('freeze window closed during calculation')
-                write_once(seal_file,dict(date=day,due=due,policy=policy,sealed_at=stamp.isoformat(),world=worlds['strict'],coverage=coverage['strict'],source=sources.get(day)))
+                if phase and day==args.start:
+                    expected={'key':key,'policy':policy,'phase':phase}
+                    write_once(receipt,expected)
+                    if json.loads(receipt.read_text(encoding='utf8'))!=expected:raise ValueError('交接并发冲突，停止')
+                write_once(seal_file,dict(date=day,due=due,policy=policy,sealed_at=stamp.isoformat(),world=worlds['strict'],coverage=coverage['strict'],source=sources.get(day),**({'phase':phase} if phase else {})))
                 saved=json.loads(seal_file.read_text(encoding='utf8'));worlds['strict']=saved['world'];coverage['strict']=saved['coverage']
                 seals.append([day,saved['sealed_at']])
             else:coverage['strict']={k:{**v,'note':'无该日事前冻结，不倒补'} for k,v in coverage['indicative'].items()}
@@ -145,7 +167,10 @@ def run(args):
             no_data=not b['fills'] and not c['fills']
             results[mode][acct]=dict(books=pair,attribution=result if not no_data else None,
                                       status='尚无可核验成交' if no_data else '估值待核' if result is None else '已按该口径记账')
-    return dict(asof=end,start=args.start,vintage=args.vintage,roots={r:a['name'] for r,a in ASSETS.items()},
+    if phase and (not seals or seals[0][0]!=args.start):raise ValueError('交接起点未封存')
+    official_atr={p['month']:raw_atr(p['month'],end,chains.get(end,{}).get(r,{}),src)
+                  for pair in worlds['strict'].values() for r,p in pair['model']['positions'].items()} if phase else {}
+    return dict(asof=end,start=args.start,vintage=args.vintage,**({'phase':phase,'held_month_atr':official_atr} if phase else {}),roots={r:a['name'] for r,a in ASSETS.items()},
         pool=pp,coverage=coverage,issues=issues,routes=events,latest_routes=rt[end],results=results,
         signals=lookup,evidence=sources,source_days=len(chains),coverage_days={r:sum(r in rows for rows in chains.values()) for r in ASSETS},
         open_quote_records=sum(len(group) for slots in quotes.values() for group in slots.values()),seals=seals,policy=policy)
@@ -154,10 +179,12 @@ def main():
     p.add_argument('--vintage',required=True);p.add_argument('--start',required=True);p.add_argument('--quotes',type=Path)
     p.add_argument('--caps',type=Path);p.add_argument('--seal',action='store_true');p.add_argument('--fetch',action='store_true');p.add_argument('--fetch-from',default='9999')
     p.add_argument('--require-complete',action='store_true',help='Retry incomplete close inputs before sealing')
+    p.add_argument('--phase-sources',type=Path,help='Isolated rebased account preview: immutable boundary snapshot, history and shadow report directory')
     args=p.parse_args()
     if args.fetch and args.vintage!=datetime.now(TZ).date().isoformat():raise ValueError('Cannot backdate a new data download')
     if args.start>args.asof:raise ValueError('invalid window')
-    result=run(args);target=HERE/'dist'/'month-shadow-data.json';tmp=target.with_suffix('.tmp')
+    result=run(args);target=(HERE/'state'/'paper-phases'/args.start/'report.json') if args.phase_sources else HERE/'dist'/'month-shadow-data.json'
+    tmp=target.with_suffix('.tmp')
     tmp.write_text(json.dumps(result,ensure_ascii=False,separators=(',',':'),allow_nan=False),encoding='utf8');os.replace(tmp,target)
     print(result['asof'],result['source_days'],result['coverage']['strict'],flush=True)
     for mode,rows in result['results'].items():

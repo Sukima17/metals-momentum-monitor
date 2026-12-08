@@ -119,7 +119,10 @@
     </section>
 
     <section class="panel paper-panel" id="paper">
-      <p class="panel-note"><a class="report-link" href="month-shadow.html">分月对照账：查看实际月份、待移仓、双腿费用与归因 →</a> 独立研究账，不改下面原模拟盘的头寸或净值。</p>
+      <style>#paper>[hidden]{display:none!important}#fundedMonthPaper select{padding:6px;border:1px solid #b9d9f1;border-radius:6px;background:#fff}#fundedMonthPaper h3{margin-top:16px}</style>
+      <div class="margin-explainer" id="paperPhase"><b>正式账本 · 阶段核验中</b><span>组合与各单品种账户分开记账，不合并资金。</span></div>
+      <details class="audit-guide" id="paperPhaseDetails"><summary>账本切换条件与未完成项</summary><p id="phaseAudit">正在核对当前账本版本。</p></details>
+      <div id="fundedMonthPaper" hidden></div>
       <div class="section-head"><div><p class="eyebrow">FORWARD PAPER TRADING</p><h2>模拟盘持仓与变化</h2></div><div class="paper-actions"><span id="paperTime" class="scope-note">等待首次记账</span><a class="report-link" href="paper-history.json" download>下载全部头寸历史</a></div></div>
       <div class="paper-tabs"><button class="paper-tab active" data-paper-tab="individual">逐品种进攻盘</button><button class="paper-tab" data-paper-tab="allocation">1000万择优组合</button></div>
       <div id="individualPaperPanel" class="paper-tab-panel">
@@ -176,9 +179,10 @@
   <div id="toast" class="toast" role="status"></div>
   <script src="research-links.js?v=1"></script>
   <script src="allocation-review.js?v=direct-risk-1"></script>
-  <script src="trade-levels.js?v=allocation-order-2"></script>
+  <script src="trade-levels.js?v=official-month-1"></script>
   <script src="method-observation.js?v=20261207"></script>
   <script src="operation-review.js?v=direct-risk-ppo-2"></script>
-  <script src="app.js?v=direct-risk-1"></script>
+  <script src="paper-phase.js?v=phase-1"></script>
+  <script src="app.js?v=paper-phase-1"></script>
 </body>
 </html>

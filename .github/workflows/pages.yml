@@ -18,7 +18,7 @@ on:
     - cron: "20 7 * * 1-5"
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -31,6 +31,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Restore single official paper phase
+        uses: actions/checkout@v4
+        with:
+          ref: codex/month-shadow-data
+          path: .month-report
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -48,7 +55,8 @@ jobs:
       - name: Restore latest cloud snapshot
         run: if [ -f state/cloud_latest.json ]; then cp state/cloud_latest.json dist/latest.json; fi
       - name: Verify existing ledger before scan
-        run: python tools/verify_release_snapshot.py restored
+        run: |
+          if [ -f .month-report/official/active.json ]; then python tools/verify_official.py .month-report/official; else python tools/verify_release_snapshot.py restored; fi
       - name: Determine refresh mode
         id: refresh_mode
         shell: bash
@@ -63,9 +71,12 @@ jobs:
           echo "Shanghai time $shanghai_hm; full_scan=$full_scan"
       - name: Refresh real market snapshot
         if: steps.refresh_mode.outputs.full_scan == 'true'
+        env:
+          PAPER_PHASE_DIRECTORY: ${{ github.workspace }}/.month-report/official
         run: python momentum_monitor.py --scan
       - name: Verify portfolio continuity and dashboard coverage
-        run: python tools/verify_release_snapshot.py built
+        run: |
+          if [ -f .month-report/official/active.json ]; then python tools/verify_official.py .month-report/official dist; else python tools/verify_release_snapshot.py built; fi
       - name: Refresh close-based CTA estimates
         run: python cta_tracker.py
       - name: Determine CTA weekly refresh date
@@ -95,6 +106,26 @@ jobs:
         run: python cta_preview.py --offline
       - name: Update style changes and model decisions from the confirmed CTA close
         run: python style_dashboard.py
+      - name: Keep exactly one official book and check the 21-account handoff
+        env:
+          MONTH_SHADOW_EVIDENCE: ${{ github.workspace }}/.month-report/evidence
+          MONTH_VAULT_KEY: ${{ secrets.MONTH_SHADOW_VAULT_V1 }}
+        run: |
+          python month_cloud.py verify .month-report
+          python official_paper.py .month-report
+          if [ -f .month-report/official/active.json ]; then python tools/verify_official.py .month-report/official dist; fi
+      - name: Persist only the funded phase; never write main or the original book
+        working-directory: .month-report
+        run: |
+          if [ -f official/active.json ]; then
+            git add -f -- official
+            if ! git diff --cached --quiet; then
+              git -c user.name=github-actions -c user.email=actions@users.noreply.github.com commit -m "Seal official paper accounts $GITHUB_RUN_ID"
+              git fetch origin codex/month-shadow-data
+              git -c user.name=github-actions -c user.email=actions@users.noreply.github.com rebase FETCH_HEAD
+              git push origin HEAD:refs/heads/codex/month-shadow-data
+            fi
+          fi
       - name: Preserve latest cloud snapshot
         run: mkdir -p state && cp dist/latest.json state/cloud_latest.json
       - name: Save paper-trading ledger
@@ -107,18 +138,6 @@ jobs:
             state/cloud_latest.json
             state/raw
           key: paper-ledger-${{ github.run_id }}
-      - name: Read only the verified contract-month report
-        uses: actions/checkout@v4
-        with:
-          ref: codex/month-shadow-data
-          path: .month-report
-          sparse-checkout: report.json
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-      - name: Publish forward and historical-reference accounts separately
-        run: |
-          python month_cloud.py verify .month-report
-          cp .month-report/report.json dist/month-shadow-data.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

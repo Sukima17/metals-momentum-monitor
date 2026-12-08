@@ -13,7 +13,8 @@ const TradeLevels=(()=>{
     if(!Number.isInteger(lots))return {...closed,status:"unknown",label:"组合持仓待核"};
     if(lots===0)return {...closed,status:"flat",label:"组合空仓",note:Number.isInteger(next)&&next!==0?"已冻结下期"+(next>0?"建多":"建空")+"计划，尚未成交。":""};
     const side=Math.sign(lots),lv=a.risk_levels||{};
-    const atr=pos(lv.entry_reference)&&pos(lv.long_atr_stop)?(lv.entry_reference-lv.long_atr_stop)/2:null;
+    const atr=book.phase==="delivery_month"?(pos(position.contract_atr)?position.contract_atr:null):
+      pos(lv.entry_reference)&&pos(lv.long_atr_stop)?(lv.entry_reference-lv.long_atr_stop)/2:null;
     const entry=Object.hasOwn(position,"book_entry_price")?position.book_entry_price:(position.entry_time?position.entry_price:null);
     const targets=[1,2].map(k=>pos(entry)&&pos(atr)?snap(entry+side*k*atr,a.tick,side):null);
     const stop=snap(position.stop_price,a.tick,-side);
