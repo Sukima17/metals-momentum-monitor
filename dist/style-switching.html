@@ -7,22 +7,24 @@
   <title>风格切换 · 商品动量模型</title>
   <link rel="stylesheet" href="styles.css?v=pgm-watch-1">
   <link rel="stylesheet" href="style-matrices.css?v=tail-direction-2">
-  <link rel="stylesheet" href="style-board.css?v=close-style-columns-2">
+  <link rel="stylesheet" href="style-board.css?v=stage-picker-1">
+  <link rel="stylesheet" href="tail-comparison.css?v=paired-1">
   <script defer src="style-observations.js?v=style-close-1"></script>
   <script defer src="style-factors.js?v=tail-reading-1"></script>
   <script defer src="style-model-closes.js?v=style-close-1"></script>
   <script defer src="style-decisions.js?v=close-style-columns-2"></script>
   <script defer src="style-board.js?v=tail-direction-2"></script>
   <script defer src="style-matrices.js?v=tail-direction-2"></script>
+  <script defer src="tail-comparison.js?v=paired-1"></script>
 </head>
 <body class="style-page">
   <main>
     <a class="sm-home" href="index.html">← 商品动量模型</a>
     <section class="panel style-panel" id="styleMaps">
       <header class="section-head sb-head"><div><h1>风格切换</h1><p class="sb-subtitle" id="sbDateLine"></p></div>
-        <div class="sm-controls"><label>品种<select id="stageAsset"></select></label><label>研究日期<select id="smDate"></select></label></div>
+        <div class="sm-controls"><label>研究日期<select id="smDate"></select></label></div>
       </header>
-      <nav class="sb-links"><a href="#decisions">收盘判断</a><a href="#stage">品种阶段</a><a href="#carry-convexity">Carry × 上下行尾部</a><a href="#daily-switches">全品种排序</a><a href="#holding">检查我的持仓</a><a href="#analysis-cards">分析卡</a><a href="#style-guide">指标定义</a></nav>
+      <nav class="sb-links"><a href="#decisions">收盘判断</a><a href="#stage">品种阶段</a><a href="#tail-comparison">大涨大跌对照</a><a href="#carry-convexity">Carry × 上下行尾部</a><a href="#daily-switches">全品种排序</a><a href="#holding">检查我的持仓</a><a href="#analysis-cards">分析卡</a><a href="#style-guide">指标定义</a></nav>
       <section id="decisions" aria-labelledby="decisionTitle">
         <div class="sb-toolbar"><div><h2 id="decisionTitle">全品种收盘判断</h2><p id="decisionChanges" class="sb-sign-guide" aria-live="polite"></p><p id="decisionCoverage" class="sb-foot"></p></div></div>
         <p class="tail-table-key"><b>下行尾部怎么看？</b> 看近期五日大跌超出通常波幅的部分。平均超出幅度达到历史基准的 1.20 倍就标为增强；从线上回到线下，就是原来的“退出增强”。开仓和平仓另看模型条件。<a href="#carry-convexity">看图解 ↓</a></p>
@@ -37,11 +39,23 @@
         <p>模型箭头比较相邻收盘的偏多、偏空或观望。风格箭头只比较同一套固定门槛。12 月 3 日、4 日使用当日归档日线和截至 15:00 的小时线复算。12 月 7 日使用收盘冻结输入或当日收盘后快照。更早日期保留风格历史，模型方向待核。</p></details>
       </section>
       <section id="stage" aria-labelledby="stageTitle">
-        <div class="stage-heading"><h2 id="stageTitle">当前阶段</h2><a id="stageCard" href="#analysis-cards">分析卡 ↓</a></div>
+        <div class="stage-heading">
+          <h2 id="stageTitle">当前阶段</h2>
+          <div class="sm-controls"><label for="stageAsset">切换品种</label><select id="stageAsset"></select></div>
+          <a id="stageCard" href="#analysis-cards">分析卡 ↓</a>
+        </div>
         <p id="modelSelected" class="stage-watch"></p>
         <div id="stageRoutes" class="stage-routes" aria-live="polite"></div>
         <p id="stageWatch" class="stage-watch"></p>
         <p id="stageEvidence" class="stage-evidence"></p>
+      </section>
+      <section id="tail-comparison" class="sm-card stage-map" aria-labelledby="compTitle">
+        <header><div><h2 id="compTitle">近期大跌还是大涨更突出？</h2><p>从中间往两边看，左边是大跌，右边是大涨。达到虚线（1.20 倍）标为突出。点一侧的柱子或读数，在下图查看该品种对应方向的 Carry 位置。</p></div></header>
+        <p id="compDate" class="tc-asof"></p>
+        <table class="tc-table" aria-label="各品种大跌与大涨相对自身历史的倍数"><colgroup><col class="tc-name"><col class="tc-wing"><col class="tc-wing"><col class="tc-result"></colgroup>
+          <thead><tr><th scope="col">品种</th><th scope="col">← 大跌（倍）</th><th scope="col">大涨（倍） →</th><th scope="col">收盘解读</th></tr></thead><tbody id="compRows"></tbody>
+        </table>
+        <p class="stage-source">1 倍代表该品种同方向的历史平均超幅。两个方向各自判断，可以同时增强。读数来自所选日期的 CTA 风格收盘快照。</p>
       </section>
       <section id="carry-convexity" class="sm-card stage-map" aria-labelledby="tailTitle">
         <header><div><h2 id="tailTitle">Carry × 上下行尾部</h2><p>每个点是一个品种。先选想看的方向，再看点有多高。</p></div>
@@ -55,6 +69,7 @@
         </div>
         <div class="sm-layout"><div><div class="sm-plot" id="smCarry"></div><p class="stage-key">○ 前收盘　● 当日收盘。箭头从前收盘指向当日收盘，粗箭头表示跨过分界线。纵轴回顾已经发生的行情；判断后市方向请看上方的「模型方向」。</p></div><aside class="sm-reading" id="smCarryNote" aria-live="polite"></aside></div>
         <div id="smCarryMiss" class="sm-missing"></div>
+        <a class="tc-back" href="#tail-comparison">↑ 返回大涨大跌对照</a>
         <details class="stage-events"><summary>查看所选翼的当日象限切换</summary><p id="smComparison"></p><div id="smEvents"></div><details id="smCoverage"><summary id="smSwitchCoverage"></summary><div id="smGaps"></div></details></details>
         <p class="stage-source">每期为 5 个交易日，以此前 120 期绝对涨跌幅的中位数作为通常波幅。每期只计所选方向超出的部分，其余记零。近 24 期平均超幅除以前 120 期平均超幅，就是尾部倍数。它描述已经发生的行情。<a href="?styleDate=2026-12-07&amp;id=zinc&amp;wing=down#carry-convexity">用 12 月 7 日沪锌看一次实际变化</a></p>
       </section>

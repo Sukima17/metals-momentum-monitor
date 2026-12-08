@@ -72,7 +72,9 @@
 #stage{margin:0 0 16px;scroll-margin:12px}
 .stage-heading,.stage-map>header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .stage-heading h2,.stage-map h2{margin:0;color:#143957;font-size:22px}
-.stage-heading a{font-size:13px;color:#126799}
+.stage-heading{justify-content:flex-start}
+.stage-heading .sm-controls{align-items:center;gap:6px}
+.stage-heading a{margin-inline-start:auto;font-size:13px;color:#126799}
 .stage-routes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:8px}
 .stage-route{display:grid;grid-template-columns:minmax(0,1fr) 58px minmax(0,1.12fr);align-items:end;gap:7px 12px;padding:12px 15px;background:#f4f9fd;border:1px solid #bfd8eb;border-radius:10px}
 .stage-route-title{grid-column:1/-1;display:flex;align-items:baseline;justify-content:space-between;font-size:15px;font-weight:700}
