@@ -6,14 +6,14 @@
   <meta name="color-scheme" content="light">
   <title>风格切换 · 商品动量模型</title>
   <link rel="stylesheet" href="styles.css?v=pgm-watch-1">
-  <link rel="stylesheet" href="style-matrices.css?v=tail-reading-1">
+  <link rel="stylesheet" href="style-matrices.css?v=tail-direction-2">
   <link rel="stylesheet" href="style-board.css?v=close-style-columns-2">
   <script defer src="style-observations.js?v=style-close-1"></script>
   <script defer src="style-factors.js?v=tail-reading-1"></script>
   <script defer src="style-model-closes.js?v=style-close-1"></script>
   <script defer src="style-decisions.js?v=close-style-columns-2"></script>
-  <script defer src="style-board.js?v=tail-reading-1"></script>
-  <script defer src="style-matrices.js?v=tail-reading-1"></script>
+  <script defer src="style-board.js?v=tail-direction-2"></script>
+  <script defer src="style-matrices.js?v=tail-direction-2"></script>
 </head>
 <body class="style-page">
   <main>
@@ -44,13 +44,16 @@
         <p id="stageEvidence" class="stage-evidence"></p>
       </section>
       <section id="carry-convexity" class="sm-card stage-map" aria-labelledby="tailTitle">
-        <header><div><h2 id="tailTitle">Carry × 上下行尾部</h2><p>每个点代表一个品种。横轴看多头展期是否有利，纵轴看大涨或大跌有多突出。检查持仓风险时，多单看下行，空单看上行。</p></div>
-          <div class="sm-controls"><label>图中显示<select id="smWing"><option value="up">上行尾部</option><option value="down">下行尾部</option></select></label></div></header>
+        <header><div><h2 id="tailTitle">Carry × 上下行尾部</h2><p>每个点是一个品种。先选想看的方向，再看点有多高。</p></div>
+          <fieldset id="smWing" class="tail-choice"><legend>纵轴看哪边？</legend>
+            <label><input type="radio" name="tailWing" value="up" checked>看大涨</label>
+            <label><input type="radio" name="tailWing" value="down">看大跌</label>
+          </fieldset></header>
         <div class="tail-axes">
           <p><b>横着看月差</b>　近月比次月贵时，卖近月、换入较便宜的次月对多头有利。竖线右侧（含 +75）代表近月升水且月差幅度处于历史较高水平。左侧也包括升水较小的品种；负值表示近月更便宜。</p>
-          <p><b>竖着看大涨或大跌</b>　切换上行看大涨，切换下行看大跌。1 倍表示近期平均超出幅度与历史相同。横线及以上（≥ 1.20 倍）表示近期平均超出幅度至少高出历史 20%。</p>
+          <p aria-live="polite"><b id="tailHeightTitle"></b><br><span id="tailHeightExample"></span></p>
         </div>
-        <div class="sm-layout"><div><div class="sm-plot" id="smCarry"></div><p class="stage-key">○ 前收盘　● 当日收盘。箭头从前收盘指向当日收盘，粗箭头表示跨过分界线。例如在下行图右上角，展期条件有利于多头，但近期的大跌也更突出。</p></div><aside class="sm-reading" id="smCarryNote" aria-live="polite"></aside></div>
+        <div class="sm-layout"><div><div class="sm-plot" id="smCarry"></div><p class="stage-key">○ 前收盘　● 当日收盘。箭头从前收盘指向当日收盘，粗箭头表示跨过分界线。纵轴回顾已经发生的行情；判断后市方向请看上方的「模型方向」。</p></div><aside class="sm-reading" id="smCarryNote" aria-live="polite"></aside></div>
         <div id="smCarryMiss" class="sm-missing"></div>
         <details class="stage-events"><summary>查看所选翼的当日象限切换</summary><p id="smComparison"></p><div id="smEvents"></div><details id="smCoverage"><summary id="smSwitchCoverage"></summary><div id="smGaps"></div></details></details>
         <p class="stage-source">每期为 5 个交易日，以此前 120 期绝对涨跌幅的中位数作为通常波幅。每期只计所选方向超出的部分，其余记零。近 24 期平均超幅除以前 120 期平均超幅，就是尾部倍数。它描述已经发生的行情。<a href="?styleDate=2026-12-07&amp;id=zinc&amp;wing=down#carry-convexity">用 12 月 7 日沪锌看一次实际变化</a></p>

@@ -12,7 +12,7 @@
   for(const r of F.rows(date.value))choice.add(new Option(r.name+' · '+r.symbol,r.id));
   const requested=F.params.get('id') || (location.hash.startsWith('#card-')?location.hash.slice(6):'copper');
   if(F.find(date.value,requested))choice.value=requested;
-  wing.value=F.params.get('wing')==='down'?'down':'up';
+  if(F.params.get('wing')==='down')wing.querySelector('[value="down"]').checked=true;
 
   function selectFrom(id,anchor){
     const a=link(anchor==='card'?'品种分析卡':'查看阶段','#'+(anchor==='card'?'card-'+id:anchor));
@@ -60,7 +60,7 @@
     return checks.join(' ');
   }
   function describeStage(item,day,dir){
-    const {r,before,v}=item, prev=F.previous(day), old=F.find(prev,r.id), key=wing.value;
+    const {r,before,v}=item, prev=F.previous(day), old=F.find(prev,r.id), key=wing.querySelector(':checked').value;
     const tailLabel=key==='up'?'上行':'下行';
     get('stageTitle').textContent=r.name+' · 当前阶段';
     get('stageCard').href='#card-'+r.id;
@@ -128,7 +128,7 @@
     const head=el('header'), title=el('h3','',r.name);
     title.append(el('small','',r.symbol)); head.append(title,el('span','sb-state',D.phase(v)));box.append(head);
     const line=(key,content)=>{const p=el('p');p.append(el('b','',key+'　'),content);box.append(p);};
-    const prev=F.previous(day), old=F.find(prev,r.id), key=wing.value;
+    const prev=F.previous(day), old=F.find(prev,r.id), key=wing.querySelector(':checked').value;
     const present=F.tailPhase(r,dir,key), prior=F.tailPhase(old,dir,key);
     if(item.ok && present && prior){
       const move=(a,b)=>b>a?'↑':b<a?'↓':'→';
@@ -302,7 +302,7 @@
   for(const c of [date,choice,wing])c.addEventListener('change',()=>{
     const address=new URL(location.href);
     if(c===date || address.searchParams.has('styleDate'))address.searchParams.set('styleDate',date.value);
-    address.searchParams.delete('styleSide');address.searchParams.set('id',choice.value);address.searchParams.set('wing',wing.value);
+    address.searchParams.delete('styleSide');address.searchParams.set('id',choice.value);address.searchParams.set('wing',wing.querySelector(':checked').value);
     history.replaceState(null,'',address);
     render();
   });

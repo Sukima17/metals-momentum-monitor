@@ -63,6 +63,11 @@
 .sm-numbers dt{color:#547087}.sm-numbers dd{margin:0;text-align:right;color:#163e5d;font-weight:650;font-variant-numeric:tabular-nums}
 .sm-explanation,.sm-previous{font-size:12px;line-height:1.55;margin:8px 0;color:#466780}
 .tail-table-key,.tail-axes,.tail-reading,.tail-crossing{font-size:13px;line-height:1.6;color:#31566f}
+.tail-choice{display:flex;gap:4px;border:0;padding:0;margin:0}
+.tail-choice legend{padding:0;margin-bottom:3px;color:#476682;font-size:12px;font-weight:600}
+.tail-choice label{display:flex;align-items:center;gap:5px;padding:6px 10px;border:1px solid #bdd6ea;border-radius:6px;cursor:pointer;color:#214b70;font-size:14px}
+.tail-choice label:has(:checked){border-color:#287cb9;background:#e7f3ff;font-weight:700}
+.tail-choice input{margin:0;accent-color:#1468a4}
 .tail-table-key{margin:6px 0 12px}.tail-axes{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px;margin:0 0 12px}
 .tail-axes p,.tail-reading{margin:0;padding:8px 10px;background:#f0f7fd;border-radius:6px}
 .tail-crossing{margin:8px 0;color:#125982}.decision-table td[data-wing] small{white-space:normal}

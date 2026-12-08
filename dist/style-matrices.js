@@ -28,26 +28,26 @@
   }
 
   function specs(rows) {
-    const dir = 1, w = wing.value;
+    const dir = 1, w = wing.querySelector(':checked').value;
     const wingName = w === 'up' ? '上行' : '下行';
     const moveName = w === 'up' ? '上涨' : '下跌';
     const plotted = rows.filter(r => finite(r.rank) && finite(r.spread));
     const previous=F.previous(date.value), prior=F.find(previous,active);
     const comparable=prior && F.adjacent(F.find(date.value,active),previous) && finite(F.values(prior,dir)[0]);
-    const oldY=comparable?prior[w]?.[0]:null;
-    const peak = Math.max(1.35, finite(oldY)?oldY:0, ...plotted.map(r => r[w]?.[0]).filter(finite));
+    const scaleRows=comparable?[...plotted,prior]:plotted;
+    const peak = Math.max(1.35,...scaleRows.flatMap(r=>[r.up?.[0],r.down?.[0]]).filter(finite));
     const tailStep = peak <= 2 ? .25 : peak <= 4 ? .5 : 1;
     const top = Math.ceil(peak/tailStep)*tailStep;
     return [{
       id:'smCarry', xName:'有符号月差分位', yName:wingName+'尾部倍数',
-      xLabel:'有符号月差分位', yLabel:wingName+'尾部倍数（倍）',
+      xLabel:'有符号月差分位', yLabel:(w==='up'?'大涨':'大跌')+'强度（相对自身历史，倍）',
       xCut:F.factors[0].cut, yCut:F.tailCut, bounds:[-110,110,0,top+tailStep*.16],
       xticks:[-100,-50,0,50,100], yticks:span(0,top,tailStep),
       coords:r => [F.values(r,dir)[0], r[w]?.[0] ?? null],
       titles:['仅'+wingName+'尾部增强','多头 Carry 与'+wingName+'尾部均达标','多头 Carry 与'+wingName+'尾部均未达标','仅多头 Carry 达标'],
       short:['仅尾部','两项兼具','两项未达标','多头 Carry'],
       xFmt:signed, yFmt:n=>fmt(n,4)+' 倍', missing:['有效月差分位',wingName+'尾部样本'],
-      boundary:'有符号月差分位 ≥ +75，'+wingName+'尾部倍数 ≥ 1.20。纵轴随所选日期与观察翼缩放。',
+      boundary:'有符号月差分位 ≥ +75，'+wingName+'尾部倍数 ≥ 1.20。同一天、同一品种切换大涨或大跌时，纵轴刻度相同。',
       explain:r => {
         const unit=r.symbol==='AU0'?'元/克':r.symbol==='AG0'?'元/千克':'元/吨';
         const tail=r[w];
@@ -74,7 +74,7 @@
     const previous=previousDay(day), priorRows=source.rows[previous];
     const body=get('smEvents'), gaps=get('smGaps'), coverage=get('smCoverage');
     body.replaceChildren(); gaps.replaceChildren();
-    const context='固定月差口径'+' · '+(wing.value==='up'?'上行翼':'下行翼');
+    const context='固定月差口径'+' · '+(wing.querySelector(':checked').value==='up'?'看大涨':'看大跌');
     const period=(previous?previous+' → ':'')+day+' 收盘 · '+context;
     get('smComparison').textContent=period;
     coverage.hidden=!priorRows;
@@ -146,6 +146,9 @@
   function reading(s, points, day) {
     const note=get(s.id+'Note'), missing=get(s.id+'Miss');
     const p=points.find(a=>a.r.id===active) || points[0];
+    const side=wing.querySelector(':checked').value==='up'?'大涨':'大跌';
+    get('tailHeightTitle').textContent='现在看'+side+'。点越高，这个品种近期的'+side+'相对自身历史越突出。';
+    get('tailHeightExample').textContent=p.r.name+' · 大涨 '+F.ratio(p.r.up?.[0])+'，大跌 '+F.ratio(p.r.down?.[0])+'。1 倍表示与自身历史平均相同，1.20 倍起标为增强。';
     const title=element('div','sm-read-head');
     const titleText=element('h4','',p.r.name);
     titleText.append(element('small','',p.r.symbol));
@@ -161,7 +164,7 @@
     note.replaceChildren(title,state);
     if(p.q!==null){
       const carry=p.x>=s.xCut?'近月升水足够突出，多头展期条件有利':p.x<0?'近月比次月便宜，期限结构偏向空头':'近月升水未达到多头 Carry 门槛';
-      const move=wing.value==='down'?'跌幅':'涨幅';
+      const move=side==='大跌'?'跌幅':'涨幅';
       const tail=p.y>=s.yCut?'至少比历史高 20%，达到增强线':'低于历史基准的 1.20 倍，尚未达到增强线';
       note.append(element('p','tail-reading',day+' 收盘，'+carry+'。近期五日'+move+'超过通常波幅的部分，平均值'+tail+'。'));
     }
