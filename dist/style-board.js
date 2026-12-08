@@ -199,13 +199,20 @@
       const counter=tr.insertCell();counter.dataset.label=m?.side===0?'观望原因':'最大反向证据';counter.textContent=D.counter(m,v);
       const opposite=D.strongestOpposite(m,v);
       if(opposite)counter.append(el('small','',readingLabel(r,opposite.i)));
-      const change=tr.insertCell();change.textContent=item.event || (item.complete?'风格延续':item.ok?'部分可比':'无相邻收盘');
+      const current=tr.insertCell();current.className='decision-style';
+      const gaps=factors.filter((f,i)=>!Number.isFinite(v[i])).map(f=>f.name);
+      current.append(el('span','',D.phase(v)));
+      if(gaps.length)current.append(el('small','',gaps.join('、')+' 待核'));
+      const change=tr.insertCell();change.className='decision-style-change';
+      const comparable=v.some((x,i)=>Number.isFinite(x)&&Number.isFinite(item.before[i]));
+      change.textContent=item.event || (!item.ok?'无相邻收盘':item.complete?'风格延续':
+        comparable?'可比项延续，其余待核':'缺少可比指标');
       if(item.event){
         change.append(el('small','',item.complete?D.phase(item.before)+' → '+D.phase(v):'仅列可比项'));
         change.append(el('small','',item.evidence.join('；')));
       }
       for(const wingKey of ['up','down']){
-        const x=r[wingKey]?.[0],cell=tr.insertCell();cell.append(el('b','',ratio(x)));
+        const x=r[wingKey]?.[0],cell=tr.insertCell();cell.dataset.wing=wingKey==='up'?'上行':'下行';cell.append(el('b','',ratio(x)));
         if(Number.isFinite(x))cell.append(el('small','',x>=F.tailCut?'增强':'未增强'));
       }
       if(m){counts.known++;counts[m.side>0?'long':m.side<0?'short':'wait']++;if(m.ready)counts.ready++;if(old)counts.paired++;}

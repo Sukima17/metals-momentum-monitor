@@ -7,12 +7,12 @@
   <title>风格切换 · 商品动量模型</title>
   <link rel="stylesheet" href="styles.css?v=pgm-watch-1">
   <link rel="stylesheet" href="style-matrices.css?v=style-close-1">
-  <link rel="stylesheet" href="style-board.css?v=style-close-1">
+  <link rel="stylesheet" href="style-board.css?v=close-style-columns-2">
   <script defer src="style-observations.js?v=style-close-1"></script>
   <script defer src="style-factors.js?v=style-close-1"></script>
   <script defer src="style-model-closes.js?v=style-close-1"></script>
-  <script defer src="style-decisions.js?v=style-close-1"></script>
-  <script defer src="style-board.js?v=style-close-1"></script>
+  <script defer src="style-decisions.js?v=close-style-columns-2"></script>
+  <script defer src="style-board.js?v=close-style-columns-2"></script>
   <script defer src="style-matrices.js?v=style-close-1"></script>
 </head>
 <body class="style-page">
@@ -25,9 +25,13 @@
       <nav class="sb-links"><a href="#decisions">收盘判断</a><a href="#stage">品种阶段</a><a href="#carry-convexity">Carry × 上下行尾部</a><a href="#daily-switches">全品种排序</a><a href="#holding">检查我的持仓</a><a href="#analysis-cards">分析卡</a><a href="#style-guide">指标定义</a></nav>
       <section id="decisions" aria-labelledby="decisionTitle">
         <div class="sb-toolbar"><div><h2 id="decisionTitle">全品种收盘判断</h2><p id="decisionChanges" class="sb-sign-guide" aria-live="polite"></p><p id="decisionCoverage" class="sb-foot"></p></div></div>
-        <div class="sb-scroll"><table class="decision-table"><thead><tr><th>品种</th><th>模型方向 / 转向</th><th>开仓条件</th><th>最大反向证据 / 观望原因</th><th>风格切换</th><th>上行尾部</th><th>下行尾部</th></tr></thead><tbody id="decisionRows"></tbody></table></div>
+        <div class="sb-scroll"><table class="decision-table"><thead><tr>
+          <th scope="col">品种</th><th scope="col">模型方向 / 转向</th><th scope="col">开仓条件</th><th scope="col">最大反向证据 / 观望原因</th>
+          <th scope="col">当前固定风格</th><th scope="col">风格变化（较前收盘）</th><th scope="col">上行尾部</th><th scope="col">下行尾部</th>
+        </tr></thead><tbody id="decisionRows"></tbody></table></div>
         <details class="decision-method"><summary>方向、反向证据和箭头如何读取</summary>
         <p>沿用主模型当日收盘判断。顺势与观察偏多、偏空归入相应方向，暂缓或等待确认归入观望。开仓条件单独读取主模型的门槛结果。</p>
+        <p>当前固定风格列出所选收盘日达到门槛的全部风格，多个风格可以同时成立。Carry 看有符号月差分位（±75），Value 看估值偏离（±20 个对数百分点），Momentum 看趋势净票（±4 票）。右栏记录相邻收盘之间的新增、退出、切换或延续。</p>
         <p>有方向时，在与它相反的三项风格读数中，按绝对值除以本项门槛排序；并列按 Carry、Value、Momentum 顺序。例如 Carry +99.603 表示近月高于次月，月差绝对值在此前 252 个有效观测中约处于第 99.6 百分位。该排名用于解释风格证据的强弱。观望时列出冲突信号或仍未通过的模型条件。两翼单列，1.20 倍起标为增强。</p>
         <p>模型箭头比较相邻收盘的偏多、偏空或观望。风格箭头只比较同一套固定门槛。12 月 3 日、4 日使用当日归档日线和截至 15:00 的小时线复算。12 月 7 日使用收盘冻结输入或当日收盘后快照。更早日期保留风格历史，模型方向待核。</p></details>
       </section>

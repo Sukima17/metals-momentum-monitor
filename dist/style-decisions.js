@@ -7,7 +7,9 @@
   function tags(v){return v.flatMap((n,i)=>{const s=level(n,i);return s?[names[i][s>0?1:0]]:[];});}
   function phase(v){
     const joined=tags(v).join(' · ');
-    return v.every(Number.isFinite)?joined||'三项中性':joined?joined+'（部分可判）':'部分指标缺失';
+    if(v.every(Number.isFinite))return joined||'三项中性';
+    if(v.some(Number.isFinite))return (joined||'已知项中性')+'（部分可判）';
+    return '三项待核';
   }
   function compare(r,old,prev){
     const result=F.compare(r,old,prev,1),added=[],removed=[],evidence=[];

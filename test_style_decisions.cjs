@@ -13,6 +13,14 @@ for (const file of ['style-factors','style-decisions']) {
 const D = context.window.StyleDecision;
 const row = (spread, rank, value, votes) => ({id: 'copper', prior, spread, rank, value, votes});
 
+test('current fixed style is independent of a previous close and distinguishes neutral from missing', () => {
+  assert.equal(D.phase([75,-20,-4]), 'Carry 利多 · Value 偏贵 · Momentum 向下');
+  assert.equal(D.phase([70,-18,3]), '三项中性');
+  assert.equal(D.phase([null,21,0]), 'Value 偏低（部分可判）');
+  assert.equal(D.phase([null,0,0]), '已知项中性（部分可判）');
+  assert.equal(D.phase([null,null,null]), '三项待核');
+});
+
 test('fixed negative and positive thresholds change independently of a legacy short-side link', () => {
   const old = row(12, 75, -19, -4);
   const current = row(-11, 75, -20, -4);

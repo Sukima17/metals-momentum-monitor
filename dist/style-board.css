@@ -121,6 +121,7 @@
 .decision-table thead th{background:#eaf4fc;color:#214e70}
 .decision-table td:first-child,.decision-table td:nth-last-child(-n+2){white-space:nowrap}
 .decision-table a{color:#155984;font-weight:700}
+.decision-style>span{font-weight:600;color:#214e70}
 .decision-table td small{display:block;color:#58728a;font-size:11px;line-height:1.45}
 .decision-table tr:nth-child(even){background:#f6fbff}.decision-table .gate-ready{color:#08714e}
 .bias-tag{display:inline-block;padding:2px 8px;border-radius:5px;line-height:1.4}.bias-short{background:#e1f4ec;color:#076647}.bias-long{background:#ffeaeb;color:#a72f43}.bias-flat{background:#e8eff5;color:#506479}
@@ -136,9 +137,11 @@
  .decision-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
  .decision-table tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px 8px;padding:9px;border-bottom:1px solid #ccdfed}
  .decision-table td{display:block;border:0;padding:0}.decision-table td:nth-child(3){grid-column:3/5}
- .decision-table td:nth-child(4),.decision-table td:nth-child(5){grid-column:1/-1}
+ .decision-table td:nth-child(4){grid-column:1/-1}
+ .decision-table .decision-style,.decision-table .decision-style-change{grid-column:span 2;min-width:0}
  .decision-table td:nth-last-child(-n+2){grid-column:span 2}
- .decision-table td:nth-child(3):before{content:"开仓 "}.decision-table td:nth-child(4):before{content:attr(data-label) "　"}.decision-table td:nth-child(5):before{content:"风格　"}
- .decision-table td:nth-child(6):before{content:"上行 "}.decision-table td:nth-child(7):before{content:"下行 "}
+ .decision-table td:nth-child(3):before{content:"开仓 "}.decision-table td:nth-child(4):before{content:attr(data-label) "　"}
+ .decision-table .decision-style:before{display:block;content:"当前固定风格"}.decision-table .decision-style-change:before{display:block;content:"较前收盘的风格变化"}
+ .decision-table td[data-wing]:before{content:attr(data-wing) " "}
  .decision-table td:before{color:#688299;font-size:11px}
 }
