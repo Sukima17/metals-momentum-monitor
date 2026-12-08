@@ -9,6 +9,7 @@ const allocationReview=(function createAllocationReview(){
   const fillDate=r=>r.execution_date||String(r.time||"").slice(0,10);
   const from=r=>r.from_lots, to=r=>r.to_lots;
   function tradeKind(r){
+    if(r.action==="移仓开新"||r.action==="移仓平旧")return r.action;
     const a=from(r),b=to(r);
     if(!number(a)||!number(b))return "变更";
     if(a===0)return "开仓";
@@ -155,7 +156,7 @@ const allocationReview=(function createAllocationReview(){
   function tradeRow(r,stops,prior){
     const kind=tradeKind(r);
     const trigger=r.stop_exit_trigger||(kind==="止损退出"&&r.signal_date?stops.find(s=>s.date===r.signal_date&&s.mode==="close_confirmed_pending_exit"):null);
-    const priceBasis=r.fill_basis==="daily_open"?"模拟开盘价":r.fill_basis==="mark_fallback"?"开盘数据缺失，使用盯市参考价":"账本成交参考价";
+    const priceBasis=r.fill_basis==="contract_open"?text(r.contract)+" 分月模拟成交价":r.fill_basis==="daily_open"?"模拟开盘价":r.fill_basis==="mark_fallback"?"开盘数据缺失，使用盯市参考价":"账本成交参考价";
     const after=Object.hasOwn(r,"stop_after_fill")?(r.stop_after_fill==null?"无有效线":n(r.stop_after_fill)):"未留存";
     const prev=r.previous_sizing_basis,cur=r.sizing_basis;
     const comparison=prev&&cur?`与上期已执行方案对照：预算占权益 ${pc(prev.budget_pct)} → ${pc(cur.budget_pct)}；每手保证金 ${money(prev.margin_per_lot)} → ${money(cur.margin_per_lot)}；组合权益 ${money(prev.equity)} → ${money(cur.equity)}。`:"";

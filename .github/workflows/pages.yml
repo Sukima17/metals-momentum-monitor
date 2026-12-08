@@ -138,6 +138,15 @@ jobs:
             state/cloud_latest.json
             state/raw
           key: paper-ledger-${{ github.run_id }}
+      - name: Publish lifetime statements in the original paper dashboard (read-only)
+        env:
+          MONTH_SHADOW_EVIDENCE: ${{ github.workspace }}/.month-report/evidence
+          MONTH_VAULT_KEY: ${{ secrets.MONTH_SHADOW_VAULT_V1 }}
+        run: |
+          if [ -f .month-report/official/active.json ]; then
+            node tools/month_vault.cjs unpack .month-report
+            python paper_statement.py --archive .month-report/archive
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
