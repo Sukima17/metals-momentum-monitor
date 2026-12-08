@@ -53,7 +53,7 @@
         const tail=r[w];
         const legs=r.legs?'（'+r.legs[0]+' '+fmt(r.legs[2])+' − '+r.legs[1]+' '+fmt(r.legs[3])+'）':'';
         return [finite(r.spread)?'近月减次月 '+signed(r.spread)+' '+unit+legs+'。':'当日缺少有效的近月与次月价差。',
-          tail?'五日'+moveName+'超出通常波幅的部分，近 24 期平均 '+fmt(tail[1],4)+'%，此前 120 期平均 '+fmt(tail[2],4)+'%。':'所选方向缺少有效的历史尾部样本。'].join('');
+          tail?'五日'+moveName+'超出通常波幅的部分，近 24 期平均 '+fmt(tail[1],4)+'%，此前 120 期平均 '+fmt(tail[2],4)+'%。':wingName+'尾部：'+F.tailGap(r)+'。'].join('');
       }
     }];
   }
@@ -64,9 +64,9 @@
     return {r,x,y,q:finite(x) && finite(y) ? quadrant(s,x,y) : null};
   }
   function missingReason(s,p) {
-    const reasons=s.missing.slice();
-    if(s.id==='smCarry' && p.r.curveStatus==='missing') reasons[0]='同日有效分月收盘价';
-    if(s.id==='smCarry' && p.r.curveStatus==='stale') reasons[0]='有效月差分位（一腿连续三次同价）';
+    const reasons=['月差分位待核',F.tailGap(p.r)];
+    if(p.r.curveStatus==='missing') reasons[0]='近月或次月收盘待补';
+    if(p.r.curveStatus==='stale') reasons[0]='月差分位待核（一腿连续三次同价）';
     return [p.x,p.y].flatMap((v,i)=>finite(v)?[]:[reasons[i]]).join('、');
   }
   const previousDay=F.previous, consecutive=F.adjacent;
@@ -94,8 +94,8 @@
         const before=oldRows.get(r.id), p=coordinates(s,r), old=before && coordinates(s,before);
         const reasons=[];
         if(!old) reasons.push('前日无记录');
-        else if(old.q===null) reasons.push('前日缺'+missingReason(s,old));
-        if(p.q===null) reasons.push('当日缺'+missingReason(s,p));
+        else if(old.q===null) reasons.push('前日：'+missingReason(s,old));
+        if(p.q===null) reasons.push('当日：'+missingReason(s,p));
         if(!reasons.length && !consecutive(r,previous)) reasons.push('缺连续收盘');
         if(reasons.length){skipped.push(r.name+'（'+reasons.join('，')+'）');continue;}
         compared++;
@@ -206,7 +206,7 @@
     missing.append(element('span','sm-coverage',day+' 收盘 · '+dataSource+' · '+(points.length-absent.length)+' / '+points.length+' 个品种有坐标'));
     for(const [reason,members] of reasons){
       const row=element('span','sm-missing-group');
-      row.append('缺'+reason+' · ',...members.map(assetButton)); missing.append(row);
+      row.append(reason+' · ',...members.map(assetButton)); missing.append(row);
     }
   }
 

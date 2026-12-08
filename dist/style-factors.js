@@ -15,7 +15,19 @@
   const previous=(day)=>data.priorDays?.[day] ?? dates[dates.indexOf(day)-1];
   const adjacent=(r,d)=>!!r && !!d && (!Object.hasOwn(r,'prior') || r.prior===d);
   const fmt=(v)=>finite(v) ? (v>0?'+':'')+Number(v.toFixed(3)).toString() : '—';
-  const ratio=v=>finite(v)?Number(v.toFixed(4)).toString()+' 倍':'缺样本';
+  const ratio=v=>finite(v)?Number(v.toFixed(4)).toString()+' 倍':'待读数';
+  function priceLabel(r){
+    if(finite(r.close))return '日线已确认';
+    if(finite(r.observed1500))return '15:00 观测 · 待日线确认';
+    return Object.hasOwn(r,'close')?'当日价格待补':'价格未归档';
+  }
+  function tailGap(r){
+    if(finite(r.observed1500)&&!finite(r.close))return '待日线确认';
+    if(r.close===null)return '待当日收盘价';
+    return ({shortHistory:'历史不足 720 日',incompleteBars:'历史开收盘价不全',
+      zeroThreshold:'历史波幅基准为零',fewEvents:'该方向基准样本不足'})[r.tailGap] || '尾部历史样本待核';
+  }
+  const tailText=(r,key)=>finite(r[key]?.[0])?ratio(r[key][0]):tailGap(r);
   function tailCrossing(before,now){
     if(!finite(before)||!finite(now)||(before>=tailCut)===(now>=tailCut))return '';
     return now>=tailCut?'升至增强线（1.20 倍）或以上':'回落到增强线（1.20 倍）以下';
@@ -82,5 +94,5 @@
     const n=document.createElement(tag); if(cls)n.className=cls;
     if(text!=null)n.textContent=text;return n;
   }
-  window.StyleFactors={data,dates,factors,tailCut,rows,find,previous,adjacent,fmt,ratio,tailCrossing,values,active,describe,compare,tailName,tailPhase,drift,controls,url,el,params};
+  window.StyleFactors={data,dates,factors,tailCut,rows,find,previous,adjacent,fmt,ratio,priceLabel,tailGap,tailText,tailCrossing,values,active,describe,compare,tailName,tailPhase,drift,controls,url,el,params};
 })();

@@ -11,6 +11,18 @@ const prior='2026-12-03';
 const row=(rank,value,votes,spread=10)=>({rank,value,votes,spread,prior});
 const diff=(old,current,dir=1)=>compare(current,old,prior,dir);
 
+test('price and tail explanations distinguish today’s pending close from a short history',()=>{
+  const {priceLabel,tailText,values}=context.window.StyleFactors;
+  const observed={close:null,observed1500:94220};
+  assert.match(priceLabel(observed),/15:00/);
+  assert.equal(tailText(observed,'down'),'待日线确认');
+  assert.ok(values(observed,1).every(v=>v===null));
+  assert.equal(tailText({close:null},'up'),'待当日收盘价');
+  assert.equal(priceLabel({close:94230,observed1500:94220}),'日线已确认');
+  assert.equal(tailText({close:94230,tailGap:'shortHistory'},'up'),'历史不足 720 日');
+  assert.equal(tailText({close:94230,down:[0],tailGap:'fewEvents'},'down'),'0 倍');
+});
+
 test('adds and exits stay distinct from replacement, including exact boundaries',()=>{
   assert.equal(diff(row(80,25,1),row(75,20,4)).event,'新增 Momentum');
   assert.equal(diff(row(75,20,4),row(74,20,4)).event,'退出 Carry');

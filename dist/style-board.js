@@ -92,12 +92,13 @@
       const meter=i>=3?ratio:fmt, motion=i>=3?F.drift(item.ok?a:null,b,f.cut):fixedMotion(item.ok?a:null,b);
 
       const point=el('span','stage-metric');
-      const msg=item.ok && Number.isFinite(a)&&Number.isFinite(b)?meter(a)+' → '+meter(b):'当前 '+meter(b);
+      const msg=item.ok && Number.isFinite(a)&&Number.isFinite(b)?meter(a)+' → '+meter(b):'当前 '+(i>=3?F.tailText(r,wingKey):meter(b));
       point.append(el('b','',f.name),el('span','',msg),el('small','',motion.arrow+' '+motion.text+' · 门槛 '+(i<3?'±'+f.cut:meter(f.cut))));
       evidence.append(point);
     }
   }
   function missing(r,i) {
+    if(i>0 && r.close===null)return F.tailGap(r);
     if(i===0 && r.curveStatus==='stale') return '月差分位待核（一腿连续三次同价）';
     return '缺'+factors[i].missing;
   }
@@ -146,7 +147,7 @@
       const legs=r.legs?'（'+r.legs[0]+' − '+r.legs[1]+'）':'';
       line('月差',fmt(r.spread)+' '+unit+legs);
     }
-    line('两翼', '上行 '+ratio(r.up?.[0])+' · 下行 '+ratio(r.down?.[0])+
+    line('两翼', '上行 '+F.tailText(r,'up')+' · 下行 '+F.tailText(r,'down')+
       (item.tails.length?'。'+item.tails.join('、'):'。'));
     const gaps=v.flatMap((x,i)=>Number.isFinite(x)?[]:[missing(r,i)]);
     if(gaps.length)line('待核',gaps.join('、'));
@@ -189,7 +190,14 @@
       Number(!!b.model?.ready)-Number(!!a.model?.ready));
     for(const item of ranked){
       const {r,v,model:m,oldModel:old}=item, tr=document.createElement('tr');tr.dataset.market=r.id;
-      const a=selectFrom(r.id,'stage');a.textContent=r.name;tr.insertCell().append(a);
+      const a=selectFrom(r.id,'stage');a.textContent=r.name;
+      const name=tr.insertCell(),price=r.close??r.observed1500;
+      name.append(a);
+      if(Number.isFinite(price)){
+        const unit=r.symbol==='AU0'?'元/克':r.symbol==='AG0'?'元/千克':'元/吨';
+        name.append(el('small','',price.toLocaleString('zh-CN')+' '+unit));
+      }
+      name.append(el('small','',F.priceLabel(r)));
       const direction=tr.insertCell();direction.className='decision-direction';
       direction.title=m?[old && prev+' '+old.source,day+' '+m.source].filter(Boolean).join(' · '):'缺少可核对的当日模型记录';
       direction.append(el('strong','bias-tag '+(!m?'':m.side<0?'bias-short':m.side>0?'bias-long':'bias-flat'),D.direction(m)),el('small','',!m?'缺当日收盘快照':!old?'缺前收盘记录':item.modelTurn?
@@ -213,7 +221,7 @@
       }
       const priorRow=item.ok?F.find(prev,r.id):null;
       for(const wingKey of ['up','down']){
-        const x=r[wingKey]?.[0],cell=tr.insertCell();cell.dataset.wing=wingKey==='up'?'上行':'下行';cell.append(el('b','',ratio(x)));
+        const x=r[wingKey]?.[0],cell=tr.insertCell();cell.dataset.wing=wingKey==='up'?'上行':'下行';cell.append(el('b','',F.tailText(r,wingKey)));
         const prior=priorRow?.[wingKey]?.[0],crossing=F.tailCrossing(prior,x);
         if(crossing){
           const target=new URLSearchParams({styleDate:day,id:r.id,wing:wingKey});
@@ -226,6 +234,11 @@
       body.append(tr);
     }
     const changes=items.filter(i=>D.changePriority(i)>0);
+    const closed=items.filter(i=>Number.isFinite(i.r.close)).length;
+    const observed=items.filter(i=>!Number.isFinite(i.r.close)&&Number.isFinite(i.r.observed1500)).length;
+    const unpriced=items.length-closed-observed;
+    get('priceCoverage').textContent='当日价格 '+(closed+observed)+'/'+items.length+'　·　日线已确认 '+closed+
+      '　·　15:00 已观测、待日线确认 '+observed+(unpriced?'　·　无价格记录 '+unpriced:'');
     get('decisionChanges').textContent=changes.length?'优先显示 '+changes.length+' 个有变化的品种 · 模型转向 '+changes.filter(i=>i.modelTurn).length+' 个 · 风格变化 '+changes.filter(i=>i.event).length+' 个':'相邻可比收盘中未发现模型转向或风格变化';
     get('decisionCoverage').textContent=day+' · 偏多 '+counts.long+'　偏空 '+counts.short+'　观望 '+counts.wait+
       '　开仓条件已满足 '+counts.ready+'　·　当日已核 '+counts.known+'/'+items.length+'，相邻收盘可比 '+counts.paired+'/'+items.length;
@@ -240,9 +253,9 @@
       if(strength===-pos)against.push(f.name+' '+fmt(v[i]));
     }
     const missing=v.flatMap((x,i)=>Number.isFinite(x)?[]:[factors[i].name]);
-    const wing=pos===1?'下行':'上行',tail=r[pos===1?'down':'up']?.[0];
+    const wing=pos===1?'下行':'上行',tail=F.tailText(r,pos===1?'down':'up');
     get('holdingRead').textContent=r.name+' · '+mine+'　支持项：'+(support.join('、')||'已知项均未达标')+
-      '。反向项：'+(against.join('、')||'已知项均未达标')+'。不利一翼为'+wing+'，尾部强度 '+ratio(tail)+'。'+
+      '。反向项：'+(against.join('、')||'已知项均未达标')+'。不利一翼为'+wing+'，尾部强度 '+tail+'。'+
       (missing.length?'缺少 '+missing.join('、')+'。':'');
   }
   function render(){

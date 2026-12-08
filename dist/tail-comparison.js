@@ -17,7 +17,7 @@
   function wingCell(tr,r,key,day,scale){
     const td=tr.insertCell(),value=r[key]?.[0];
     td.className='tc-'+key;
-    if(!finite(value)){td.append(F.el('span','tc-missing','缺样本'));return;}
+    if(!finite(value)){td.append(F.el('span','tc-missing',F.tailGap(r)));return;}
     const wingName=key==='down'?'大跌':'大涨', label=r.name+' · '+wingName+' '+F.ratio(value);
     const link=F.el('a','tc-reading');link.href='#carry-convexity';link.title=day+' · '+label;
     link.setAttribute('aria-label',label+'，查看 Carry 图');

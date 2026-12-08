@@ -6,10 +6,23 @@ from unittest.mock import patch
 
 import momentum_monitor
 import style_curves as curves
-from style_dashboard import curve_points, metrics
+from style_dashboard import closing_prints, curve_points, metrics
 
 
 class StyleCloseTests(unittest.TestCase):
+    def test_observed_price_requires_exact_session_symbol_and_postclose_scan(self):
+        day="2026-12-08"
+        models={"CU0":{"id":"copper"}}
+        asset=dict(id="copper",symbol="CU0",bar_time=day+" 15:00:00",price=94220)
+        def prints(asset, timestamp=day+"T16:20:00+08:00"):
+            return closing_prints(dict(generated_at=timestamp,assets=[asset]),day,models)
+        self.assertEqual(prints(asset),{("CU0",day):94220})
+        for changes in [dict(id="aluminium"),dict(bar_time=day+" 14:55:00"),
+                        dict(bar_time=day+" 21:00:00"),dict(price=None),dict(price=0)]:
+            self.assertEqual(prints({**asset,**changes}),{})
+        self.assertEqual(prints(asset,day+"T14:59:00+08:00"),{})
+        self.assertEqual(prints({**asset,"bar_time":"2026-12-07 15:00:00"}),{("CU0","2026-12-07"):94220})
+
     def test_postclose_reuses_both_traded_legs_only_on_their_own_day(self):
         day = "2026-12-04"
         morning = datetime.fromisoformat(day+"T10:00:00+08:00")
@@ -52,6 +65,8 @@ class StyleCloseTests(unittest.TestCase):
         ds=[(start+timedelta(days=i)).isoformat() for i in range(721)]
         bars={d:(100.,100.+((i//5)%13-6)) for i,d in enumerate(ds)}
         self.assertNotIn("up",metrics(ds[718],bars,ds))
+        self.assertEqual(metrics(ds[718],bars,ds)["tailGap"],"shortHistory")
+        self.assertEqual(metrics(ds[719],{**bars,ds[0]:(None,100)},ds)["tailGap"],"incompleteBars")
         point=metrics(ds[719],bars,ds)
         self.assertIn("up",point)
         self.assertIn("down",point)

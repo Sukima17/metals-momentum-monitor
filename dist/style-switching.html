@@ -7,15 +7,15 @@
   <title>风格切换 · 商品动量模型</title>
   <link rel="stylesheet" href="styles.css?v=pgm-watch-1">
   <link rel="stylesheet" href="style-matrices.css?v=tail-direction-2">
-  <link rel="stylesheet" href="style-board.css?v=stage-picker-1">
+  <link rel="stylesheet" href="style-board.css?v=price-status-1">
   <link rel="stylesheet" href="tail-comparison.css?v=paired-1">
-  <script defer src="style-observations.js?v=style-close-1"></script>
-  <script defer src="style-factors.js?v=tail-reading-1"></script>
+  <script defer src="style-observations.js?v=price-status-1"></script>
+  <script defer src="style-factors.js?v=price-status-1"></script>
   <script defer src="style-model-closes.js?v=style-close-1"></script>
   <script defer src="style-decisions.js?v=close-style-columns-2"></script>
-  <script defer src="style-board.js?v=tail-direction-2"></script>
-  <script defer src="style-matrices.js?v=tail-direction-2"></script>
-  <script defer src="tail-comparison.js?v=paired-1"></script>
+  <script defer src="style-board.js?v=price-status-1"></script>
+  <script defer src="style-matrices.js?v=price-status-1"></script>
+  <script defer src="tail-comparison.js?v=price-status-1"></script>
 </head>
 <body class="style-page">
   <main>
@@ -28,8 +28,10 @@
       <section id="decisions" aria-labelledby="decisionTitle">
         <div class="sb-toolbar"><div><h2 id="decisionTitle">全品种收盘判断</h2><p id="decisionChanges" class="sb-sign-guide" aria-live="polite"></p><p id="decisionCoverage" class="sb-foot"></p></div></div>
         <p class="tail-table-key"><b>下行尾部怎么看？</b> 看近期五日大跌超出通常波幅的部分。平均超出幅度达到历史基准的 1.20 倍就标为增强；从线上回到线下，就是原来的“退出增强”。开仓和平仓另看模型条件。<a href="#carry-convexity">看图解 ↓</a></p>
+        <p id="priceCoverage" class="sb-sign-guide" aria-live="polite"></p>
+        <p class="sb-foot">15:00 观测价取自主模型最后一根五分钟 K 线。CTA 确认该交易日日线后，风格页更新趋势和尾部读数。Carry 单独等待近月、次月的有效收盘价。</p>
         <div class="sb-scroll"><table class="decision-table"><thead><tr>
-          <th scope="col">品种</th><th scope="col">模型方向 / 转向</th><th scope="col">开仓条件</th><th scope="col">最大反向证据 / 观望原因</th>
+          <th scope="col">品种 / 当日价格</th><th scope="col">模型方向 / 转向</th><th scope="col">开仓条件</th><th scope="col">最大反向证据 / 观望原因</th>
           <th scope="col">当前固定风格</th><th scope="col">风格变化（较前收盘）</th><th scope="col">上行尾部</th><th scope="col">下行尾部</th>
         </tr></thead><tbody id="decisionRows"></tbody></table></div>
         <details class="decision-method"><summary>方向、反向证据和箭头如何读取</summary>

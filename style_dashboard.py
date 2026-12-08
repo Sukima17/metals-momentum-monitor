@@ -44,6 +44,23 @@ def valid(x):
     return isinstance(x,(int,float)) and math.isfinite(x) and x>0
 
 
+def closing_prints(latest, cutoff, models):
+    """Read the last completed 15:00 five-minute bar for display only."""
+    if not latest.get("generated_at"):
+        return {}
+    scan = datetime.fromisoformat(latest["generated_at"]).astimezone(SHANGHAI)
+    last_day = min(cutoff, close_cutoff(scan))
+    result = {}
+    for a in latest.get("assets", []):
+        symbol = a.get("symbol")
+        stamp = a.get("bar_time") or ""
+        day = stamp[:10]
+        if (symbol in models and a.get("id") == models[symbol]["id"] and valid(a.get("price"))
+                and stamp == day+" 15:00:00" and day <= last_day and date.fromisoformat(day).weekday()<5):
+            result[symbol,day] = a["price"]
+    return result
+
+
 def metrics(day, bars, days):
     i=bisect_left(days,day)
     if i==len(days) or days[i]!=day or not valid(bars[day][1]):
@@ -53,14 +70,14 @@ def metrics(day, bars, days):
     anchor=[bars[d][1] for d in days[bisect_left(days,lo):bisect_right(days,hi)] if valid(bars[d][1])]
     out={"value":round(100*math.log(st.mean(anchor)/bars[day][1]),2) if len(anchor)>=180 else None}
     if i<719:
-        return out
+        return {**out, "tailGap":"shortHistory"}
     sample=[bars[d] for d in days[i-719:i+1]]
     if any(not valid(v) for bar in sample for v in bar):
-        return out
+        return {**out, "tailGap":"incompleteBars"}
     returns=[100*(sample[j+4][1]/sample[j][0]-1) for j in range(0,720,5)]
     strike=st.median(abs(x) for x in returns[:-24])
     if strike<=0:
-        return out
+        return {**out, "tailGap":"zeroThreshold"}
     out["strike"]=round(strike,3)
     for wing,side in (("up",1),("down",-1)):
         excess=[max(side*r-strike,0) for r in returns]
@@ -70,6 +87,8 @@ def metrics(day, bars, days):
         if n>=4 and base>0:
             recent=st.mean(after)
             out[wing]=[round(recent/base,4),round(recent,4),round(base,4),sum(x>0 for x in after),n]
+        else:
+            out["tailGap"]="fewEvents"
     return out
 
 
@@ -103,11 +122,13 @@ def build(offline=False, now=None):
     archive={**frozen["rows"],**last.get("rows",{})}
     models={a["symbol"]:a for a in load_config()["assets"]}
     symbols=list(seed["assets"])
+    latest=read_json(DIST/"latest.json", {})
+    prints=closing_prints(latest,cutoff,models)
     cta=read_script(DIST/"cta-data.js")
     assets={a["symbol"]:a for a in cta["assets"] if a["symbol"] in symbols}
     history={s:{r["date"]:r for r in assets.get(s,{}).get("history",[]) if r["date"]<=cutoff
                 and date.fromisoformat(r["date"]).weekday()<5 and valid(r.get("close"))} for s in symbols}
-    sessions=sorted(set().union(*(h.keys() for h in history.values())))
+    sessions=sorted(set().union(*(h.keys() for h in history.values())) | {d for s,d in prints if s in symbols})
     if not sessions:
         raise ValueError("CTA 没有已确认的国内收盘日")
     calendar=sorted(set(sessions)|{d for d in archive if d<=cutoff})
@@ -132,7 +153,8 @@ def build(offline=False, now=None):
     rows={}
     for d in view:
         if d<=seed["through"] and d in archive:
-            rows[d]=archive[d]
+            rows[d]=[dict(r,close=h["close"]) if (h:=history.get(r["symbol"],{}).get(d)) else r
+                     for r in archive[d]]
             continue
         prior_rows={r["symbol"]:r for r in archive.get(d,[])}
         rows[d]=[]
@@ -151,7 +173,10 @@ def build(offline=False, now=None):
             elif old.get("close") is not None:
                 rec.update(old)
             else:
-                rec.update(votes=None,value=None,prior=None)
+                rec.update(close=None,votes=None,value=None,prior=None)
+                observed=prints.get((s,d),old.get("observed1500"))
+                if valid(observed):
+                    rec["observed1500"]=observed
             rec.update(points.get((s,d),{"rank":None,"spread":None,"curveStatus":"missing"}))
             rows[d].append(rec)
     prior_days={d:calendar[i-1] for i,d in enumerate(calendar) if i and d in rows}
@@ -164,7 +189,7 @@ def build(offline=False, now=None):
     print(f"Style close {view[-1]}: {len(rows[view[-1]])} markets. Ranked curves: "
           f"{sum(r.get('rank') is not None for r in rows[view[-1]])}.")
     from style_model_closes import build as build_model_closes
-    build_model_closes(styles=payload)
+    build_model_closes(latest=latest,styles=payload)
     return payload
 
 

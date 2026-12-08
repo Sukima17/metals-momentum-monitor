@@ -125,6 +125,7 @@
 .decision-table a{color:#155984;font-weight:700}
 .decision-style>span{font-weight:600;color:#214e70}
 .decision-table td small{display:block;color:#58728a;font-size:11px;line-height:1.45}
+.decision-table td:first-child small,.decision-table td[data-wing]{white-space:normal}
 .decision-table tr:nth-child(even){background:#f6fbff}.decision-table .gate-ready{color:#08714e}
 .bias-tag{display:inline-block;padding:2px 8px;border-radius:5px;line-height:1.4}.bias-short{background:#e1f4ec;color:#076647}.bias-long{background:#ffeaeb;color:#a72f43}.bias-flat{background:#e8eff5;color:#506479}
 .model-route .stage-transition[data-status="延续"]:before,.model-route .stage-transition[data-status="延续"]:after{display:none}
