@@ -22,7 +22,8 @@ def linked_curve(old,b,seed,day,details=()):
         total=eq-seed if eq is not None else None
         out.append({**meta.get(dt,{}),'date':dt,'equity':eq,'daily_pnl':daily,'daily_return_pct':rate(daily,prev),
                     'cumulative_pnl':total,'cumulative_return_pct':rate(total,seed),
-                    'drawdown_pct':rate(eq-peak,peak) if eq is not None else None,'costs':fees[dt]})
+                    'drawdown_pct':rate(eq-peak,peak) if eq is not None else None,'costs':fees[dt],
+                    'provisional_equity':v.get('provisional_equity')})
     return out
 
 def product_pnl(b,r,mult):
@@ -30,16 +31,17 @@ def product_pnl(b,r,mult):
     legs=[f for f in b['fills'] if f['root']==r]
     pos=b['positions'].get(r)
     if pos and not b['valid']:return None
-    if sum(f['change'] for f in legs)!=(pos['qty'] if pos else 0):raise ValueError('unreconciled contract lots')
-    return math.fsum([-f['change']*f['fill']*mult-f['fee'] for f in legs]+([pos['qty']*pos['mark']*mult] if pos else []))
+    initial=b.get('opening_inventory',{}).get(r,{'qty':0,'mark':0})
+    if initial['qty']+sum(f['change'] for f in legs)!=(pos['qty'] if pos else 0):raise ValueError('unreconciled contract lots')
+    return math.fsum([-initial['qty']*initial['mark']*mult]+[-f['change']*f['fill']*mult-f['fee'] for f in legs]+([pos['qty']*pos['mark']*mult] if pos else []))
 
 def stoprows(b):
     out=[]
     for s in reversed(b['stops']):
-        a=ASSETS[s['root']];qty=sum(f['change'] for f in b['fills'] if f['root']==s['root'] and f['date']<=s['date'])
+        a=ASSETS[s['root']];qty=b.get('opening_inventory',{}).get(s['root'],{}).get('qty',0)+sum(f['change'] for f in b['fills'] if f['root']==s['root'] and f['date']<=s['date'])
         out.append(dict(**s,time=s['date']+'T15:00:00+08:00',asset_id=a['id'],asset=a['name'],symbol=a['symbol'],
             lots=abs(qty),side=(qty>0)-(qty<0),confirmed_close=s['close'],stop_price=s['line'],observed_price=s['close'],
-            mode='close_confirmed_pending_exit',note=s['contract']+' 确认收盘触发；成交另查下一可执行开盘'))
+            mode='close_confirmed_pending_exit',note=(s['contract'] or '旧仓月份待核')+' 确认收盘触发；成交另查下一可执行开盘'))
     return out
 
 def enrich_position(row,b,r,chains):
@@ -50,7 +52,7 @@ def enrich_position(row,b,r,chains):
                stop_distance_pct=rate((px-line)*row['side'],px) if qty and line and px else None,
                stop_risk_cny=abs(qty)*m*max(0,(px-line)*row['side']) if qty and line and px else None,
                unrealized_pct=rate(row['holding_pnl_cny'],v),intraday_pnl=None,
-               trial_reason='正式分月账未另记盘中试算，不用主连代算',allocation_reason=row.get('contract') or '当前无分月成交持仓')
+               trial_reason='正式分月账未另记盘中试算，不用主连代算',allocation_reason='旧仓承接 · 月份待核' if row.get('carry_unmapped') else row.get('contract') or '当前无分月成交持仓')
     plan=row.get('frozen_plan')
     if not plan:return
     dt=plan['signal_date'];s=plan['contract'];lots=plan['target_lots']
@@ -59,10 +61,10 @@ def enrich_position(row,b,r,chains):
     if not lots:row['next_budget_pct']=0
     elif cleanbar(bar) and cash:
         row['next_budget_pct']=rate(abs(lots)*m*bar['close']*mr,cash)
-    row['next_action_reason']=f"{s} · {plan['execution_date']} · {plan['reason']}"
+    row['next_action_reason']=('旧仓月份未核，不可重复开仓；' if row.get('carry_unmapped') else '')+f"{s or '旧月待核'} · {plan['execution_date']} · {plan['reason']}"
 
 def individual_events(b,r):
-    a=ASSETS[r];qty=0;out=[]
+    a=ASSETS[r];qty=b.get('opening_inventory',{}).get(r,{}).get('qty',0);out=[]
     for f in b['fills']:
         before=qty;qty+=f['change']
         out.append(dict(time=f['quote_time'],date=f['date'],asset=a['name'],asset_id=a['id'],symbol=a['symbol'],

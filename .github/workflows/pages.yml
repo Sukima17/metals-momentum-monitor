@@ -57,6 +57,9 @@ jobs:
       - name: Verify existing ledger before scan
         run: |
           if [ -f .month-report/official/active.json ]; then python tools/verify_official.py .month-report/official; else python tools/verify_release_snapshot.py restored; fi
+      - name: Activate only the approved, unchanged opening inventory
+        run: |
+          if [ -f .month-report/official/active.json ]; then python activate_approved_inventory.py .month-report/official; fi
       - name: Determine refresh mode
         id: refresh_mode
         shell: bash
@@ -120,8 +123,10 @@ jobs:
           if [ -f official/active.json ]; then
             git add -f -- official
             if ! git diff --cached --quiet; then
+              before=$(git rev-parse HEAD)
               git -c user.name=github-actions -c user.email=actions@users.noreply.github.com commit -m "Seal official paper accounts $GITHUB_RUN_ID"
               git fetch origin codex/month-shadow-data
+              git diff --quiet "$before" FETCH_HEAD -- official || { echo "Concurrent official update: not publishing stale ledger"; exit 1; }
               git -c user.name=github-actions -c user.email=actions@users.noreply.github.com rebase FETCH_HEAD
               git push origin HEAD:refs/heads/codex/month-shadow-data
             fi

@@ -125,6 +125,12 @@ function renderPaper(){
   const note=document.querySelector("#paperAccountingNote"),monthly=state.data.paper_trading?.phase==="delivery_month";
   note.hidden=!monthly;if(monthly)note.textContent="累计收益自原账户成立起计算。"+state.data.paper_trading.phase_date+" 收盘承接权益，此后用具体月份成交与收盘盯市；移仓两腿费用、滑点已计入，切换本身不产生交易。";
   const stmt=state.data.paper_trading;
+  const unsettled=(stmt?.positions||[]).filter(r=>r.carry_unmapped);
+  if(monthly&&unsettled.length){
+    const proxy=stmt.strategies[0].provisional_equity;
+    note.textContent="组合含 "+unsettled.length+" 个承接旧仓：方向、手数及旧止损保留，月份待核；下期目标不等于新开仓。旧口径估值不冒充实月盈亏。"+
+      (proxy!=null?" 组合旧口径暂估权益 "+money(proxy)+"（未确认为分月净值）。":"");
+  }
   document.querySelector("#portfolioRollLog").innerHTML=renderRollRows(stmt?.roll_log);
   document.querySelector("#individualRollLog").innerHTML=renderRollRows((stmt?.individual_forced?.accounts||[]).flatMap(a=>a.roll_log||[]).sort((a,b)=>b.date.localeCompare(a.date)));
   const paper=state.data.paper_trading;if(!paper)return;const individual=paper.individual_forced||{accounts:[],recent_changes:[]},accounts=inAssetOrder(individual.accounts),lotText=value=>!Number(value)?"空仓":`${Number(value)>0?"多":"空"}${fmt(Math.abs(Number(value)),0)}手`,reasonText={initial_open:"首次建仓",open:"开仓",close:"平仓",reverse:"换向",rebalance:"再平衡",hard_stop:"硬止损",hard_stop_exit:"收盘确认后开盘止损退出",stop_close_confirmed_pending:"收盘确认，待开盘退出",intraday_touch_no_exit:"盘中触线，收盘未确认"};document.querySelector("#paperTime").textContent=`组合起始 ${paper.started_at.slice(0,10)} · 单品种起始 ${String(individual.started_at||paper.started_at).slice(0,10)}`;

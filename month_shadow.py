@@ -17,6 +17,7 @@ def usable_nav(b,side):
 def plan(b,root,day,t,route,bars,src,acct,side,spec,reason,caps):
     active=route.get('active');next_route=route.get('plan') or {};dst=next_route.get('to') or active
     p=b['positions'].get(root);planned=b['pending'].get(root)
+    if p and p.get('unmapped'):return  # keep frozen intent separate from unverifiable old leg
     if planned and planned.get('stop_exit'):return
     if p:
         atr=raw_atr(p['month'],day,bars,src)
@@ -119,7 +120,8 @@ def run(args):
             for mode,world in worlds.items():
                 if mode=='strict' and sealed:continue  # historical decisions and fills are immutable
                 for pair in world.values():
-                    for b in pair.values():step(b,day,pools,specs,quotes.get(day),mode=='strict',mode!='strict' or can_seal,caps)
+                    for b in pair.values():step(b,day,pools,specs,quotes.get(day),mode=='strict',mode!='strict' or can_seal,caps,
+                        (getattr(args,'carry_marks',None) or {}).get(day))
         for r in ASSETS:
             if r not in route:
                 if day>=args.start:issues[r]='无当日完整分月截面；不倒填'
@@ -139,6 +141,8 @@ def run(args):
             if sealed:
                 saved=json.loads(seal_file.read_text(encoding='utf8'))
                 if saved['policy']!=policy or saved['date']!=day:raise ValueError('incompatible forward checkpoint')
+                if phase and any('opening_inventory' not in b for pair in saved['world'].values() for b in pair.values()):
+                    raise ValueError('opening inventory not reconciled; migrate authenticated boundary before executing')
                 worlds['strict']=saved['world'];coverage['strict']=saved['coverage'];seals.append([day,saved['sealed_at']])
             elif can_seal:
                 coverage['strict']=commands(worlds['strict'],day,pools,route,signals,src,specs,caps,
@@ -149,6 +153,11 @@ def run(args):
                 stamp=datetime.now(TZ)
                 if not freeze_timely(day,due,stamp,list(ASSETS.values())):raise ValueError('freeze window closed during calculation')
                 if phase and day==args.start:
+                    from carry_handoff import inventory,attach
+                    acct_rows=inventory(json.loads((args.phase_sources/'latest.json').read_bytes()),
+                        json.loads((args.phase_sources/'paper-history.json').read_bytes()),phase)
+                    for acct,pair in worlds['strict'].items():
+                        for b in pair.values():attach(b,acct_rows[acct],day,phase['capital'][acct])
                     expected={'key':key,'policy':policy,'phase':phase}
                     write_once(receipt,expected)
                     if json.loads(receipt.read_text(encoding='utf8'))!=expected:raise ValueError('交接并发冲突，停止')
@@ -169,7 +178,7 @@ def run(args):
                                       status='尚无可核验成交' if no_data else '估值待核' if result is None else '已按该口径记账')
     if phase and (not seals or seals[0][0]!=args.start):raise ValueError('交接起点未封存')
     official_atr={p['month']:raw_atr(p['month'],end,chains.get(end,{}).get(r,{}),src)
-                  for pair in worlds['strict'].values() for r,p in pair['model']['positions'].items()} if phase else {}
+                  for pair in worlds['strict'].values() for r,p in pair['model']['positions'].items() if p['month']} if phase else {}
     return dict(asof=end,start=args.start,vintage=args.vintage,**({'phase':phase,'held_month_atr':official_atr} if phase else {}),roots={r:a['name'] for r,a in ASSETS.items()},
         pool=pp,coverage=coverage,issues=issues,routes=events,latest_routes=rt[end],results=results,
         signals=lookup,evidence=sources,source_days=len(chains),coverage_days={r:sum(r in rows for rows in chains.values()) for r in ASSETS},

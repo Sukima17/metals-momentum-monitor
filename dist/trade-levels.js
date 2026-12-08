@@ -11,6 +11,7 @@ const TradeLevels=(()=>{
     if(!Array.isArray(scope)||!Array.isArray(book?.positions))return {...closed,status:"unknown",label:"组合账本待核"};
     if(!member)return {...closed,status:"outside",label:"不在择优候选池"};
     if(!Number.isInteger(lots))return {...closed,status:"unknown",label:"组合持仓待核"};
+    if(position?.carry_unmapped&&lots)return {...closed,status:"held",label:"承接"+(lots>0?"多":"空")+" "+Math.abs(lots)+"手 · 月份待核",note:"沿用旧仓敞口；旧价位不是分月开仓、止损或目标价。"};
     if(lots===0)return {...closed,status:"flat",label:"组合空仓",note:Number.isInteger(next)&&next!==0?"已冻结下期"+(next>0?"建多":"建空")+"计划，尚未成交。":""};
     const side=Math.sign(lots),lv=a.risk_levels||{};
     const atr=book.phase==="delivery_month"?(pos(position.contract_atr)?position.contract_atr:null):

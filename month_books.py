@@ -47,15 +47,30 @@ def opening(contract,delta,chain,quotes,strict,day):
     # cannot decide whether an opening trade would have filled. Strict requires quotes.
     if not has_open(bar):return None
     return (bar['open'],day,'分月日开盘参考，未验证同步及深度')
-def step(b,day,pools,specs,quotes=None,strict=True,stage_stops=True,caps=None):
+def step(b,day,pools,specs,quotes=None,strict=True,stage_stops=True,caps=None,carry_marks=None):
     if b['last_day']==day:return
     if b['last_day'] and b['last_day']>day:raise ValueError('out-of-order book')
-    b['valid']=True;quotes=quotes or {}
+    b['valid']=True;quotes=quotes or {};estimates=[];other_marks_ok=True
     for r in sorted(set(b['positions'])|set(b['pending'])):
         p=b['positions'].get(r);order=b['pending'].get(r);bars=pools.get(r,{})
         old=p['month'] if p else None;oq=p['qty'] if p else 0
         rq=oq;rmark=b['reference_marks'].get(r,p['mark'] if p else None)
         m=specs[r]['multiplier'];tick=specs[r]['tick'];fee=specs[r]['fee'];slip=specs[r]['slip']*tick
+        if p and p.get('unmapped'):
+            original=b['opening_inventory'][r];obs=(carry_marks or {}).get(r,{})
+            px=obs.get(original['basis_field']) if obs.get('day')==day and obs.get('symbol')==original['symbol'] else None
+            pnl=(px-original['mark'])*oq*m if isinstance(px,(int,float)) and math.isfinite(px) and px>0 else None
+            p.update(provisional_mark=px if pnl is not None else None,provisional_day=day,provisional_pnl=pnl)
+            estimates.append(pnl);b['valid']=False
+            if order and order['due']<=day:
+                b['waits'].append(dict(id=r+':carry:'+day,date=day,root=r,old=None,new=order['month'],old_lots=oq,
+                    target=order['lots'],status='旧仓月份待核',reason='不能把旧仓当零手，或用目标月替代旧月成交'))
+            close=obs.get('daily_close') if pnl is not None else None
+            if (stage_stops and isinstance(close,(float,int)) and math.isfinite(close) and close>0 and p.get('stop') is not None
+                and (close-p['stop'])*direction(oq)<=0 and not (order or {}).get('stop_exit')):
+                freeze(b,r,day,None,0,'原口径确认收盘越线；旧月待核，不虚构退出',stop_exit=True)
+                b['stops'].append(dict(date=day,root=r,contract=None,close=close,line=p['stop'],carry_stop=True))
+            continue  # no leg, fee, stop fill, or cash posting at a proxy price
         def mark(px):
             if p:
                 b['equity']+=p['qty']*m*(px-p['mark']);p['mark']=px
@@ -131,7 +146,7 @@ def step(b,day,pools,specs,quotes=None,strict=True,stage_stops=True,caps=None):
         if p:
             row=bars.get(p['month']) or {};close=row.get('close')
             if not isinstance(close,(int,float)) or not math.isfinite(close) or close<=0 or not cleanbar(row):
-                b['valid']=False;continue  # stale mark kept as stale, never impute a new NAV
+                b['valid']=False;other_marks_ok=False;continue  # stale mark kept as stale, never impute a new NAV
             mark(close)
             b['reference_equity']+=rq*m*(close-rmark);b['reference_marks'][r]=close
             if stage_stops and p['stop'] is not None and (close-p['stop'])*direction(p['qty'])<=0:
@@ -140,6 +155,8 @@ def step(b,day,pools,specs,quotes=None,strict=True,stage_stops=True,caps=None):
                     b['stops'].append(dict(date=day,root=r,contract=p['month'],close=close,line=p['stop']))
     b['last_day']=day
     b['curve'].append(dict(date=day,equity=b['equity'] if b['valid'] else None,jump=b['jump'],extra=b['extra']))
+    if estimates:
+        b['curve'][-1]['provisional_equity']=b['equity']+sum(estimates) if other_marks_ok and None not in estimates else None
 def trail(b,r,chain,atr,multiple):
     p=b['positions'].get(r)
     if not p or not atr or not cleanbar(chain.get(p['month'])) or (b['pending'].get(r) or {}).get('stop_exit'):return

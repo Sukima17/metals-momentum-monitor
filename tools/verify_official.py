@@ -19,6 +19,14 @@ def check(folder,dist=None):
         assert a['initial_cash']==receipt['capital'][a['symbol'][:-1]]
     for q in [h['portfolio_book'],*h['individual_books'].values()]:
         fills=q['fills']
+        if 'opening_inventory' in q:
+            qty={r:x['qty'] for r,x in q['opening_inventory'].items()}
+            for f in fills:qty[f['root']]=qty.get(f['root'],0)+f['change']
+            assert {r:v for r,v in qty.items() if v}=={r:x['qty'] for r,x in q['positions'].items()}
+            for r,x in q['positions'].items():
+                if x.get('unmapped'):
+                    assert x['month'] is None and x['qty']==q['opening_inventory'][r]['qty']
+                    assert all(f['root']!=r for f in fills)
         assert q['curve'][0]['date']==receipt['day'] and q['curve'][0]['equity']==q['initial']
         assert len(set(f['id'] for f in fills))==len(fills)
         assert all(f['contract']!=f['root']+'0' and f['date']>receipt['day'] and f['date']>f['signal'] for f in fills)
