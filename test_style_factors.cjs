@@ -30,5 +30,9 @@ test('tail thresholds are independent of futures side and style membership',()=>
                       {...row(0,0,0),up:[1.2],down:[1.19]},dir);
     assert.equal(result.event,'');
     assert.equal(result.tails.length,2);
+    assert.match(result.tails[0],/上行尾部升至增强线.*1\.19 倍 → 1\.2 倍/);
+    assert.match(result.tails[1],/下行尾部回落到增强线.*1\.2 倍 → 1\.19 倍/);
   }
+  const cross=context.window.StyleFactors.tailCrossing;
+  for(const pair of [[1.4,1.2],[1.19,1],[0,0],[null,1.3],[1.3,null]])assert.equal(cross(...pair),'');
 });

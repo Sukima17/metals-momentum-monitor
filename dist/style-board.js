@@ -211,9 +211,16 @@
         change.append(el('small','',item.complete?D.phase(item.before)+' → '+D.phase(v):'仅列可比项'));
         change.append(el('small','',item.evidence.join('；')));
       }
+      const priorRow=item.ok?F.find(prev,r.id):null;
       for(const wingKey of ['up','down']){
         const x=r[wingKey]?.[0],cell=tr.insertCell();cell.dataset.wing=wingKey==='up'?'上行':'下行';cell.append(el('b','',ratio(x)));
-        if(Number.isFinite(x))cell.append(el('small','',x>=F.tailCut?'增强':'未增强'));
+        const prior=priorRow?.[wingKey]?.[0],crossing=F.tailCrossing(prior,x);
+        if(crossing){
+          const target=new URLSearchParams({styleDate:day,id:r.id,wing:wingKey});
+          const detail=el('small');detail.append(link(crossing,'?'+target+'#carry-convexity'));
+          cell.append(detail,el('small','','前收盘 '+ratio(prior)));
+        }
+        else if(Number.isFinite(x))cell.append(el('small','',x>=F.tailCut?'达到增强线':'低于增强线'));
       }
       if(m){counts.known++;counts[m.side>0?'long':m.side<0?'short':'wait']++;if(m.ready)counts.ready++;if(old)counts.paired++;}
       body.append(tr);
