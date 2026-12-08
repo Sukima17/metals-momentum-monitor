@@ -5,7 +5,7 @@
 <label>账本口径 <select id="mode"><option value="strict">严格前向 · 冻结单与同期报价</option><option value="indicative">历史日开盘参考 · 非前向成交</option></select></label>
 <label>账户 <select id="account"></select></label><label>信号 <select id="side"><option value="model">剔除跳空</option><option value="control">未调整信号对照</option></select></label><p id="status" aria-live="polite">载入数据…</p><p id="notice" class="note"></p></header>
 <section><h2>实际持仓与冻结计划</h2><div class="cards" id="metrics"></div><div class="wrap" id="positions"></div></section>
-<section><h2>移仓登记</h2><p>移仓 ≠ 改方向。旧、新腿分开留痕；两腿未同时满足条件，保留旧仓。收盘止损优先，必要时只退出旧仓。</p><div class="wrap" id="rolls"></div>
+<section><h2>移仓登记</h2><p><b>移仓怎样计入盈亏？</b>平旧和开新各收万 1.2 手续费、各计 1 跳滑点，成交后计入净盈亏，不重复扣。新旧月价差本身不是收益。待移仓时仍按旧月盯市，不预扣费。</p><p>两腿未同时满足条件，保留旧仓。收盘止损优先，必要时只退出旧仓。</p><div class="wrap" id="rolls"></div>
 <details><summary>查看历史待执行 / 待移仓记录</summary><div class="wrap" id="waits"></div></details></section>
 <section><h2>可核验的三项盈亏差</h2><div class="cards" id="bridge"></div><p class="eyebrow">人民币。以同一份事前选月履历构造未调整参考账，不把它冒充原网站的新浪主连业绩。先固定原指令改成交口径，再切换信号和止损。未成交不显示零收益。</p></section>
 <section><h2>成交与止损明细</h2><div class="wrap" id="fills"></div><details><summary>收盘止损触发记录</summary><div class="wrap" id="stops"></div></details></section>
@@ -20,7 +20,7 @@ function draw(){
  const mode=el('mode').value,acct=el('account').value,side=el('side').value,strict=mode==='strict',result=data.results[mode][acct],b=result.books[side],a=result.attribution,rs=acct==='portfolio'?data.pool:[acct];
  el('status').textContent=data.asof+' 收盘 · '+result.status+' · '+(strict?'严格账最近冻结 '+(data.seals.at(-1)?.[1]||'尚无'):'历史参考窗口 '+data.start+' 至 '+data.asof);
  el('notice').textContent=strict?'必须先有事前冻结记录；每条腿须有同一开盘时刻、足量的买卖报价。未取得证据不记成交，不用收盘价补开盘。':'仅供分析：使用两个具体月份各自的日开盘价，无法证明两腿同时可成交或有足够深度。';
- el('metrics').innerHTML=cards([['初始资金',fmt(b.initial)],['账本权益（元）',b.valid?fmt(b.equity):'估值待核'],['成交腿数',b.fills.length],['完成的双腿移仓',b.rolls.length]]);
+ el('metrics').innerHTML=cards([['初始资金',fmt(b.initial)],['账本权益（元）',b.valid?fmt(b.equity):'估值待核'],['扣费后净盈亏（元）',!b.valid?'估值待核':b.fills.length?fmt(b.equity-b.initial):'尚无成交'],['成交腿数',b.fills.length],['完成的双腿移仓',b.rolls.length],['其中：移仓手续费（元）',fmt(b.roll_fees)],['其中：移仓滑点（元）',fmt(b.roll_slip)]]);
  el('positions').innerHTML=tbl(['品种','实持月 / 手','当前收盘止损','下期目标月 / 手','信号日 → 应执行日','状态 / 原因'],rs.map(r=>{
  const p=b.positions[r],o=b.pending[r],wait=b.waits.filter(x=>x.root===r&&o&&x.signal===o.signal).at(-1);
  const state=wait?wait.status:p&&o?.lots&&p.month!==o.month?'待移仓（已冻结）':'已冻结，未成交';

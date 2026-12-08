@@ -1,4 +1,8 @@
-# 分月对照账（本地，不改原账）
+# 分月对照账（云端独立运行，不改原账）
+
+线上入口：模拟盘 → 分月对照账。严格账只在核验收盘后更新权益与成交，不是实时成交播报。开盘留存盘口、收盘核算；错过开盘不重取。历史日开盘参考不算严格成交。两腿佣金及滑点计入净盈亏，月份报价不同本身不记盈亏。
+
+云端 `Contract-month shadow books` 工作流在北京时间 08:38 / 20:38 请求启动等候开盘；15:17、15:49 与 18:23 请求更新收盘，均以实际启动及交易日历/冻结窗口为准。最后一轮允许按已有证据封存，缺项不补价或凭空开仓。Actions 的启动时间、行情可得性与成交不保证。独立数据分支 `codex/month-shadow-data` 保留收盘、已取得的开盘盘口、冻结记录与最新报告；Pages 的下一次正常部署只读已校验报告。未取得新的有效收盘时不刷新业务日期。维护交易日日历后方可延续到下一年度。
 
 打开模拟盘里的「分月对照账」。1,000 万择优组合和 20 个各 100 万的独立盘均从新账启动，不继承无法确定月份的主连头寸。页面区分严格前向账与历史日开盘参考；后者不能解释为已同步成交。参考 [一手方法研究](RESEARCH_CONTRACT_ROLL.md)。
 
@@ -16,5 +20,5 @@ Python 标准库，进入本工作树运行。首次真实截面归档后禁止�
 
 1. 交易日 15:05–20:55 北京时间，`python month_data.py` 记录当天逐品种收盘合约表。日期、分页或行情不合格即缺失，禁止用当日表冒充昨天。
 2. 新日线/小时线预热与收盘生成示例：`python month_shadow.py --archive "../会员持仓/sources" --asof 2026-12-08 --vintage 2026-12-08 --start 2026-11-09 --fetch --fetch-from 2026-09-01 --seal`。日常把 asof、vintage 换为当日，保持 start；有更新品种/经纪硬期限时另行审阅版本。新数据不允许打旧 vintage。只回放时去掉 --fetch 和 --seal。本地建立的计划为模拟，不会下真实订单。
-3. 对需要取证的实际开盘运行 `python month_open_capture.py`（不在开盘不写数据）。或使用 `--quotes 文件夹` 输入经过核验的逐腿 CSV：`contract,trade_date,timestamp,observed_at,event,source,bid,ask,bid_qty,ask_qty`，event=session_open，时间带时区、标记交易日；每一腿盘口采集须距开盘 5 秒内，且收到记录距报价最多 30 秒。缺失时留待后续符合规则的开盘，不能事后用午盘报价替代。未配置后台任务或云调度。
+3. 对需要取证的实际开盘运行 `python month_open_capture.py`（不在开盘不写数据）。或使用 `--quotes 文件夹` 输入经过核验的逐腿 CSV：`contract,trade_date,timestamp,observed_at,event,source,bid,ask,bid_qty,ask_qty`，event=session_open，时间带时区、标记交易日；每一腿盘口采集须距开盘 5 秒内，且收到记录距报价最多 30 秒。缺失时留待后续符合规则的开盘，不能事后用午盘报价替代。
 4. 只写本地 `dist/month-shadow-data.json` 与隔离证据目录。可在本地 HTTP 服务打开 `month-shadow.html`，或运行 `python month_export.py` 生成可离线审阅的单文件。测试：`python -B -m unittest discover`。

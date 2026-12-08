@@ -8,7 +8,7 @@ function draw(){
  const mode=el('mode').value,acct=el('account').value,side=el('side').value,strict=mode==='strict',result=data.results[mode][acct],b=result.books[side],a=result.attribution,rs=acct==='portfolio'?data.pool:[acct];
  el('status').textContent=data.asof+' 收盘 · '+result.status+' · '+(strict?'严格账最近冻结 '+(data.seals.at(-1)?.[1]||'尚无'):'历史参考窗口 '+data.start+' 至 '+data.asof);
  el('notice').textContent=strict?'必须先有事前冻结记录；每条腿须有同一开盘时刻、足量的买卖报价。未取得证据不记成交，不用收盘价补开盘。':'仅供分析：使用两个具体月份各自的日开盘价，无法证明两腿同时可成交或有足够深度。';
- el('metrics').innerHTML=cards([['初始资金',fmt(b.initial)],['账本权益（元）',b.valid?fmt(b.equity):'估值待核'],['成交腿数',b.fills.length],['完成的双腿移仓',b.rolls.length]]);
+ el('metrics').innerHTML=cards([['初始资金',fmt(b.initial)],['账本权益（元）',b.valid?fmt(b.equity):'估值待核'],['扣费后净盈亏（元）',!b.valid?'估值待核':b.fills.length?fmt(b.equity-b.initial):'尚无成交'],['成交腿数',b.fills.length],['完成的双腿移仓',b.rolls.length],['其中：移仓手续费（元）',fmt(b.roll_fees)],['其中：移仓滑点（元）',fmt(b.roll_slip)]]);
  el('positions').innerHTML=tbl(['品种','实持月 / 手','当前收盘止损','下期目标月 / 手','信号日 → 应执行日','状态 / 原因'],rs.map(r=>{
  const p=b.positions[r],o=b.pending[r],wait=b.waits.filter(x=>x.root===r&&o&&x.signal===o.signal).at(-1);
  const state=wait?wait.status:p&&o?.lots&&p.month!==o.month?'待移仓（已冻结）':'已冻结，未成交';

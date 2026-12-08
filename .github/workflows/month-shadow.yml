@@ -1,0 +1,68 @@
+name: Contract-month shadow books
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Shadow ledger operation (no orders in the original book)
+        type: choice
+        options: [close, open-day, open-night]
+        default: close
+  schedule:
+    # UTC; start the runner before 09:00 / 21:00 Shanghai. Late is a miss, never a fill.
+    - cron: "38 0 * * 1-5"
+    - cron: "38 12 * * 1-5"
+    - cron: "17 7 * * 1-5"
+    - cron: "49 7 * * 1-5"
+    - cron: "23 10 * * 1-5"
+
+permissions:
+  contents: write
+concurrency:
+  group: contract-month-shadow-state
+  cancel-in-progress: false
+jobs:
+  capture-or-close:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: codex/month-shadow-data
+          path: .month-cloud
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore authenticated market evidence
+        env:
+          MONTH_VAULT_KEY: ${{ secrets.MONTH_SHADOW_VAULT_V1 }}
+        run: node tools/month_vault.cjs unpack .month-cloud
+      - name: Collect only contemporaneous quotes or seal confirmed close
+        env:
+          MONTH_SHADOW_EVIDENCE: ${{ github.workspace }}/.month-cloud/evidence
+          REQUESTED_TASK: ${{ inputs.task }}
+          SCHEDULE: ${{ github.event.schedule }}
+        shell: bash
+        run: |
+          case "$SCHEDULE" in
+            '38 0 '* ) task=open-day ;;
+            '38 12 '* ) task=open-night ;;
+            * ) task=${REQUESTED_TASK:-close} ;;
+          esac
+          args=()
+          if [[ "$SCHEDULE" == '23 10 '* ]]; then args+=(--allow-partial); fi
+          python month_cloud.py "$task" .month-cloud "${args[@]}"
+      - name: Seal new evidence
+        env:
+          MONTH_VAULT_KEY: ${{ secrets.MONTH_SHADOW_VAULT_V1 }}
+        run: node tools/month_vault.cjs pack .month-cloud
+      - name: Preserve evidence on isolated branch (no ledger cache and no main writes)
+        working-directory: .month-cloud
+        run: |
+          git add -- vault report.json
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Archive contract-month evidence (run $GITHUB_RUN_ID)"
+            git push origin HEAD:refs/heads/codex/month-shadow-data
+          fi

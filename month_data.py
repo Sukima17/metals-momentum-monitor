@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 import momentum_monitor as m
 
 HERE=Path(__file__).resolve().parent
-ROOT=HERE/'state'/'month-shadow-evidence'
+ROOT=Path(os.environ.get('MONTH_SHADOW_EVIDENCE',HERE/'state'/'month-shadow-evidence'))
 TZ=ZoneInfo('Asia/Shanghai')
 CFG=json.loads((HERE/'config.json').read_text(encoding='utf8'))
 ASSETS={a['symbol'][:-1]:a for a in CFG['assets']}
@@ -86,6 +86,10 @@ def bars_cache(contract,tf,vintage):
     if path.exists():return json.loads(path.read_text(encoding='utf8'))['bars']
     bars=(m.fetch_sina_daily_bars(contract,datetime.now(TZ),2) if tf=='daily' else m.fetch_sina_minute_bars(contract,tf))
     if not bars:raise ValueError('empty')
+    if os.environ.get('MONTH_SHADOW_REQUIRE_FRESH')=='1':
+        stamp=str(bars[-1]['datetime']).replace('T',' ')
+        if stamp[:10]!=vintage or (tf=='60' and stamp!=vintage+' 15:00:00'):
+            raise ValueError('complete close not published yet; do not cache stale data')
     write_once(path,dict(contract=contract,timeframe=tf,observed_at=datetime.now(TZ).isoformat(),source=m.SINA_DAILY_ENDPOINT if tf=='daily' else m.SINA_ENDPOINT,bars=bars))
     return bars
 def retrieve(jobs):

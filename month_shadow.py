@@ -125,6 +125,9 @@ def run(args):
                 worlds['strict']=saved['world'];coverage['strict']=saved['coverage'];seals.append([day,saved['sealed_at']])
             elif can_seal:
                 coverage['strict']=commands(worlds['strict'],day,pools,route,signals,src,specs,caps)
+                if getattr(args,'require_complete',False) and (len(pools)!=len(ASSETS) or any(
+                        not signals.get(r,{}).get(s) for r in ASSETS for s in ('model','control'))):
+                    raise ValueError('收盘证据不全：保留昨日封存，等待下一次重试')
                 stamp=datetime.now(TZ)
                 if not freeze_timely(day,due,stamp,list(ASSETS.values())):raise ValueError('freeze window closed during calculation')
                 write_once(seal_file,dict(date=day,due=due,policy=policy,sealed_at=stamp.isoformat(),world=worlds['strict'],coverage=coverage['strict'],source=sources.get(day)))
@@ -150,6 +153,7 @@ def main():
     p=argparse.ArgumentParser();p.add_argument('--archive',required=True,type=Path);p.add_argument('--asof',required=True)
     p.add_argument('--vintage',required=True);p.add_argument('--start',required=True);p.add_argument('--quotes',type=Path)
     p.add_argument('--caps',type=Path);p.add_argument('--seal',action='store_true');p.add_argument('--fetch',action='store_true');p.add_argument('--fetch-from',default='9999')
+    p.add_argument('--require-complete',action='store_true',help='Retry incomplete close inputs before sealing')
     args=p.parse_args()
     if args.fetch and args.vintage!=datetime.now(TZ).date().isoformat():raise ValueError('Cannot backdate a new data download')
     if args.start>args.asof:raise ValueError('invalid window')

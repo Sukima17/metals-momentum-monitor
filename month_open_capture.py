@@ -1,5 +1,5 @@
 """Run at the next actual session open. Archive contemporaneous top-of-book; never invent prior quotes."""
-import json,sys
+import json,re,sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime,timedelta
 from urllib.parse import urlencode
@@ -14,6 +14,7 @@ def capture(root,anchor,trade_day):
     rows=json.loads(m.request_text(url));out=[]
     seen=datetime.now(TZ)
     for r in rows:
+        if not re.fullmatch(root+r'\d{3,4}',str(r.get('symbol','')).upper()):continue
         if r.get('tradedate')!=trade_day:continue
         try:stamp=datetime.fromisoformat(anchor.date().isoformat()+'T'+r['ticktime']).replace(tzinfo=TZ)
         except (ValueError,TypeError,KeyError):continue

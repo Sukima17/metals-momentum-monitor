@@ -107,6 +107,18 @@ jobs:
             state/cloud_latest.json
             state/raw
           key: paper-ledger-${{ github.run_id }}
+      - name: Read only the verified contract-month report
+        uses: actions/checkout@v4
+        with:
+          ref: codex/month-shadow-data
+          path: .month-report
+          sparse-checkout: report.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Publish forward and historical-reference accounts separately
+        run: |
+          python month_cloud.py verify .month-report
+          cp .month-report/report.json dist/month-shadow-data.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

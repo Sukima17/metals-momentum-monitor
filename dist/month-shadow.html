@@ -5,7 +5,7 @@
 <label>账本口径 <select id="mode"><option value="strict">严格前向 · 冻结单与同期报价</option><option value="indicative">历史日开盘参考 · 非前向成交</option></select></label>
 <label>账户 <select id="account"></select></label><label>信号 <select id="side"><option value="model">剔除跳空</option><option value="control">未调整信号对照</option></select></label><p id="status" aria-live="polite">载入数据…</p><p id="notice" class="note"></p></header>
 <section><h2>实际持仓与冻结计划</h2><div class="cards" id="metrics"></div><div class="wrap" id="positions"></div></section>
-<section><h2>移仓登记</h2><p>移仓 ≠ 改方向。旧、新腿分开留痕；两腿未同时满足条件，保留旧仓。收盘止损优先，必要时只退出旧仓。</p><div class="wrap" id="rolls"></div>
+<section><h2>移仓登记</h2><p><b>移仓怎样计入盈亏？</b>平旧和开新各收万 1.2 手续费、各计 1 跳滑点，成交后计入净盈亏，不重复扣。新旧月价差本身不是收益。待移仓时仍按旧月盯市，不预扣费。</p><p>两腿未同时满足条件，保留旧仓。收盘止损优先，必要时只退出旧仓。</p><div class="wrap" id="rolls"></div>
 <details><summary>查看历史待执行 / 待移仓记录</summary><div class="wrap" id="waits"></div></details></section>
 <section><h2>可核验的三项盈亏差</h2><div class="cards" id="bridge"></div><p class="eyebrow">人民币。以同一份事前选月履历构造未调整参考账，不把它冒充原网站的新浪主连业绩。先固定原指令改成交口径，再切换信号和止损。未成交不显示零收益。</p></section>
 <section><h2>成交与止损明细</h2><div class="wrap" id="fills"></div><details><summary>收盘止损触发记录</summary><div class="wrap" id="stops"></div></details></section>
