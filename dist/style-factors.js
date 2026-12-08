@@ -16,6 +16,10 @@
   const adjacent=(r,d)=>!!r && !!d && (!Object.hasOwn(r,'prior') || r.prior===d);
   const fmt=(v)=>finite(v) ? (v>0?'+':'')+Number(v.toFixed(3)).toString() : '—';
   const ratio=v=>finite(v)?Number(v.toFixed(4)).toString()+' 倍':'缺样本';
+  function tailCrossing(before,now){
+    if(!finite(before)||!finite(now)||(before>=tailCut)===(now>=tailCut))return '';
+    return now>=tailCut?'升至增强线（1.20 倍）或以上':'回落到增强线（1.20 倍）以下';
+  }
   const values=(r,dir)=>factors.map(f=>{const v=f.read(r);return finite(v)?dir*v:null;});
   const names=(items)=>items.map(f=>f.name).join(' + ');
   const active=v=>factors.filter((f,i)=>finite(v[i]) && v[i]>=f.cut);
@@ -37,8 +41,8 @@
     }
     for(const [key,name] of [['up','上行'],['down','下行']]){
       const a=old?.[key]?.[0], b=r[key]?.[0];
-      if(ok && finite(a) && finite(b) && (a>=tailCut)!==(b>=tailCut))
-        tails.push(name+'尾部'+(b>=tailCut?'增强':'退出增强')+'（'+ratio(a)+' → '+ratio(b)+'）');
+      const crossing=ok && tailCrossing(a,b);
+      if(crossing)tails.push(name+'尾部'+crossing+'：'+ratio(a)+' → '+ratio(b));
     }
     let event='';
     if(entered.length && left.length && complete){
@@ -78,5 +82,5 @@
     const n=document.createElement(tag); if(cls)n.className=cls;
     if(text!=null)n.textContent=text;return n;
   }
-  window.StyleFactors={data,dates,factors,tailCut,rows,find,previous,adjacent,fmt,ratio,values,active,describe,compare,tailName,tailPhase,drift,controls,url,el,params};
+  window.StyleFactors={data,dates,factors,tailCut,rows,find,previous,adjacent,fmt,ratio,tailCrossing,values,active,describe,compare,tailName,tailPhase,drift,controls,url,el,params};
 })();

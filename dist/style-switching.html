@@ -6,14 +6,14 @@
   <meta name="color-scheme" content="light">
   <title>风格切换 · 商品动量模型</title>
   <link rel="stylesheet" href="styles.css?v=pgm-watch-1">
-  <link rel="stylesheet" href="style-matrices.css?v=style-close-1">
+  <link rel="stylesheet" href="style-matrices.css?v=tail-direction-2">
   <link rel="stylesheet" href="style-board.css?v=close-style-columns-2">
   <script defer src="style-observations.js?v=style-close-1"></script>
-  <script defer src="style-factors.js?v=style-close-1"></script>
+  <script defer src="style-factors.js?v=tail-reading-1"></script>
   <script defer src="style-model-closes.js?v=style-close-1"></script>
   <script defer src="style-decisions.js?v=close-style-columns-2"></script>
-  <script defer src="style-board.js?v=close-style-columns-2"></script>
-  <script defer src="style-matrices.js?v=style-close-1"></script>
+  <script defer src="style-board.js?v=tail-direction-2"></script>
+  <script defer src="style-matrices.js?v=tail-direction-2"></script>
 </head>
 <body class="style-page">
   <main>
@@ -25,6 +25,7 @@
       <nav class="sb-links"><a href="#decisions">收盘判断</a><a href="#stage">品种阶段</a><a href="#carry-convexity">Carry × 上下行尾部</a><a href="#daily-switches">全品种排序</a><a href="#holding">检查我的持仓</a><a href="#analysis-cards">分析卡</a><a href="#style-guide">指标定义</a></nav>
       <section id="decisions" aria-labelledby="decisionTitle">
         <div class="sb-toolbar"><div><h2 id="decisionTitle">全品种收盘判断</h2><p id="decisionChanges" class="sb-sign-guide" aria-live="polite"></p><p id="decisionCoverage" class="sb-foot"></p></div></div>
+        <p class="tail-table-key"><b>下行尾部怎么看？</b> 看近期五日大跌超出通常波幅的部分。平均超出幅度达到历史基准的 1.20 倍就标为增强；从线上回到线下，就是原来的“退出增强”。开仓和平仓另看模型条件。<a href="#carry-convexity">看图解 ↓</a></p>
         <div class="sb-scroll"><table class="decision-table"><thead><tr>
           <th scope="col">品种</th><th scope="col">模型方向 / 转向</th><th scope="col">开仓条件</th><th scope="col">最大反向证据 / 观望原因</th>
           <th scope="col">当前固定风格</th><th scope="col">风格变化（较前收盘）</th><th scope="col">上行尾部</th><th scope="col">下行尾部</th>
@@ -43,12 +44,19 @@
         <p id="stageEvidence" class="stage-evidence"></p>
       </section>
       <section id="carry-convexity" class="sm-card stage-map" aria-labelledby="tailTitle">
-        <header><div><h2 id="tailTitle">Carry × 上下行尾部</h2><p>横轴固定为有符号月差分位，+75 起计入多头 Carry 象限，负分位偏向空头。纵轴显示所选一翼的尾部倍数。</p></div>
-          <div class="sm-controls"><label>图中显示<select id="smWing"><option value="up">上行尾部</option><option value="down">下行尾部</option></select></label></div></header>
-        <div class="sm-layout"><div><div class="sm-plot" id="smCarry"></div><p class="stage-key">○ 前收盘　● 当日收盘　粗箭头为跨象限，细箭头为象限内移动。点击品种可联动本页。</p></div><aside class="sm-reading" id="smCarryNote" aria-live="polite"></aside></div>
+        <header><div><h2 id="tailTitle">Carry × 上下行尾部</h2><p>每个点是一个品种。先选想看的方向，再看点有多高。</p></div>
+          <fieldset id="smWing" class="tail-choice"><legend>纵轴看哪边？</legend>
+            <label><input type="radio" name="tailWing" value="up" checked>看大涨</label>
+            <label><input type="radio" name="tailWing" value="down">看大跌</label>
+          </fieldset></header>
+        <div class="tail-axes">
+          <p><b>横着看月差</b>　近月比次月贵时，卖近月、换入较便宜的次月对多头有利。竖线右侧（含 +75）代表近月升水且月差幅度处于历史较高水平。左侧也包括升水较小的品种；负值表示近月更便宜。</p>
+          <p aria-live="polite"><b id="tailHeightTitle"></b><br><span id="tailHeightExample"></span></p>
+        </div>
+        <div class="sm-layout"><div><div class="sm-plot" id="smCarry"></div><p class="stage-key">○ 前收盘　● 当日收盘。箭头从前收盘指向当日收盘，粗箭头表示跨过分界线。纵轴回顾已经发生的行情；判断后市方向请看上方的「模型方向」。</p></div><aside class="sm-reading" id="smCarryNote" aria-live="polite"></aside></div>
         <div id="smCarryMiss" class="sm-missing"></div>
         <details class="stage-events"><summary>查看所选翼的当日象限切换</summary><p id="smComparison"></p><div id="smEvents"></div><details id="smCoverage"><summary id="smSwitchCoverage"></summary><div id="smGaps"></div></details></details>
-        <p class="stage-source">尾部倍数是近 24 期相对前 120 期的单侧平均超幅。1.20 倍为增强门槛。它描述期货历史价格，期权凸性与成本仍按具体合约核验。</p>
+        <p class="stage-source">每期为 5 个交易日，以此前 120 期绝对涨跌幅的中位数作为通常波幅。每期只计所选方向超出的部分，其余记零。近 24 期平均超幅除以前 120 期平均超幅，就是尾部倍数。它描述已经发生的行情。<a href="?styleDate=2026-12-07&amp;id=zinc&amp;wing=down#carry-convexity">用 12 月 7 日沪锌看一次实际变化</a></p>
       </section>
       <section id="daily-switches" aria-labelledby="sbTitle">
         <div class="sb-toolbar"><div><h2 id="sbTitle">全品种风格与去向</h2><p id="sbSummary" class="sm-intro" aria-live="polite"></p></div>

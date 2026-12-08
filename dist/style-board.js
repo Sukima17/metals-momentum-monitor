@@ -12,7 +12,7 @@
   for(const r of F.rows(date.value))choice.add(new Option(r.name+' · '+r.symbol,r.id));
   const requested=F.params.get('id') || (location.hash.startsWith('#card-')?location.hash.slice(6):'copper');
   if(F.find(date.value,requested))choice.value=requested;
-  wing.value=F.params.get('wing')==='down'?'down':'up';
+  if(F.params.get('wing')==='down')wing.querySelector('[value="down"]').checked=true;
 
   function selectFrom(id,anchor){
     const a=link(anchor==='card'?'品种分析卡':'查看阶段','#'+(anchor==='card'?'card-'+id:anchor));
@@ -60,7 +60,7 @@
     return checks.join(' ');
   }
   function describeStage(item,day,dir){
-    const {r,before,v}=item, prev=F.previous(day), old=F.find(prev,r.id), key=wing.value;
+    const {r,before,v}=item, prev=F.previous(day), old=F.find(prev,r.id), key=wing.querySelector(':checked').value;
     const tailLabel=key==='up'?'上行':'下行';
     get('stageTitle').textContent=r.name+' · 当前阶段';
     get('stageCard').href='#card-'+r.id;
@@ -128,7 +128,7 @@
     const head=el('header'), title=el('h3','',r.name);
     title.append(el('small','',r.symbol)); head.append(title,el('span','sb-state',D.phase(v)));box.append(head);
     const line=(key,content)=>{const p=el('p');p.append(el('b','',key+'　'),content);box.append(p);};
-    const prev=F.previous(day), old=F.find(prev,r.id), key=wing.value;
+    const prev=F.previous(day), old=F.find(prev,r.id), key=wing.querySelector(':checked').value;
     const present=F.tailPhase(r,dir,key), prior=F.tailPhase(old,dir,key);
     if(item.ok && present && prior){
       const move=(a,b)=>b>a?'↑':b<a?'↓':'→';
@@ -211,9 +211,16 @@
         change.append(el('small','',item.complete?D.phase(item.before)+' → '+D.phase(v):'仅列可比项'));
         change.append(el('small','',item.evidence.join('；')));
       }
+      const priorRow=item.ok?F.find(prev,r.id):null;
       for(const wingKey of ['up','down']){
         const x=r[wingKey]?.[0],cell=tr.insertCell();cell.dataset.wing=wingKey==='up'?'上行':'下行';cell.append(el('b','',ratio(x)));
-        if(Number.isFinite(x))cell.append(el('small','',x>=F.tailCut?'增强':'未增强'));
+        const prior=priorRow?.[wingKey]?.[0],crossing=F.tailCrossing(prior,x);
+        if(crossing){
+          const target=new URLSearchParams({styleDate:day,id:r.id,wing:wingKey});
+          const detail=el('small');detail.append(link(crossing,'?'+target+'#carry-convexity'));
+          cell.append(detail,el('small','','前收盘 '+ratio(prior)));
+        }
+        else if(Number.isFinite(x))cell.append(el('small','',x>=F.tailCut?'达到增强线':'低于增强线'));
       }
       if(m){counts.known++;counts[m.side>0?'long':m.side<0?'short':'wait']++;if(m.ready)counts.ready++;if(old)counts.paired++;}
       body.append(tr);
@@ -295,7 +302,7 @@
   for(const c of [date,choice,wing])c.addEventListener('change',()=>{
     const address=new URL(location.href);
     if(c===date || address.searchParams.has('styleDate'))address.searchParams.set('styleDate',date.value);
-    address.searchParams.delete('styleSide');address.searchParams.set('id',choice.value);address.searchParams.set('wing',wing.value);
+    address.searchParams.delete('styleSide');address.searchParams.set('id',choice.value);address.searchParams.set('wing',wing.querySelector(':checked').value);
     history.replaceState(null,'',address);
     render();
   });
