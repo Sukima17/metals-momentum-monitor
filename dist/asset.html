@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="operation-review.css?v=ac-1">
   <link rel="stylesheet" href="trade-chart.css?v=fills1">
   <link rel="stylesheet" href="style-board.css?v=style-close-1">
+  <link rel="stylesheet" href="reader.css?v=overview1">
 </head>
 <body>
   <main class="asset-page">
@@ -75,7 +76,8 @@
       <div class="section-head"><div><p class="eyebrow">PAPER ACCOUNT · MARGIN & STOP</p><h2>单品种模拟盘 · 止损与收益轨迹</h2></div><span id="assetPaperAsOf" class="scope-note">等待账本</span></div>
       <div id="assetPaperMetrics" class="asset-paper-metrics"></div>
       <div id="assetPaperSpark" class="spark-wrap asset-paper-spark"></div>
-      <div class="table-scroll"><table class="paper-history-table"><thead><tr><th>确认日</th><th>方向 / 手数</th><th>结算价</th><th>当日盈亏</th><th>当日收益率</th><th>历史累计盈亏</th><th>累计收益率</th><th>事件</th></tr></thead><tbody id="assetPaperHistoryRows"></tbody></table></div>
+      <div class="reader-tablebar"><span>逐品种模拟盘历史记录 · 表内上下滑动</span><button type="button" data-expand="soloScroll" aria-controls="soloScroll" aria-expanded="false">展开全表</button></div>
+      <div id="soloScroll" class="table-scroll reader-scroll" tabindex="0" role="region" aria-label="逐品种模拟盘历史记录"><table class="paper-history-table"><thead><tr><th>确认日</th><th>方向 / 手数</th><th>盯市价</th><th>当日盈亏</th><th>当日收益率</th><th>历史累计盈亏</th><th>累计收益率</th><th>事件</th></tr></thead><tbody id="assetPaperHistoryRows"></tbody></table></div>
       <p id="assetPaperNote" class="panel-note"></p>
     </section>
 
@@ -104,7 +106,8 @@
   <script src="style-observations.js?v=style-close-1"></script>
   <script src="style-factors.js?v=style-close-1"></script>
   <script src="style-trajectory.js?v=style-close-1"></script>
-  <script src="asset.js?v=paper-statement-1"></script>
+  <script src="reader-scroll.js?v=overview1"></script>
+  <script src="asset.js?v=overview1"></script>
   <script src="copper-option-data.js"></script>
   <script src="copper-option-close.js"></script>
   <script src="copper-options.js"></script>

@@ -18,13 +18,14 @@
     openStyleBookmark();
     window.addEventListener('hashchange', openStyleBookmark);
   </script>
+  <link rel="stylesheet" href="reader.css?v=overview1">
 </head>
 <body>
   <aside class="rail">
     <div class="brand"><span class="brand-mark">M</span><div><b>商品动量模型</b><small>COMMODITY MOMENTUM MODEL</small></div></div>
     <nav aria-label="主导航">
       <button class="nav-item active" data-scroll="overview"><span>01</span> 总览</button>
-      <button class="nav-item" data-scroll="operation"><span>02</span> 操作总结</button>
+      <button class="nav-item" data-scroll="operation"><span>02</span> 操作总览</button>
       <button class="nav-item" data-scroll="opportunities"><span>03</span> 交易机会</button>
       <button class="nav-item" data-scroll="capital"><span>04</span> 资金流向</button>
       <button class="nav-item" data-scroll="changes"><span>05</span> 信号变化</button>
@@ -56,21 +57,13 @@
     <section id="majorAlert" class="major-alert" hidden aria-live="assertive"></section>
 
     <section class="panel operation-panel" id="operation">
-      <div class="section-head op-heading"><div><p class="eyebrow">SIGNAL REVIEW</p><h2>操作总结</h2></div><span id="operationDate" class="op-date"></span></div>
-      <div class="or-switch" role="group" aria-label="选择操作总结视图"><button type="button" data-operation-view="A" aria-pressed="true">A · 核验清单</button><button type="button" data-operation-view="C" aria-pressed="false">C · 方法与持仓对照</button></div>
-      <p class="panel-note" id="orContext"></p>
-      <div class="op-toolbar"><div><label><span class="op-sr">筛选品种</span><select id="operationFilter"><option value="all">全部品种</option><option value="shared">明确共用依据</option><option value="partial">部分重合</option><option value="none">无达标方法</option><option value="scope">择优候选池</option><option value="ready">研究条件已满足</option><option value="alert">盘面观察已触发</option><option value="unavailable">盘面观察待核</option></select></label><span id="operationCount" aria-live="polite"></span></div><button type="button" id="operationToggle" aria-controls="operationRows">展开全部核验</button></div>
-      <div class="op-toolbar"><label>异动观察 <select id="moveWatchFilter"><option value="all">全部观察状态</option><option value="setup">只看蓄势临界</option><option value="move">只看当日已触及</option><option value="unknown">只看数据待核</option></select></label></div>
-      <div class="op-ledger">
-        <div id="operationRows"></div>
-      </div>
-      <details class="audit-guide"><summary>四项核验与非投票观察：查看规则和开源依据</summary>
-        <p><b>异动观察独立于交易。</b>蓄势看确认日K：20日布林带宽处于此前120日最低20%，且收盘在前20日高低区间内、距边界不足1个ATR14。日内任一侧触及同一分月前收的±5%即记录；盘中读数与确认收盘分开。两项均不参与多空票、开平仓或仓位。</p>
-        <p><b>① 技术方向与强度　② 适配方法当前目标　③ 中期趋势确认。</b>确认日线四因子结合周线、小时线时，只有明确多／空才达到开仓强度。最近一年达标方法的目标和20日风险调整趋势（≥ +0.25 或 ≤ −0.25）都须同向。三项可能使用相同价格数据，不是三个独立信号；同向延续也不是每天重新开仓。</p>
-        <p><b>④ 波动仓位。</b>用 ATR 相对价格的分位及跃升幅度缩放基准目标，×0.35 是基准目标的35%，不是占账户权益35%。退出计划和真实模拟持仓另见<a href="#opportunities">开仓与止损计划</a>；操作总结不改写模拟账本。</p>
-        <p><b>⑤ PPO 柱动能　⑥ 布林 %B × 品种总持仓。</b>同向 PPO 下看近三根确认日柱是否连续减速；收盘在带外且可比品种总持仓较五个交易日前增加，才提示带外增仓。没有分组多空持仓，不能判断哪边拥挤。近月月差和价格×总持仓是背景资料，不再计票。</p>
-        <p>策略对照：<a href="https://github.com/vnpy/vnpy_ctastrategy/blob/7a8768de9784dda35a7b261a7ade1dbfbff50919/vnpy_ctastrategy/strategies/double_ma_strategy.py#L76-L99">vn.py 双均线（交叉与方向不同）</a> · <a href="https://github.com/vnpy/vnpy_ctastrategy/blob/7a8768de9784dda35a7b261a7ade1dbfbff50919/vnpy_ctastrategy/strategies/boll_channel_strategy.py#L90-L124">vn.py 布林通道（突破与退出分开）</a> · <a href="https://github.com/pst-group/pysystemtrade/blob/bbf5cf823e16be1cca27493a94099eb8cf33f6e7/systems/positionsizing.py#L195-L208">pysystemtrade（按波动缩放）</a>。六项的组合和阈值是本模型的研究规则，并非上述项目的原版策略或收益结论。</p>
-      </details>
+      <div class="section-head"><div><p class="eyebrow">CLOSE REVIEW</p><h2>操作总览</h2></div><span id="operationDate" class="scope-note"></span></div>
+      <p class="panel-note">先看收盘研究结论，再看依据。实际持仓单列；研究结论不是订单。</p>
+      <div class="rd-tools"><div class="or-switch" role="group" aria-label="总览视图"><button type="button" data-operation-view="A" aria-pressed="true">A · 结论清单</button><button type="button" data-operation-view="C" aria-pressed="false">C · 方法与持仓对照</button></div>
+      <label>结论 <select id="rdAction"><option>全部</option><option>顺势做多</option><option>顺势做空</option><option>观察偏多</option><option>观察偏空</option><option>观望</option><option>待核</option></select></label>
+      <label>品种 <select id="rdAsset"></select></label><label>观察取数 <select id="rdLane"><option value="main">主连</option><option value="month">分月衔接</option></select></label></div>
+      <p id="operationCount" aria-live="polite"></p><div id="operationRows"></div>
+      <details class="audit-guide"><summary>研究结论怎么读？</summary><p>唯一方向来自当日确认收盘的达标适配方法，剔除重复的20日风险调整趋势，保留其余方法原排名。无合格方法或方法给零均为观望，原因分开列示。</p><p>“顺势”表示方法与日线四因子同向，风险趋势支持，且仓位可用；否则列“观察偏多／偏空”。四因子是触发信号，不是第二张方向票。风险趋势 |Q| ≤ 0.25 为不足；波动百分比是相对基准仓位，不是保证金占比。</p><p>固定多周期趋势将突破（FDT、布林＋CCI各半）、EWMAC、TSMOM三个家族等权；±50为方向线。近一年至少8笔完整往返、扣费收益和Sharpe均为正，才标适配通过。它只作观察，不影响研究结论、下期目标或成交。主连取数可能受换月跳空影响；分月衔接缺同日数据时显示待核。模拟盘仍按原规则收盘确认、下一可交易时段用具体分月执行。</p></details>
     </section>
 
     <section class="panel opportunity-panel" id="opportunities">
@@ -106,7 +99,8 @@
     <section class="panel trend-quality-panel" id="trendQuality">
       <div class="section-head"><div><p class="eyebrow">RISK-ADJUSTED TREND QUALITY</p><h2>风险调整后趋势排名</h2></div><span id="trendQualityTime" class="scope-note">等待计算</span></div>
       <div id="qualityTrendChips" class="quality-trend-chips"></div>
-      <div class="table-scroll"><table class="trend-quality-table"><thead><tr><th>排名</th><th>品种</th><th>方向</th><th>20日收益</th><th>20日波动</th><th>风险调整趋势</th><th>3日收益</th><th>噪音比率</th><th>趋势质量</th></tr></thead><tbody id="trendQualityRows"></tbody></table></div>
+      <div class="reader-tablebar"><span>风险调整后趋势排名 · 表内上下滑动</span><button type="button" data-expand="trendScroll" aria-controls="trendScroll" aria-expanded="false">展开全表</button></div>
+      <div id="trendScroll" class="table-scroll reader-scroll" tabindex="0" role="region" aria-label="风险调整后趋势排名"><table class="trend-quality-table"><thead><tr><th>排名</th><th>品种</th><th>方向</th><th>20日收益</th><th>20日波动</th><th>风险调整趋势</th><th>3日收益</th><th>噪音比率</th><th>趋势质量</th></tr></thead><tbody id="trendQualityRows"></tbody></table></div>
       <p id="trendQualityNote" class="panel-note"></p>
     </section>
 
@@ -128,6 +122,9 @@
         <div class="margin-explainer"><b>资金口径</b><span>名义敞口 = 价格 × 合约乘数 × 手数</span><span>模拟保证金 = 名义敞口 × 模拟保证金率</span><span>止损风险 = 距止损点数 × 合约乘数 × 手数</span><small>保证金率沿用模拟假设；分月阶段按持仓合约收盘核算，不拿主连盘中价估值。</small></div>
         <div class="table-scroll"><table class="position-table individual-position-table"><thead><tr><th>品种</th><th>方向 / 手数</th><th>止损情况</th><th>持仓浮盈亏</th><th>今日盯市</th><th>历史累计收益</th><th>账户权益</th><th>保证金占用</th><th>名义敞口</th><th>最大回撤</th><th>下期方向 / 手数</th><th>方向依据</th></tr></thead><tbody id="individualPaperRows"></tbody></table></div>
         <h3 class="subsection-title">最近换向 / 再平衡</h3><div id="individualChangeLog" class="change-log"></div>
+        <section aria-labelledby="rdSoloTitle" class="rd-solo"><h3 id="rdSoloTitle" class="subsection-title">逐品种模拟盘 · 历史记录</h3><label>查看品种 <select id="rdAccount"></select></label> <a id="rdAccountLink" class="research-link">品种研究与完整权益曲线 →</a>
+        <div class="reader-tablebar"><span id="rdSoloCount">确认日盯市记录 · 表内上下滑动</span><button type="button" data-expand="homeSoloScroll" aria-controls="homeSoloScroll" aria-expanded="false">展开全表</button></div>
+        <div id="homeSoloScroll" class="table-scroll reader-scroll" tabindex="0" role="region" aria-label="逐品种模拟盘历史记录"><table class="paper-history-table"><thead><tr><th>确认日</th><th>方向 / 手数</th><th>盯市价</th><th>当日盈亏</th><th>当日收益率</th><th>历史累计盈亏</th><th>累计收益率</th><th>事件</th></tr></thead><tbody id="rdHistory"></tbody></table></div></section>
         <details class="ar-rules"><summary>逐品种移仓记录</summary><div id="individualRollLog"></div></details>
       </div>
       <div id="allocationPaperPanel" class="paper-tab-panel" hidden>
@@ -156,7 +153,8 @@
         <div class="table-scroll"><table class="position-table allocation-position-table"><thead><tr><th>品种</th><th>当前 / 下期操作</th><th>当前手数</th><th>止损状态</th><th>止损日期</th><th>持仓浮盈亏</th><th>归因历史盈亏</th><th>保证金占用</th><th>名义敞口</th><th>波动 / 趋势</th><th>入场 / 最新</th><th>操作依据</th></tr></thead><tbody id="paperPositionRows"></tbody></table></div>
         <h3 class="subsection-title">组合权益与历史收益</h3>
         <div id="allocationEquitySpark" class="spark-wrap allocation-equity-spark"></div>
-        <div class="table-scroll"><table class="paper-history-table"><thead><tr><th>确认日</th><th>组合权益</th><th>当日盈亏</th><th>当日收益率</th><th>历史累计盈亏</th><th>累计收益率</th><th>回撤</th><th>交易成本</th></tr></thead><tbody id="allocationHistoryRows"></tbody></table></div>
+        <div class="reader-tablebar"><span>择优组合权益历史 · 表内上下滑动</span><button type="button" data-expand="equityScroll" aria-controls="equityScroll" aria-expanded="false">展开全表</button></div>
+      <div id="equityScroll" class="table-scroll reader-scroll" tabindex="0" role="region" aria-label="择优组合权益历史"><table class="paper-history-table"><thead><tr><th>确认日</th><th>组合权益</th><th>当日盈亏</th><th>当日收益率</th><th>历史累计盈亏</th><th>累计收益率</th><th>回撤</th><th>交易成本</th></tr></thead><tbody id="allocationHistoryRows"></tbody></table></div>
         <h3 class="subsection-title">止损触发记录</h3><div id="allocationStopLog" class="change-log"></div>
         <h3 class="subsection-title">最近开仓 / 平仓 / 换向</h3>
         <div id="paperChangeLog" class="change-log"></div><p id="paperNote" class="panel-note"></p>
@@ -180,7 +178,8 @@
   <script src="allocation-review.js?v=restore-paper-tabs-1"></script>
   <script src="trade-levels.js?v=official-month-1"></script>
   <script src="method-observation.js?v=20261207"></script>
-  <script src="operation-review.js?v=direct-risk-ppo-2"></script>
-  <script src="app.js?v=restore-paper-tabs-1"></script>
+  <script src="overview-ui.js?v=overview1"></script>
+  <script src="reader-scroll.js?v=overview1"></script>
+  <script src="app.js?v=overview1"></script>
 </body>
 </html>

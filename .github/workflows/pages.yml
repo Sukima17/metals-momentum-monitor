@@ -152,6 +152,12 @@ jobs:
             node tools/month_vault.cjs unpack .month-report
             python paper_statement.py --archive .month-report/archive
           fi
+      - name: Open only the research warmup outside the published directory
+        env:
+          OVERVIEW_WARMUP_KEY: ${{ secrets.OVERVIEW_WARMUP_KEY_V1 }}
+        run: node tools/overview_warmup.cjs open
+      - name: Build read-only operation overview from the final confirmed snapshot
+        run: python overview_reader.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
