@@ -1,4 +1,4 @@
-"""Pure website projection. Read confirmed bars. Only write overview-close.json; no account imports."""
+"""Read-only website projection. Its sole output is overview-close.json."""
 import argparse, gzip, json, math, statistics
 from datetime import date, timedelta
 from pathlib import Path
@@ -35,17 +35,20 @@ def main_bars(seed, asset, rawdir):
     append(tail,'date')
     return [kept[t] for t in sorted(kept)]
 
-def fixed(bars,tick,d):
+def consensus(bars,tick,d):
     need(len(bars)>=205 and bars[-1]['datetime']==d,'预热或同日收盘不足')
-    boll=rb._make_bollinger_cci_signal(); z=[]
+    boll=rb._make_bollinger_cci_signal(); sides=[]
     for i in range(len(bars)):
         b=boll(bars,i) if i>=60 else 0
-        u=(rb._fdt_channel_baseline(bars,i)+b+2*rb._ewmac_ensemble(bars,i)+2*rb._tsmom_ensemble(bars,i)) if i>=200 else 0
-        z.append((int(u>=3)-int(u<=-3),u))
-    fit=rb.run_strategy(bars,lambda bs,i:z[i][0],tick,'daily',.00012,1,200,floor(d))
+        if i<200:
+            sides.append(0)
+            continue
+        votes=[rb._fdt_channel_baseline(bars,i),b,rb._ewmac_ensemble(bars,i),rb._tsmom_ensemble(bars,i)]
+        need(all(type(x) is int and x in (-1,0,1) for x in votes),'四票不完整')
+        sides.append(int(votes.count(1)>=3)-int(votes.count(-1)>=3))
+    fit=rb.run_strategy(bars,lambda bs,i:sides[i],tick,'daily',.00012,1,200,floor(d))
     n,ret,sh=fit['trades'],fit['net_return_pct'],fit['sharpe']
-    tests=[(n>=8,f'{n} 笔完整往返 '+('≥ 8' if n>=8 else '< 8')),(ret>0,f'扣费收益 {ret:+.2f}%'),(sh>0,f'Sharpe {sh:+.3f}')]
-    return dict(date=d,score=100*z[-1][1]/6,side=z[-1][0],passed=all(t for t,_ in tests),reasons=[s for t,s in tests if not t] or [s for t,s in tests])
+    return dict(date=d,votes=votes,fit=dict(n=n,ret=ret,sh=sh,passed=n>=8 and ret>0 and sh>0))
 
 def selected_side(c,bs,tick,d):
     if not c:return None
@@ -101,22 +104,37 @@ def month_bars(seed,base,day,main,report,evidence):
         raw.append(dict(datetime=d,**{k:leg[k]*scale for k in KEYS}))
     return raw,scale
 
-def build(site,evidence,report,rawdir):
+def build(site,evidence,report,rawdir,checkpoints=None):
     market=read(site/'latest.json')
     seed=json.loads(gzip.decompress((ROOT/'state/overview-history-v1.json.gz').read_bytes()))
     monthly=read(report) if report.is_file() else {}
+    from overview_tickets import verified_tickets
+    official={}
+    try:
+        official=verified_tickets(site,market,monthly,evidence,checkpoints or evidence.parent/'official/checkpoints')
+    except (*UNKNOWN,OSError) as err:
+        print('Official direction unavailable (no fallback to main-contract or holdings):',err)
+    legacy=site/'paper-history-legacy.json'
+    old={p['asset_id']:p.get('executed_plan') for p in read(legacy).get('positions',[])} if legacy.is_file() else {}
     rows={}
     for a in market['assets']:
         i=a['id'];d=a.get('daily_date');r=rows[i]=dict(date=d)
+        if i in official and official[i]['date']==d:r['official']=official[i]
+        if old.get(i):
+            f=old[i]
+            r['legacy_plan']={'signal_date':f.get('signal_date'),'reason':f.get('reason'),'sizing_basis':{'method':(f.get('sizing_basis') or {}).get('method')}}
         try:
             need(d and a.get('status')!='missing','缺确认日数据')
             bs=main_bars(seed['main'][i],a,rawdir)
-            r.update(describe(a,bs));r['main']=fixed(bs,a['tick'],d)
         except (*UNKNOWN,OSError) as err:r['error']=str(err);continue
+        try:r.update(describe(a,bs))
+        except (*UNKNOWN,OSError) as err:r['error']=str(err)
+        try:r['main']=consensus(bs,a['tick'],d)
+        except (*UNKNOWN,OSError) as err:r['main_error']=str(err)
         try:
             need(i in seed['month'],'候选池外，无分月核验数据')
             bars,scale=month_bars(seed['month'][i],seed['day'],d,bs,monthly,evidence)
-            r['month']=fixed(bars,a['tick']*scale,d)
+            r['month']=consensus(bars,a['tick']*scale,d)
         except (*UNKNOWN,OSError) as err:r['month_error']=str(err)
     (site/'overview-close.json').write_text(json.dumps(dict(snapshot=market['generated_at'],rows=rows),ensure_ascii=False,separators=(',',':'),allow_nan=False),encoding='utf8')
     print('Research only:',len(rows),'assets;',sum('main' in r for r in rows.values()),'main;',sum('month' in r for r in rows.values()),'month')

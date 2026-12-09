@@ -64,6 +64,8 @@ jobs:
         run: node tools/overview_warmup.cjs open
       - name: Overlay approved presentation files and verify unchanged payloads
         if: ${{ !inputs.cards_only }}
+        env:
+          MONTH_SHADOW_EVIDENCE: ${{ github.workspace }}/.month-report/evidence
         run: python tools/publish_overview.py site
       - name: Publish reviewed compact cards without running research or accounts
         if: ${{ inputs.cards_only }}

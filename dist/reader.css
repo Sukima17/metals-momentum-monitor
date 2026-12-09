@@ -27,3 +27,19 @@
 .mini-status,.mini-levels>div{display:flex;gap:2px 10px;flex-wrap:wrap}.mini-levels,.mini-empty{display:block;border-top:1px dashed #d6e3eb;margin-top:5px;padding-top:3px}.mini-levels span{white-space:nowrap}
 @media(max-width:610px){#opportunityCards{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}#opportunityCards .mini-card{padding:6px}.mini-status{flex-direction:column;gap:0}}
 @media(max-width:340px){#opportunityCards{grid-template-columns:1fr}}
+
+.rd-cells{grid-template-columns:1.07fr 1.24fr 1fr 1.18fr}
+#operation .rd-risk div{font-size:11px;color:#506a7a;line-height:1.65}#operation .rd-risk strong{color:#29485c;font-size:13px}
+#operation .rd-cons-toggle{font:inherit;text-align:left;cursor:pointer;align-content:center;align-self:stretch;width:100%;color:inherit;line-height:1.35}
+#operation .rd-cons-toggle:hover,#operation .rd-cons-toggle[aria-expanded=true]{background:#f1f8fc;border-color:#86b5d0}
+.rd-cons-toggle:focus-visible{outline:2px solid #1c729c;outline-offset:2px}
+.rd-cons-toggle .rd-chevron{float:right;color:#296784}.rd-major.long{color:#9d393c}.rd-major.short{color:#1c7059}
+.rd-ballots{background:#f4f9fc;border:1px solid #d5e5ef;border-radius:6px;padding:8px 12px;margin:7px 0}
+.rd-ballots[hidden]{display:none}.rd-ballot-head{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 12px;font-size:13px;color:#25475b}
+.rd-ballot-head small,.rd-ballots p{color:#536f80;font-size:11px}.rd-ballots p{margin:4px 0 0}
+.rd-ballot-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 14px;margin-top:4px}
+.rd-ballot-list div{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #d4e2e9;font-size:12px;color:#344f60;gap:4px;padding:3px 0}
+@media(max-width:700px){.rd-cells,.rd-ballot-list{grid-template-columns:repeat(2,minmax(0,1fr))}#operation .rd-cons-toggle{margin-top:5px}}
+@media(max-width:350px){.rd-ballot-list{grid-template-columns:1fr}}
+
+#operation .audit{margin-top:7px;border-top:1px solid #d6e5ed;padding:8px}#operation .audit h4{margin:9px 0 4px}#operation .oldbox{border:1px solid #d4e3ed;border-radius:6px;padding:7px}#operation .audit .or-details{display:block}#operation .audit .or-ident{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:5px}

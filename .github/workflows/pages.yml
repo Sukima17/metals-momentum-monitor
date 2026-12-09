@@ -157,6 +157,8 @@ jobs:
           OVERVIEW_WARMUP_KEY: ${{ secrets.OVERVIEW_WARMUP_KEY_V1 }}
         run: node tools/overview_warmup.cjs open
       - name: Build read-only operation overview from the final confirmed snapshot
+        env:
+          MONTH_SHADOW_EVIDENCE: ${{ github.workspace }}/.month-report/evidence
         run: python overview_reader.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
