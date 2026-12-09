@@ -18,7 +18,7 @@
     openStyleBookmark();
     window.addEventListener('hashchange', openStyleBookmark);
   </script>
-  <link rel="stylesheet" href="reader.css?v=overview1">
+  <link rel="stylesheet" href="reader.css?v=compact1209">
 </head>
 <body>
   <aside class="rail">
@@ -67,11 +67,11 @@
     </section>
 
     <section class="panel opportunity-panel" id="opportunities">
-      <div class="section-head"><div><p class="eyebrow">CONFIRMED CLOSE / NEXT OPEN</p><h2>交易机会 · 1,000 万元择优组合</h2></div><span id="opportunityTime" class="scope-note">等待确认日线</span></div>
+      <div class="section-head"><div><p class="eyebrow">CONFIRMED CLOSE / NEXT OPEN</p><h2>交易机会 · 简明卡片</h2></div><span id="opportunityTime" class="scope-note">等待确认日线</span></div>
       <div class="opportunity-toolbar"><div class="filters" role="group" aria-label="筛选交易机会"><button class="opportunity-filter active" data-opportunity-filter="all">全部</button><button class="opportunity-filter" data-opportunity-filter="held">组合实持</button><button class="opportunity-filter" data-opportunity-filter="flat">组合空仓</button><button class="opportunity-filter" data-opportunity-filter="outside">候选池外</button></div><span id="opportunityCount"></span></div>
-      <p class="panel-note">收盘确认计划 → 下一交易日按本品种开盘价模拟成交。日K未到保留待执行，只记一次。只有实持品种展示交易价位；盘中报价和技术观察不是成交。</p>
+      <p class="panel-note">进攻盘方向取已冻结计划，价位只属于进攻盘当前实持。择优组合只列状态与拟动作；“拟”不代表已成交。</p>
       <div id="opportunityCards" class="opportunity-cards" aria-live="polite"></div>
-      <p class="panel-note">价位只属于择优组合实持。2×ATR 跟踪止损以收盘确认、下期开盘退出；参考目标不自动止盈。实际成交、调仓原因和收益见<a href="#allocationReview">组合账本</a>。</p>
+      <p class="panel-note">主连报价不是成交价。止损以收盘确认，下期执行。参考目标为进攻盘入场顺向 1／2 倍 ATR，不自动止盈。承接旧仓使用可核实的旧账价位，不是分月挂单；缺依据显示“—”。实际成交、调仓原因和收益见<a href="#allocationReview">组合账本</a>。</p>
     </section>
 
     <section class="panel capital-panel" id="capital">
@@ -180,6 +180,6 @@
   <script src="method-observation.js?v=20261207"></script>
   <script src="overview-ui.js?v=overview1"></script>
   <script src="reader-scroll.js?v=overview1"></script>
-  <script src="app.js?v=overview1"></script>
+  <script src="app.js?v=compact1209"></script>
 </body>
 </html>

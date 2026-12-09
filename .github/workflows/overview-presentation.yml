@@ -1,5 +1,11 @@
 name: Publish reviewed overview (read-only)
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      cards_only:
+        description: Only replace compact opportunity HTML, JS and CSS in the live artifact
+        type: boolean
+        default: false
 permissions:
   actions: read
   contents: read
@@ -41,20 +47,33 @@ jobs:
             cmp "$RUNNER_TEMP/$f" "site/$f"
           done
       - uses: actions/checkout@v4
+        if: ${{ !inputs.cards_only }}
         with:
           ref: codex/month-shadow-data
           path: .month-report
           persist-credentials: false
       - name: Unpack market evidence in temporary checkout (read-only publication)
+        if: ${{ !inputs.cards_only }}
         env:
           MONTH_VAULT_KEY: ${{ secrets.MONTH_SHADOW_VAULT_V1 }}
         run: node tools/month_vault.cjs unpack .month-report
       - name: Open only the research warmup outside the published directory
+        if: ${{ !inputs.cards_only }}
         env:
           OVERVIEW_WARMUP_KEY: ${{ secrets.OVERVIEW_WARMUP_KEY_V1 }}
         run: node tools/overview_warmup.cjs open
       - name: Overlay approved presentation files and verify unchanged payloads
+        if: ${{ !inputs.cards_only }}
         run: python tools/publish_overview.py site
+      - name: Publish reviewed compact cards without running research or accounts
+        if: ${{ inputs.cards_only }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd site && find . -type f ! -path ./index.html ! -path ./app.js ! -path ./reader.css -print0 | sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/unchanged.sha256"
+          cp dist/index.html dist/app.js dist/reader.css site/
+          (cd site && sha256sum -c --quiet "$RUNNER_TEMP/unchanged.sha256")
+          echo "Unchanged artifact files: $(wc -l < "$RUNNER_TEMP/unchanged.sha256"); only index.html, app.js, reader.css overlaid." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

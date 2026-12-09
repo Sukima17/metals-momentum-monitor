@@ -72,20 +72,41 @@ function opportunityDiagnostics(asset) {
   </details>`;
 }
 
+// Read-only opportunity view: individual price levels and selective status have different owners.
+let archiveRows=null, archiveRequest=null, lastArchiveAttempt=0;
+function loadOpportunityArchive(){
+  if(archiveRows||archiveRequest||Date.now()-lastArchiveAttempt<60000)return;
+  lastArchiveAttempt=Date.now();
+  archiveRequest=fetch("paper-history-legacy.json",{cache:"no-cache"}).then(r=>{if(!r.ok)throw Error("archive");return r.json()}).then(b=>{
+    if(!Array.isArray(b.individual_forced?.accounts))throw Error("archive shape");
+    archiveRows={date:String(b.updated_at).slice(0,10),byId:new Map(b.individual_forced.accounts.map(x=>[x.asset_id,x]))};
+    if(state.data)renderOpportunities();
+  }).catch(()=>{}).finally(()=>{archiveRequest=null});
+}
 function renderOpportunities(){
-  const data=state.data;
-  const rows=data.assets.map(a=>({a,v:operationView(a),p:TradeLevels.plan(a,data)}));
+  const data=state.data,book=data.paper_trading,e=escapeHtml;
+  const rows=data.assets.map(a=>({a,p:TradeLevels.plan(a,data),own:book?.individual_forced?.accounts?.find(x=>x.asset_id===a.id),combo:book?.positions?.find(x=>x.asset_id===a.id)}));
+  if(rows.some(r=>r.own?.carry_unmapped))loadOpportunityArchive();
   const visible=rows.filter(r=>state.opportunityFilter==="all"||state.opportunityFilter===r.p.status);
-  document.querySelector("#opportunityTime").textContent="择优组合实持 "+rows.filter(r=>r.p.status==="held").length+" 个 · 账本 "+(data.paper_trading?.updated_at||"待核");
+  document.querySelector("#opportunityTime").textContent="择优组合实持 "+rows.filter(r=>r.p.status==="held").length+" 个 · 账本 "+(book?.updated_at||"待核");
   document.querySelector("#opportunityCount").textContent="显示 "+visible.length+" / "+rows.length+" 个品种";
-  const e=escapeHtml;
-  document.querySelector("#opportunityCards").innerHTML=visible.map(({a,v,p})=>{
-    const f=n=>fmt(n,a.decimals),q=TradeLevels.quote(a,data);
-    const block=l=>l?`<section class="oc-plan" aria-label="择优组合当前实持"><dl class="oc-levels"><div><dt>开仓价</dt><dd>${f(l.entry)}</dd></div><div><dt>收盘止损</dt><dd>${f(l.stop)}</dd></div><div><dt>参考目标一</dt><dd>${f(l.targets[0])}</dd></div><div><dt>参考目标二</dt><dd>${f(l.targets[1])}</dd></div></dl><small>止损状态 · ${e(l.note)}</small></section>`:(p.note?`<p class="panel-note">${e(p.note)}</p>`:"");
-    const label=e(p.label);
-    return `<article data-symbol="${e(a.symbol)}" class="opportunity-card ${p.status}"><div class="opportunity-card-head"><div><b>${researchName(a,a.name)}</b><small>${e(a.symbol)} · ${e(a.exchange)}</small></div><span class="opportunity-state">${label}</span></div>
-    <div class="oc-quote"><div><small>${e(q.label)}</small><strong>${f(q.value)}</strong> ${e(a.unit)}</div><small>${e(q.at)}<br>北京时间 · 主连</small></div>
-    ${block(p.primary)}<div class="oc-actions"><details class="opportunity-diagnostics"><summary>技术观察</summary><p>不代表组合开仓。确认日K ${e(a.daily_date||"—")} · ${e((v.conflicts||[]).join("；")||v.action)}</p>${p.primary?"<p>参考目标按开仓价顺向 1 / 2 倍确认日 ATR14 计算，不自动止盈；盘中触线不执行止损。</p>":""}</details><a href="asset.html?id=${encodeURIComponent(a.id)}#candles" aria-label="${e(a.name)}品种日K">品种日K →</a></div></article>`;
+  const sign=n=>n>0?'多':'空',integer=Number.isInteger,positive=n=>Number.isFinite(n)&&n>0;
+  document.querySelector("#opportunityCards").innerHTML=visible.map(({a,p,own,combo})=>{
+    const q=own?.signed_lots,t=own?.frozen_plan?.target_lots,c=combo?.signed_lots,n=combo?.frozen_plan?.target_lots;
+    const dir=integer(t)?(!t?'拟空仓':'做'+sign(t))+(t*q<0?' · 拟反手':q===0&&t?' · 待开':''):integer(q)&&q?'持'+sign(q)+' · 未冻结':'下期未冻结';
+    let status=p.status==='outside'?'池外':p.status==='unknown'||!integer(c)?'待核':c===0?'空仓':'持'+sign(c);
+    if(['held','flat'].includes(p.status)&&integer(n)&&n!==c)status+=' · 拟'+(!n?'平仓':!c?'开'+sign(n):c*n<0?'翻'+sign(n):(Math.abs(n)>Math.abs(c)?'加':'减')+sign(n));
+    const quote=TradeLevels.quote(a,data),fmtPrice=n=>positive(n)?n.toLocaleString('zh-CN',{maximumFractionDigits:Math.max(2,a.decimals||0)}):'—';
+    let levels='<small class="mini-empty">'+(q===0?'进攻盘当前空仓，无成交价位':'进攻盘持仓待核')+'</small>';
+    if(integer(q)&&q){
+      const carry=own.carry_unmapped===true,old=archiveRows?.byId.get(a.id),oldEntry=old?.book_entry_price??old?.entry_price;
+      const match=old&&old.symbol===own.symbol&&old.signed_lots===q&&positive(oldEntry)&&oldEntry===own.book_entry_price&&old.entry_time===own.entry_time;
+      const entry=(!carry&&own.contract||carry&&match)?own.book_entry_price:null,lv=a.risk_levels||{};
+      const atr=carry?(match&&lv.source_date===archiveRows.date&&lv.source_date===a.daily_date&&positive(lv.long_atr_stop)?(lv.entry_reference-lv.long_atr_stop)/2:null):own.contract_atr;
+      const target=k=>{if(!positive(entry)||!positive(atr)||!positive(a.tick))return null;const ticks=(entry+Math.sign(q)*k*atr)/a.tick;return Number(((q>0?Math.ceil(ticks-1e-8):Math.floor(ticks+1e-8))*a.tick).toFixed(8))};
+      levels='<div class="mini-levels"><small>'+sign(q)+'单 · '+e(carry?'承接旧仓':own.contract||'月份待核')+'</small><div><span>开仓 <b>'+fmtPrice(entry)+'</b></span><span>收盘止损 <b>'+fmtPrice(own.stop_price)+'</b></span></div><div><span>参考目标一 <b>'+fmtPrice(target(1))+'</b></span><span>目标二 <b>'+fmtPrice(target(2))+'</b></span></div></div>';
+    }
+    return '<article class="mini-card" data-symbol="'+e(a.symbol)+'"><header>'+researchName(a,a.name)+' <small>'+e(a.symbol)+'</small></header><div class="mini-quote" title="'+e(quote.at+' 北京时间 · '+quote.label+' · 主连')+'"><span>'+e(quote.label)+'</span> <b>'+fmtPrice(quote.value)+'</b> <small>'+e(a.unit)+'</small></div><div class="mini-status"><span>进攻盘 <b>'+e(dir)+'</b></span><span>择优组合 <b>'+e(status)+'</b></span></div>'+levels+'</article>';
   }).join("")||'<div class="empty-detail">此筛选暂无品种</div>';
 }
 function inAssetOrder(rows,chronological=false){
