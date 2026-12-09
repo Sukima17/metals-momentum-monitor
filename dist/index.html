@@ -18,7 +18,7 @@
     openStyleBookmark();
     window.addEventListener('hashchange', openStyleBookmark);
   </script>
-  <link rel="stylesheet" href="reader.css?v=four-votes1">
+  <link rel="stylesheet" href="reader.css?v=single-overview1">
 </head>
 <body>
   <aside class="rail">
@@ -58,8 +58,8 @@
 
     <section class="panel operation-panel" id="operation">
       <div class="section-head"><div><p class="eyebrow">CLOSE REVIEW</p><h2>操作总览</h2></div><span id="operationDate" class="scope-note"></span></div>
-      <p class="panel-note">先看大字研究结论。择优组合规则方向单列，实持按账本。默认 A 看结论，C 另列实际手数与下期冻结目标；两版结论相同。</p>
-      <div class="rd-tools"><div class="or-switch" role="group" aria-label="总览视图"><button type="button" data-operation-view="A" aria-pressed="true">A · 结论清单</button><button type="button" data-operation-view="C" aria-pressed="false">C · 方法与持仓对照</button></div>
+      <p class="panel-note">先看大字研究结论。择优组合规则方向单列，实持按账本。点品种下的「判断依据」可查实持手数和下期冻结目标。</p>
+      <div class="rd-tools">
       <label>结论 <select id="rdAction"><option>全部</option><option>顺势做多</option><option>顺势做空</option><option>观察偏多</option><option>观察偏空</option><option>观望</option><option>待核</option></select></label>
       <label>品种 <select id="rdAsset"></select></label><label>观察取数 <select id="rdLane"><option value="main">主连</option><option value="month">分月衔接</option></select></label></div>
       <p id="operationCount" aria-live="polite"></p><div id="operationRows"></div>
@@ -185,7 +185,7 @@
   <script src="allocation-review.js?v=restore-paper-tabs-1"></script>
   <script src="trade-levels.js?v=official-month-1"></script>
   <script src="method-observation.js?v=20261207"></script>
-  <script src="overview-ui.js?v=four-votes1"></script>
+  <script src="overview-ui.js?v=single-overview1"></script>
   <script src="reader-scroll.js?v=overview1"></script>
   <script src="app.js?v=compact1209"></script>
 </body>

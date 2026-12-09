@@ -18,13 +18,17 @@ const {chromium}=require('playwright');
     for(const width of [1440,390]){
       const pg=await browser.newPage({viewport:{width,height:850},isMobile:width===390});const errors=[];
       pg.on('pageerror',e=>errors.push(e.message));
-      await pg.goto(base+'?release=four-votes-'+Date.now()+'#operation');
+      const tag=String(Date.now());
+      await pg.goto(base+(width===390?'?view=C&':'?')+'release='+tag+'#operation');
       await pg.waitForFunction(()=>[...document.querySelectorAll('.rd-fixed b')].some(x=>x.textContent.includes(' 中')),{},{timeout:45000});
       const data=await pg.evaluate(async()=>{const j=await (await fetch('latest.json?t='+Date.now())).json(),s=await(await fetch('overview-close.json?t='+Date.now())).json();return {j,s}});
       const {j,s}=data;assert.equal(s.snapshot,j.generated_at);
       const n=j.assets.length;assert.equal(await pg.locator('.rd-row').count(),n);
       const headlines=()=>pg.locator('.rd-verdict').allTextContents();const expected=j.assets.map(a=>s.rows[a.id].action||'待核');assert.deepEqual(await headlines(),expected);
-      assert.equal(await pg.locator('[data-operation-view=A]').getAttribute('aria-pressed'),'true');
+      assert.equal(await pg.locator('[data-operation-view]').count(),0);
+      const url=new URL(pg.url());
+      assert.equal(url.searchParams.has('view'),false);
+      assert.equal(url.searchParams.get('release'),tag);assert.equal(url.hash,'#operation');
       assert.equal(await pg.locator('.rd-comp').count(),0);
       async function checkVotes(source){
         for(const a of j.assets){
@@ -44,11 +48,16 @@ const {chromium}=require('playwright');
       assert(await one.locator('.oldbox').isVisible());
       await pg.locator('#rdLane').selectOption('month');assert.deepEqual(await headlines(),expected);
       await checkVotes('month');
-      await pg.locator('[data-operation-view=C]').click();assert.equal(await pg.locator('.rd-comp').count(),n);
       assert.deepEqual(await headlines(),expected);
       assert(await one.locator('.rd-ballots').isVisible());
       const first=j.assets[0],p=j.paper_trading.positions.find(t=>t.asset_id===first.id);
-      if(p&&Number.isInteger(p.signed_lots))assert((await pg.locator('.rd-comp').first().innerText()).includes(Math.abs(p.signed_lots)+' 手'));
+      const account=one.locator('.audit > p').filter({has:pg.getByText('1,000 万择优组合',{exact:true})});
+      const lots=n=>n===0?'0 手（空仓）':(n>0?'多 ':'空 ')+Math.abs(n)+' 手';
+      if(p){
+        const text=await account.innerText();
+        if(Number.isInteger(p.signed_lots))assert(text.includes(lots(p.signed_lots)));
+        assert(text.includes('下期：'+(!p.frozen_plan?'未冻结':Number.isInteger(p.frozen_plan.target_lots)?lots(p.frozen_plan.target_lots):'已冻结 · 手数待核')));
+      }
       await pg.locator('#rdAsset').selectOption(first.id);assert.equal(await pg.locator('.rd-row').count(),1);
       const link=await pg.locator('.rd-head a').getAttribute('href');
       async function check(id,n){
