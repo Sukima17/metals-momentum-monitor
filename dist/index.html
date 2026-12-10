@@ -128,7 +128,7 @@
       <div id="individualPaperPanel" class="paper-tab-panel">
         <div id="individualPaperSummary" class="paper-cards"></div>
         <p id="individualPaperMethod" class="panel-note"></p>
-        <div class="margin-explainer"><b>资金口径</b><span>名义敞口 = 价格 × 合约乘数 × 手数</span><span>模拟保证金 = 名义敞口 × 模拟保证金率</span><span>止损风险 = 距止损点数 × 合约乘数 × 手数</span><small>保证金率沿用模拟假设；分月阶段按持仓合约收盘核算，不拿主连盘中价估值。</small></div>
+        <div class="margin-explainer"><b>资金口径</b><span>名义敞口 = 价格 × 合约乘数 × 手数</span><span>模拟保证金 = 名义敞口 × 模拟保证金率</span><span>止损风险 = 距止损点数 × 合约乘数 × 手数</span><small>保证金率为模拟假设。当前正式账为主连模拟；已封存的分月账不再更新。</small></div>
         <div class="table-scroll"><table class="position-table individual-position-table"><thead><tr><th>品种</th><th>方向 / 手数</th><th>止损情况</th><th>持仓浮盈亏</th><th>今日盯市</th><th>历史累计收益</th><th>账户权益</th><th>保证金占用</th><th>名义敞口</th><th>最大回撤</th><th>下期方向 / 手数</th><th>方向依据</th></tr></thead><tbody id="individualPaperRows"></tbody></table></div>
         <h3 class="subsection-title">最近换向 / 再平衡</h3><div id="individualChangeLog" class="change-log"></div>
         <section aria-labelledby="rdSoloTitle" class="rd-solo"><h3 id="rdSoloTitle" class="subsection-title">逐品种模拟盘 · 历史记录</h3><label>查看品种 <select id="rdAccount"></select></label> <a id="rdAccountLink" class="research-link">品种研究与完整权益曲线 →</a>

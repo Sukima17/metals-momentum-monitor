@@ -96,6 +96,9 @@ def write_close(folder,src,stamp,prev,day,snap,cfg,audit,no_next,site):
         port,accounts=schema(after,cfg)
         if day==SEED:
             check(same(port['equity'],audit['totals']['end_equity']) and len(legs)==6 and len(hist['position_changes'])==audit['historical_changes']+6,'未复现已批准的组合回放')
+            baseline=read(src.parent/'paper-history.json')
+            check([x for x in hist['position_changes'] if x.get('execution_date')!=SEED]==baseline['position_changes'],'恢复前已公布的逐笔成交不一致')
+            check(hist['daily_history'][:-1]==baseline['daily_history'],'恢复前已公布的每日权益曲线不一致')
             for x in audit['individual']:check(same(accounts[x['symbol']]['equity'],x['end_equity']) and accounts[x['symbol']]['signed_lots']==x['target'],'独立盘与批准回放不符')
         ds=snap['generated_at'];due=session_next(day)
         for a in paper['individual_forced']['accounts']:
@@ -132,7 +135,8 @@ def validate_head(folder):
     files=sorted((folder/'days').glob('*.json'));check(files and files[-1].stem==day and files[0].stem==SEED,'禁止回滚已封存日期')
     prev=BASE;prior=None
     for f in files:
-        z=read(f);check(z['previous']==prev and session_next(prev)==z['day']==f.stem and (prior is None or z['previous_state_sha']==prior),'断裂的账本日期或父指纹');prev=z['day'];prior=z['state_sha']
+        z=read(f);check(z['previous']==prev and session_next(prev)==z['day']==f.stem and (prior is None or z['previous_state_sha']==prior)
+                        and sha(f.with_suffix('.bin'))==z['state_sha'],'断裂的账本日期或父指纹');prev=z['day'];prior=z['state_sha']
     return x
 
 def refresh(data,site,now):
@@ -154,7 +158,9 @@ def refresh(data,site,now):
         check(sha(seed)=='2d975738bddc351d4f10342ef3443701e1f6f3b92fc45afc8759c8948892d6fe','错误的主连收盘来源')
         j=json.loads(gzip.decompress(seed.read_bytes()));check(validate_bars(j,SEED,cfg,False),'恢复行情不全')
         write_close(book,boundary/'private-legacy.bin',active['source_time'],BASE,SEED,j,cfg,audit,True,site)
-    head=validate_head(book);market=read(site/'latest.json');day=now.date().isoformat();snap_time=datetime.fromisoformat(market['generated_at'])
+    head=validate_head(book)
+    check(read(book/'days'/(SEED+'.json'))['previous_state_sha']==sha(boundary/'private-legacy.bin'),'承接起点与原账不一致')
+    market=read(site/'latest.json');day=now.date().isoformat();snap_time=datetime.fromisoformat(market['generated_at'])
     if day>head['day'] and session_next(day) and snap_time.date()==now.date() and freeze_timely(day,session_next(day),now,market['assets']):
         if session_next(head['day'])!=day:print('::warning::前一交易日未封存，禁止跨日跳记')
         elif validate_bars(market,day,cfg) and freeze_timely(day,session_next(day),snap_time,market['assets']):
