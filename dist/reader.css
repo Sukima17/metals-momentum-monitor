@@ -41,5 +41,6 @@
 .rd-ballot-list div{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #d4e2e9;font-size:12px;color:#344f60;gap:4px;padding:3px 0}
 @media(max-width:700px){.rd-cells,.rd-ballot-list{grid-template-columns:repeat(2,minmax(0,1fr))}#operation .rd-cons-toggle{margin-top:5px}}
 @media(max-width:350px){.rd-ballot-list{grid-template-columns:1fr}}
+.paper-freshness{background:#f2f9fd;border:1px solid #c4dfed;border-radius:8px;padding:10px 14px;margin:8px 0;color:#28485e;font-size:13px}.paper-freshness.delayed{border-left:4px solid #c38423}.paper-freshness p{margin:4px 0}.paper-freshness summary{cursor:pointer;color:#266181}.paper-freshness details{margin:4px 0}
 
 #operation .audit{margin-top:7px;border-top:1px solid #d6e5ed;padding:8px}#operation .audit h4{margin:9px 0 4px}#operation .oldbox{border:1px solid #d4e3ed;border-radius:6px;padding:7px}#operation .audit .or-details{display:block}#operation .audit .or-ident{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:5px}

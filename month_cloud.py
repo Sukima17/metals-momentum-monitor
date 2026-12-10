@@ -46,7 +46,7 @@ def verify(report, previous=None):
         raise ValueError('missing ledger mode')
 
 
-def close(directory, now, allow_partial=False):
+def close(directory, now, allow_partial=False, expected_day=None):
     day = now.date().isoformat()
     previous = read(directory/'report.json')
     verify(previous)
@@ -55,12 +55,13 @@ def close(directory, now, allow_partial=False):
     if last['sealed_at']!=previous['seals'][-1][1] or any(
             last['world'][acct]!=entry['books'] for acct,entry in previous['results']['strict'].items()):
         raise ValueError('stored forward checkpoint does not match public report')
-    if not session_next(day) or not '15:05' <= now.strftime('%H:%M') < '20:55':
-        print('Outside verified close window; keeping', previous['asof'])
-        return
+    if expected_day and expected_day!=day:
+        raise RuntimeError('错过指定交易日的收盘窗口；不回填冻结单：'+expected_day)
     if previous['asof'] == day and previous['seals'][-1][0] == day:
         print('Already sealed', day)
         return
+    if not session_next(day) or not '15:05' <= now.strftime('%H:%M') < '20:55':
+        raise RuntimeError('不在可核实收盘窗口；仍为 '+previous['asof'])
     def fetch(r):
         try: return r, live_chain(r, day, now)
         except Exception as err: return r, str(err)[:120]
@@ -95,20 +96,51 @@ def opening_slot(now, hour):
     return anchor, due if hour==21 else day
 
 
-def collect_open(now, hour):
+def collect_open(now, hour, expected_day=None, directory=None):
+    from refresh_control import trading
+    if trading(now.date()) and not session_next(now.date().isoformat()):
+        raise RuntimeError('下一个交易日尚未核实，不能把开盘取证标记为完成')
+    if expected_day and expected_day!=now.date().isoformat():
+        raise RuntimeError('错过指定日期的开盘窗口，不转用次日行情')
     slot = opening_slot(now, hour)
     if slot is None:
         print('No verified trading session');return
     anchor,day=slot
+    folder=ROOT/'opening'/day
+    legs={}
+    official=directory/'official/public-paper.json' if directory else None
+    if official and official.is_file():
+        paper=read(official)
+        for a in paper['positions']+paper['individual_forced']['accounts']:
+            order=a.get('frozen_plan')
+            if order and order.get('execution_date','9999')<=day:
+                root=a['symbol'][:-1]
+                legs.setdefault(root,set()).update(s for s in (a.get('contract'),order.get('contract')) if s)
+    def saved(r):
+        path=folder/(r+'-'+anchor.strftime('%Y%m%d%H%M')+'.json')
+        if not path.is_file():return False
+        syms={q.get('contract') for q in read(path).get('quotes',[]) if q.get('trade_date')==day and
+              q.get('event')=='session_open' and q.get('timestamp','')[:16]==anchor.isoformat()[:16]}
+        return bool(syms) and legs.get(r,set())<=syms
+    from move_watch import expected_ends
+    # Same product/session calendar as the existing intraday monitor. A real quote
+    # for another month of the same root is not coverage for the frozen contract.
+    night_bar=(anchor+timedelta(minutes=5)).strftime('%Y-%m-%d %H:%M:%S')
+    required={r for r in ASSETS if hour==9 or night_bar in expected_ends(anchor.date().isoformat(),day,r)}
+    if required and all(saved(r) for r in required):
+        print('Opening already archived:',day,hour);return
     before=(anchor-now).total_seconds()
     if before>30*60 or before < -30:
-        print('Missed opening window; no substitute quotes.');return
+        raise RuntimeError('错过开盘窗口；未以迟到报价代替：'+anchor.isoformat())
     sleep(max(0,before+1))
     def fetch(r):
         try:return r,capture(r,anchor,day)
         except Exception as err:return r,str(err)[:120]
-    with ThreadPoolExecutor(10) as ex:
-        print('Opening evidence:',list(ex.map(fetch,ASSETS)),flush=True)
+    with ThreadPoolExecutor(len(ASSETS)) as ex:
+        result=list(ex.map(fetch,ASSETS))
+    missing=sorted(r for r in required if not saved(r))
+    print('Opening evidence:',result,flush=True)
+    if missing:raise RuntimeError('开盘取证不完整；已取得的证据保留，缺：'+','.join(missing))
 
 
 if __name__=='__main__':
@@ -116,12 +148,13 @@ if __name__=='__main__':
     p.add_argument('task',choices=('close','open-day','open-night','verify'))
     p.add_argument('directory',type=Path)
     p.add_argument('--allow-partial',action='store_true')
+    p.add_argument('--expected-day',help='Intended Shanghai calendar date, not a later retry date')
     a=p.parse_args()
     if a.task=='verify':
         verify(read(a.directory/'report.json'))
     elif ROOT.resolve()!=(a.directory/'evidence').resolve():
         raise SystemExit('Refusing to write outside the isolated evidence checkout')
     elif a.task=='close':
-        close(a.directory,datetime.now(TZ),a.allow_partial)
+        close(a.directory,datetime.now(TZ),a.allow_partial,a.expected_day)
     else:
-        collect_open(datetime.now(TZ),9 if a.task=='open-day' else 21)
+        collect_open(datetime.now(TZ),9 if a.task=='open-day' else 21,a.expected_day,a.directory)

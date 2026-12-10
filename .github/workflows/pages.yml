@@ -4,18 +4,24 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-  workflow_call:
     inputs:
-      full_scan:
-        description: Run the complete daily model scan before deployment
-        required: false
-        type: boolean
-        default: true
+      task:
+        description: Refresh now, or collect a contemporaneous opening slot only
+        type: choice
+        options: [auto, open-day, open-night]
+        default: auto
   schedule:
-    - cron: "*/15 1-7 * * 1-5"
-    - cron: "15 10 * * 1-5"
+    - cron: "38 0 * * 1-5"
+    - cron: "38 12 * * 1-5"
+    - cron: "*/15 1-6 * * 1-5"
+    - cron: "0 7 * * 1-5"
     - cron: "*/15 13-18 * * 1-5"
-    - cron: "20 7 * * 1-5"
+    # Shanghai 15:17, 15:47, 16:10, 18:23, 20:20. Check receipt before retrying.
+    - cron: "17 7 * * 1-5"
+    - cron: "47 7 * * 1-5"
+    - cron: "10 8 * * 1-5"
+    - cron: "23 10 * * 1-5"
+    - cron: "20 12 * * 1-5"
 
 permissions:
   contents: write
@@ -23,11 +29,45 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  # Opening quotes must not queue behind an ordinary Pages deployment.
+  group: ${{ (startsWith(inputs.task, 'open-') || startsWith(github.event.schedule, '38 ')) && format('opening-{0}', github.run_id) || 'pages' }}
   cancel-in-progress: false
 
 jobs:
+  route:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      month: ${{ steps.plan.outputs.month }}
+      day: ${{ steps.plan.outputs.day }}
+      partial: ${{ steps.plan.outputs.partial }}
+      site: ${{ steps.plan.outputs.site }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          TASK: ${{ inputs.task }}
+          OPEN_OWNER: ${{ vars.MONTH_OPEN_OWNER }}
+        run: python3 refresh_control.py route
+  evidence:
+    needs: route
+    if: needs.route.outputs.month != 'none'
+    uses: ./.github/workflows/month-shadow.yml
+    with:
+      task: ${{ needs.route.outputs.month }}
+      day: ${{ needs.route.outputs.day }}
+      partial: ${{ needs.route.outputs.partial == 'yes' }}
+    secrets:
+      MONTH_SHADOW_VAULT_V1: ${{ secrets.MONTH_SHADOW_VAULT_V1 }}
   build-and-upload:
+    needs: [route, evidence]
+    # Publish a labelled stale account with fresh market data, even after failed
+    # evidence collection. The failed job stays red; authorisation checks still run.
+    if: ${{ !cancelled() && needs.route.result == 'success' && needs.route.outputs.site == 'yes' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -60,20 +100,7 @@ jobs:
       - name: Activate only the approved, unchanged opening inventory
         run: |
           if [ -f .month-report/official/active.json ]; then python activate_approved_inventory.py .month-report/official; fi
-      - name: Determine refresh mode
-        id: refresh_mode
-        shell: bash
-        run: |
-          shanghai_hm="$(TZ=Asia/Shanghai date +%H%M)"
-          # Every cron window in this workflow is a domestic futures trading
-          # session.  Run the full multi-timeframe scan even when GitHub starts
-          # the cron late; breadth-only runs left the displayed 5-minute price
-          # frozen at the prior close.
-          full_scan=true
-          echo "full_scan=$full_scan" >> "$GITHUB_OUTPUT"
-          echo "Shanghai time $shanghai_hm; full_scan=$full_scan"
       - name: Refresh real market snapshot
-        if: steps.refresh_mode.outputs.full_scan == 'true'
         env:
           PAPER_PHASE_DIRECTORY: ${{ github.workspace }}/.month-report/official
         run: python momentum_monitor.py --scan
@@ -115,6 +142,7 @@ jobs:
           MONTH_VAULT_KEY: ${{ secrets.MONTH_SHADOW_VAULT_V1 }}
         run: |
           python month_cloud.py verify .month-report
+          cp .month-report/report.json dist/month-shadow-data.json
           python official_paper.py .month-report
           if [ -f .month-report/official/active.json ]; then python tools/verify_official.py .month-report/official dist; fi
       - name: Persist only the funded phase; never write main or the original book
@@ -160,6 +188,10 @@ jobs:
         env:
           MONTH_SHADOW_EVIDENCE: ${{ github.workspace }}/.month-report/evidence
         run: python overview_reader.py
+      - name: Issue separate market, evidence, and account receipt (no account writes)
+        env:
+          EXPECTED_DAY: ${{ needs.route.outputs.day }}
+        run: python refresh_control.py receipt dist .month-report "$EXPECTED_DAY"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -167,6 +199,7 @@ jobs:
 
   deploy:
     needs: build-and-upload
+    if: ${{ !cancelled() && needs.build-and-upload.result == 'success' }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -179,3 +212,8 @@ jobs:
       - name: Deploy GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check public receipt; a deployed but stale book is not a completed refresh
+        run: python3 refresh_control.py verify-live

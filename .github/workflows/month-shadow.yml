@@ -1,19 +1,19 @@
 name: Contract-month shadow books
 on:
-  workflow_dispatch:
+  workflow_call:
     inputs:
       task:
-        description: Shadow ledger operation (no orders in the original book)
-        type: choice
-        options: [close, open-day, open-night]
-        default: close
-  schedule:
-    # UTC; start the runner before 09:00 / 21:00 Shanghai. Late is a miss, never a fill.
-    - cron: "38 0 * * 1-5"
-    - cron: "38 12 * * 1-5"
-    - cron: "17 7 * * 1-5"
-    - cron: "49 7 * * 1-5"
-    - cron: "23 10 * * 1-5"
+        type: string
+        required: true
+      day:
+        type: string
+        required: true
+      partial:
+        type: boolean
+        default: false
+    secrets:
+      MONTH_SHADOW_VAULT_V1:
+        required: true
 
 permissions:
   contents: write
@@ -40,31 +40,46 @@ jobs:
           MONTH_VAULT_KEY: ${{ secrets.MONTH_SHADOW_VAULT_V1 }}
         run: node tools/month_vault.cjs unpack .month-cloud
       - name: Collect only contemporaneous quotes or seal confirmed close
+        id: collect
+        continue-on-error: true
         env:
           MONTH_SHADOW_EVIDENCE: ${{ github.workspace }}/.month-cloud/evidence
           REQUESTED_TASK: ${{ inputs.task }}
-          SCHEDULE: ${{ github.event.schedule }}
+          EXPECTED_DAY: ${{ inputs.day }}
+          ALLOW_PARTIAL: ${{ inputs.partial }}
         shell: bash
         run: |
-          case "$SCHEDULE" in
-            '38 0 '* ) task=open-day ;;
-            '38 12 '* ) task=open-night ;;
-            * ) task=${REQUESTED_TASK:-close} ;;
-          esac
-          args=()
-          if [[ "$SCHEDULE" == '23 10 '* ]]; then args+=(--allow-partial); fi
-          python month_cloud.py "$task" .month-cloud "${args[@]}"
-      - name: Seal new evidence
+          args=(--expected-day "$EXPECTED_DAY")
+          if [[ "$ALLOW_PARTIAL" == true ]]; then args+=(--allow-partial); fi
+          python month_cloud.py "$REQUESTED_TASK" .month-cloud "${args[@]}"
+      - name: Encrypt verified source evidence (including successful roots of a partial fetch)
+        if: steps.collect.outcome == 'success' || steps.collect.outcome == 'failure'
         env:
           MONTH_VAULT_KEY: ${{ secrets.MONTH_SHADOW_VAULT_V1 }}
         run: node tools/month_vault.cjs pack .month-cloud
       - name: Preserve evidence on isolated branch (no ledger cache and no main writes)
+        if: success() && (steps.collect.outcome == 'success' || steps.collect.outcome == 'failure')
         working-directory: .month-cloud
+        env:
+          RESULT: ${{ steps.collect.outcome }}
+          TASK: ${{ inputs.task }}
         run: |
-          git add -- vault report.json
+          if [[ "$RESULT" == success ]]; then
+            git add -- vault report.json
+          else
+            # Reuse immutable dated source quotes next time; never publish a failed freeze.
+            scope=vault/evidence/chains
+            if [[ "$TASK" == open-* ]]; then scope=vault/evidence/opening; fi
+            if [[ -d "$scope" ]]; then git add -- "$scope"; fi
+          fi
           if ! git diff --cached --quiet; then
             git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Archive contract-month evidence (run $GITHUB_RUN_ID)"
             git fetch origin codex/month-shadow-data
             git -c user.name=github-actions -c user.email=actions@users.noreply.github.com rebase FETCH_HEAD
             git push origin HEAD:refs/heads/codex/month-shadow-data
           fi
+      - name: Do not report a missed slot as successful
+        if: steps.collect.outcome == 'failure'
+        run: |
+          echo "::error::未在规定窗口核齐行情；不补价、不补单。开盘部分证据已尝试保存。"
+          exit 1

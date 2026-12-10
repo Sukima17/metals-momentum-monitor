@@ -18,7 +18,7 @@
     openStyleBookmark();
     window.addEventListener('hashchange', openStyleBookmark);
   </script>
-  <link rel="stylesheet" href="reader.css?v=single-overview1">
+  <link rel="stylesheet" href="reader.css?v=receipt1">
 </head>
 <body>
   <aside class="rail">
@@ -122,6 +122,7 @@
     <section class="panel paper-panel" id="paper">
       <div class="section-head"><div><p class="eyebrow">FORWARD PAPER TRADING</p><h2>模拟盘持仓与变化</h2></div><div class="paper-actions"><span id="paperTime" class="scope-note">等待首次记账</span><a class="report-link" href="paper-history.json" download>下载全部头寸历史</a></div></div>
       <div class="paper-tabs"><button class="paper-tab active" data-paper-tab="individual">逐品种进攻盘</button><button class="paper-tab" data-paper-tab="allocation">1000万择优组合</button></div>
+      <div id="paperFreshness" aria-live="polite"></div>
       <p class="panel-note" id="paperAccountingNote" hidden></p>
       <div id="individualPaperPanel" class="paper-tab-panel">
         <div id="individualPaperSummary" class="paper-cards"></div>
@@ -187,6 +188,7 @@
   <script src="method-observation.js?v=20261207"></script>
   <script src="overview-ui.js?v=single-overview1"></script>
   <script src="reader-scroll.js?v=overview1"></script>
-  <script src="app.js?v=compact1209"></script>
+  <script src="paper-health.js?v=receipt1"></script>
+  <script src="app.js?v=receipt1"></script>
 </body>
 </html>

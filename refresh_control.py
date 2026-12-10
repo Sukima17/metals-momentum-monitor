@@ -1,0 +1,157 @@
+"""Date-aware orchestration. Writes only presentation/CI status, never a target or fill."""
+import json
+import hashlib
+import os
+import sys
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
+from allocation_clock import HOLIDAYS
+
+TZ = ZoneInfo('Asia/Shanghai')
+CLOSE_SLOTS = {'17 7 * * 1-5','47 7 * * 1-5','10 8 * * 1-5','23 10 * * 1-5','20 12 * * 1-5'}
+OPENS = {'38 0 * * 1-5':'open-day','38 12 * * 1-5':'open-night'}
+BASE = 'https://sukima17.github.io/metals-momentum-monitor/'
+
+def trading(d):
+    if d.year not in HOLIDAYS:
+        raise ValueError('交易日历未维护：'+str(d.year))
+    return d.weekday()<5 and d.strftime('%m-%d') not in HOLIDAYS[d.year]
+
+def expected_close(now):
+    d=now.date()
+    if now.strftime('%H:%M')<'15:05': d-=timedelta(days=1)
+    while not trading(d): d-=timedelta(days=1)
+    return d.isoformat()
+
+PAYLOADS=('latest.json','paper-history.json','overview-close.json','month-shadow-data.json')
+def live_status():
+    try:
+        def fetch(name):
+            req=Request(BASE+name+'?receipt='+str(time.time_ns()),headers={'Cache-Control':'no-cache'})
+            with urlopen(req,timeout=12) as response:return response.read()
+        doc=json.loads(fetch('refresh-status.json'))
+        if not isinstance(doc,dict) or not isinstance(doc.get('sha256'),dict):return {}
+        for name in PAYLOADS:
+            if hashlib.sha256(fetch(name)).hexdigest()!=doc['sha256'].get(name):return {}
+        return doc
+    except (OSError,ValueError): return {}  # First release / inaccessible receipt: do not skip.
+
+def route(now, schedule='', task='auto', proof=None):
+    work=OPENS.get(schedule,task); day=now.date().isoformat()
+    if work in ('open-day','open-night'):
+        return dict(month=work,site='no',day=day,partial='no')
+    expected=expected_close(now)
+    window=trading(now.date()) and '15:05'<=now.strftime('%H:%M')<'20:55'
+    retry=schedule in CLOSE_SLOTS
+    # A delayed retry after the deadline checks the last expected close, never backfills it.
+    sealed=isinstance(proof,dict) and proof.get('schema')==1 and proof.get('expected')==expected and proof.get('close_complete') is True
+    return dict(month='close' if window and not sealed else 'none',
+                site='no' if retry and sealed else 'yes',day=expected,
+                partial='yes' if window and now.strftime('%H:%M')>='18:23' else 'no')
+
+def read(path):return json.loads(path.read_bytes())
+
+def opening_coverage(month,day,assets):
+    """Availability of dated opening evidence, not a claim that size/spread allowed a fill."""
+    from move_watch import expected_ends
+    date=datetime.fromisoformat(day).date()
+    prev=date-timedelta(days=1)
+    while not trading(prev):prev-=timedelta(days=1)
+    missing={}
+    for name,anchor in [('夜盘',prev.strftime('%Y%m%d')+'2100'),('日盘',date.strftime('%Y%m%d')+'0900')]:
+        stamp=(prev if name=='夜盘' else date).isoformat()+('T21:00' if name=='夜盘' else 'T09:00')
+        absent=[]
+        for a in assets:
+            r=a['symbol'][:-1]
+            if name=='夜盘' and (prev.isoformat()+' 21:05:00') not in expected_ends(prev.isoformat(),day,r):continue
+            f=month/'evidence/opening'/day/(r+'-'+anchor+'.json')
+            if not f.is_file() or not any(q.get('event')=='session_open' and q.get('trade_date')==day and
+                str(q.get('timestamp','')).startswith(stamp) for q in read(f).get('quotes',[])):absent.append(r)
+        if absent:missing[name]=absent
+    return missing
+
+def status(site,month,expected,run):
+    market=read(site/'latest.json'); obs=read(site/'overview-close.json')
+    h=read(site/'paper-history.json'); p=market['paper_trading']; report=read(month/'report.json')
+    config=read(Path(__file__).parent/'config.json')
+    ids={a['id'] for a in config['assets']}; pool=set(config['paper_asset_ids'])
+    assets={a['id']:a for a in market['assets']}; rows=obs['rows']
+    official=p['updated_at'][:10]; missing=[]; days=[a.get('daily_date') for a in assets.values()]
+    market_day=max((d for d in days if d),default=None)
+    if set(assets)!=ids or any(assets[i].get('status')=='missing' or assets[i].get('daily_date')!=expected for i in ids if i in assets):
+        missing.append('品种确认收盘未齐')
+    if (report.get('asof')!=expected or not any(s[0]==expected for s in report.get('seals',[]))
+        or set(report.get('evidence',{})).isdisjoint({expected})):missing.append('当日分月行情未封存')
+    else:
+        chains=report['evidence'][expected]
+        absent=[a['symbol'][:-1] for a in config['assets'] if not (
+            (record:=chains.get(a['symbol'][:-1],{})).get('sha256') and
+            str(record.get('observed_at','')).startswith(expected+'T'))]
+        if absent:missing.append('当日分月行情凭据不全：'+','.join(absent))
+    if h.get('updated_at')!=p.get('updated_at') or official!=expected:missing.append('择优组合账本未核齐')
+    b=h.get('portfolio_book',{}); solo=h.get('individual_books',{})
+    if b.get('last_day')!=expected or set(solo)!={a['symbol'][:-1] for a in config['assets']} or any(v.get('last_day')!=expected for v in solo.values()):
+        missing.append('21 个账户未全部处理当日')
+    if (obs.get('snapshot')!=market.get('generated_at') or set(rows)!=ids or any(
+        r.get('date')!=expected or not r.get('action') or len((r.get('main') or {}).get('votes',[]))!=4 or
+        (i in pool and ((r.get('official') or {}).get('date')!=expected or len((r.get('month') or {}).get('votes',[]))!=4))
+        for i,r in rows.items())):missing.append('当日总览研究或正式方向未齐')
+    # Historical omissions remain visible even after the latest close catches up.
+    start=p.get('phase_date'); gaps=[]
+    if start:
+        d=datetime.fromisoformat(start).date()
+        archived={x['date'] for x in b.get('curve',[])}
+        while d.isoformat()<=expected:
+            if trading(d) and d.isoformat() not in archived:gaps.append(d.isoformat())
+            d+=timedelta(days=1)
+    pending=[x for x in p.get('positions',[]) if x.get('frozen_plan')]
+    slots=opening_coverage(month,expected,config['assets']) if start and expected>start else {}
+    return dict(schema=1,run=run,snapshot=market['generated_at'],expected=expected,
+                sha256={f:hashlib.sha256((site/f).read_bytes()).hexdigest() for f in PAYLOADS},
+                market_day=market_day,month_day=report.get('asof'),book_day=official,missing=missing,
+                close_complete=not missing,missing_book_days=gaps,
+                opening_missing=slots,
+                pending=len(pending),changes=sum(x['signed_lots']!=x['frozen_plan']['target_lots'] for x in pending),
+                unmapped=sum(bool(x.get('carry_unmapped')) for x in p['positions']))
+
+def main():
+    mode=sys.argv[1];now=datetime.now(TZ)
+    if mode=='route':
+        sch=os.environ.get('SCHEDULE','');task=os.environ.get('TASK') or 'auto'
+        if sch in OPENS and os.environ.get('OPEN_OWNER')=='host':
+            # Activated only after the independent real-time clock has been commissioned.
+            # The close receipt still audits the archived opening for each instrument.
+            with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as f:
+                print('month=none\nsite=no\npartial=no\nday='+now.date().isoformat(),file=f)
+            print('开盘取证已交给独立采集器；云端收盘仍核验凭据');return
+        proof=live_status() if sch not in OPENS and task=='auto' and (sch in CLOSE_SLOTS or '15:05'<=now.strftime('%H:%M')<'20:55') else {}
+        result=route(now,sch,task,proof);print(result)
+        if result['site']=='no' and result['month']=='none' and proof.get('opening_missing'):
+            raise SystemExit('::error::收盘及发布已完成，不重复扫描；开盘历史取证仍有缺口：'+str(proof['opening_missing']))
+        with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as f:
+            for k,v in result.items():print(f'{k}={v}',file=f)
+    elif mode=='receipt':
+        site=Path(sys.argv[2]); expected=sys.argv[4]
+        doc=status(site,Path(sys.argv[3]),expected,os.environ['GITHUB_RUN_ID'])
+        (site/'refresh-status.json').write_text(json.dumps(doc,ensure_ascii=False,allow_nan=False),encoding='utf8')
+        print(doc)
+    elif mode=='verify-live':
+        for attempt in range(10):
+            doc=live_status()
+            if doc.get('run')==os.environ['GITHUB_RUN_ID']:break
+            if attempt<9:time.sleep(6)
+        else:raise SystemExit('::error::公网未发布本次刷新回执')
+        if not doc.get('close_complete'):raise SystemExit('::error::网页已发布，但刷新未齐：'+'；'.join(doc.get('missing',[])))
+        if doc.get('missing_book_days'):print('::warning::历史账本日期缺口：'+','.join(doc['missing_book_days']))
+        if doc.get('opening_missing'):raise SystemExit('::error::收盘刷新已完成，但开盘证据有缺口：'+str(doc['opening_missing']))
+    elif mode=='watch':
+        # Intended for a DIFFERENT clock. A dropped GitHub event cannot alarm on itself.
+        doc=live_status(); day=expected_close(now)
+        if not doc or doc.get('expected')!=day or not doc.get('close_complete') or doc.get('opening_missing'):
+            raise SystemExit(f'ALERT: 应有 {day} 收盘回执；现有 {doc.get("book_day")}；'+str(doc.get('missing'))+'；开盘缺口 '+str(doc.get('opening_missing')))
+        print('已核齐',day)
+    else:raise SystemExit('invalid action')
+if __name__=='__main__':main()
