@@ -255,9 +255,15 @@ def build(offline=False, portable=None):
     reports=json.loads((Path(__file__).parent/"data"/"cta-reports.json").read_text("utf8"))
     cache=STATE_DIR/"raw"/"cta-last-good.json"
     previous=json.loads(cache.read_text("utf8")) if cache.exists() else {}
-    if previous.get("schema")!=2 and (DIST/"cta-data.js").exists():
+    if (DIST/"cta-data.js").exists():
         prior_text=(DIST/"cta-data.js").read_text("utf8")
-        previous=json.loads(prior_text.split("=",1)[1].strip().rstrip(";"))
+        release=json.loads(prior_text.split("=",1)[1].strip().rstrip(";"))
+        if release.get("schema")==2:
+            cache_assets={a["symbol"]:a for a in previous.get("assets",[]) if previous.get("schema")==2}
+            for a in release["assets"]:
+                if a.get("last","")>=(cache_assets.get(a["symbol"]) or {}).get("last",""):
+                    cache_assets[a["symbol"]]=a
+            previous={"schema":2,"assets":list(cache_assets.values())}
     saved={a["symbol"]:a for a in previous.get("assets",[]) if a.get("history") and previous.get("schema")==2}
     for i,a in enumerate(assets):
         sym=a["symbol"]

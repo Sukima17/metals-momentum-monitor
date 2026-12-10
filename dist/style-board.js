@@ -278,7 +278,10 @@
     }
     const tailOnly=items.filter(i=>!i.event && i.tails.length).length;
     get('sbSignGuide').textContent='固定口径：Carry 正为近月升水、负为近月贴水；Value 正为现价相对五年价格锚偏低、负为偏贵；Momentum 正为趋势看涨、负为看跌。箭头比较相邻收盘。';
-    get('sbDateLine').textContent=day+' 上海收盘 · '+items.length+' 个品种';
+    const ready=r=>Number.isFinite(r.close)&&r.close>0&&Number.isFinite(r.votes);
+    const confirmed=Object.keys(window.marketStyleObservations.rows).sort().reverse().find(d=>F.rows(d).some(ready));
+    const batch=F.rows(confirmed);
+    get('sbDateLine').textContent='最新确认收盘 '+(confirmed||'待核')+' · '+batch.filter(ready).length+'/'+(batch.length||items.length)+' 个品种有收盘和动量｜所选 '+day+'：三项风格齐全 '+items.filter(i=>i.v.every(Number.isFinite)).length+'/'+items.length;
     get('sbSummary').textContent=(prev && F.rows(prev).length?prev.slice(5)+' → '+day.slice(5):'首个可见收盘')+
       '　风格变化 '+items.filter(i=>i.event).length+' 个 · 仅观察到尾部变化 '+tailOnly+' 个 · 三项连续可比 '+items.filter(i=>i.complete).length+'/'+items.length;
     describeStage(items.find(i=>i.r.id===choice.value) || items[0],day,dir);

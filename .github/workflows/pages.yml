@@ -1,4 +1,5 @@
 name: Refresh and deploy momentum dashboard
+run-name: ${{ github.event_name == 'schedule' && format('定时刷新 [{0}]', github.event.schedule) || 'Refresh and deploy momentum dashboard' }}
 
 on:
   push:

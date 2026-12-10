@@ -1,0 +1,69 @@
+name: Publish close-only research (no accounts)
+on:
+  workflow_dispatch:
+    inputs:
+      day:
+        description: Reviewed domestic close in this release (blank = refresh foreign only)
+        required: false
+        type: string
+  schedule:
+    # Singapore after midnight, then New York after 18:00 local and London after midnight.
+    - cron: '12 16 * * 1-5'
+    - cron: '15 23 * * 1-5'
+    - cron: '12 0 * * 2-6'
+permissions:
+  actions: read
+  contents: read
+  deployments: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  overlay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore last deployed site and match the live account files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          for dep in $(gh api "repos/$GH_REPO/deployments?environment=github-pages&per_page=25" --jq '.[].id'); do
+            url=$(gh api "repos/$GH_REPO/deployments/$dep/statuses" --jq '.[0]|select(.state=="success")|.log_url')
+            if [[ "$url" =~ /actions/runs/([0-9]+) ]]; then source_run=${BASH_REMATCH[1]}; break; fi
+          done
+          test -n "${source_run:-}"
+          gh run download "$source_run" -n github-pages -D "$RUNNER_TEMP/current"
+          mkdir site
+          tar xf "$RUNNER_TEMP/current/artifact.tar" -C site
+          base=$(gh api "repos/$GH_REPO/pages" --jq .html_url)
+          for name in latest.json paper-history.json month-shadow-data.json refresh-status.json; do
+            curl -fsSL --retry 3 "${base%/}/$name?compare=$GITHUB_RUN_ID" | cmp - "site/$name"
+          done
+      - name: Validate research coverage; protect everything outside the two pages
+        env:
+          DAY: ${{ inputs.day }}
+        run: |
+          if [[ -n "$DAY" ]]; then python tools/publish_research.py site --day "$DAY"; else python tools/publish_research.py site; fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: overlay
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - run: sleep 60
+      - id: publish
+        uses: actions/deploy-pages@v4

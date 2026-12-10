@@ -32,6 +32,13 @@
     return {p:m.p,d:m.d,u:m.u,l:m.l,basis:m.anchor?"Report anchor":"Price model",anchor:m.anchor};
   }
   const lastBuilt=data.built.slice(0,16).replace("T"," ");$("lastBuilt").textContent=lastBuilt;
+  const closeDay=a=>a.history.findLast(r=>Number.isFinite(r.close)&&r.close>0&&Number.isFinite(r.research?.p))?.date;
+  function covered(group){
+    const days=group.map(closeDay),last=days.filter(Boolean).sort().at(-1);
+    return (last||"待核")+" · "+(last?days.filter(d=>d===last).length:0)+"/"+days.length;
+  }
+  const domestic=data.assets.filter(a=>a.basis==="主连"),outside=data.assets.filter(a=>a.basis!=="主连");
+  $("closeCoverage").textContent="国内最新确认收盘 "+covered(domestic)+" 个品种有估算｜海外按各市场收盘："+[...new Set(outside.map(a=>a.zone))].map(z=>( {"Europe/London":"伦敦","America/New_York":"纽约","Asia/Singapore":"新加坡"}[z]||z)+" "+covered(outside.filter(a=>a.zone===z))).join("；");
   const gain=research.audit.gain;
   $("anchorMethod").textContent="有报告时，从当时已发布的最近一期 Kpler 仓位起算，按行情截止日以来连续模型仓位变化的 "+fmt(gain,2)+" 倍调整，限制在 ±100%。单日变化使用同一个报告起点，剔除新报告本身的跳变。缺少可用起点或中途缺行情时，首屏改用纯价格模型并在品种旁标注 Price model。";
   function bar(v,unit,scale,precision=1){

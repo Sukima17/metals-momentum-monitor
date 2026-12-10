@@ -5,7 +5,7 @@
 </head><body class="cta-page"><main>
 <header class="cta-header" id="overview"><div class="cta-heading"><a class="cta-home" href="https://sukima17.github.io/metals-momentum-monitor/">← 返回主页</a><h1 lang="en">Metals CTA Position Tracker</h1></div>
 <nav class="cta-tabs" aria-label="CTA 视图" lang="en"><a data-tab="tracker" aria-current="page" href="#overview">Tracker</a><a data-tab="signals" href="#signals">Trend Signals</a><a data-tab="charts" href="#chartbook">Instrument Charts</a><a data-tab="audit" href="#validation">Position Audit</a></nav></header>
-<div class="cta-context"><span id="viewIntro"></span><span>行情快照（上海） <b id="lastBuilt">—</b> · <a href="#method">方法说明</a></span></div>
+<div class="cta-context"><span id="viewIntro"></span><span><b id="closeCoverage" aria-live="polite">核对确认收盘中…</b><br>生成时间（上海） <span id="lastBuilt">—</span> · <a href="#method">方法说明</a></span></div>
 <div class="desk-controls" data-views="tracker signals charts" lang="en">
 <label>As of<select id="day"></select></label><label>Sector<select id="sector"><option value="">All sectors</option><option value="nonferrous">Base metals</option><option value="precious">Precious metals</option><option value="ferrous">Ferrous complex</option><option value="new_energy">Battery metals</option></select></label><label>Exchange<select id="market"><option value="">All exchanges</option></select></label>
 <label data-views="tracker signals charts">Position estimate<select id="model"><option value="primary">Report anchor where available</option><option value="weekly">Weekly-adjusted · experimental</option><option value="raw">Price model only</option></select></label>
@@ -51,5 +51,5 @@
 <details><summary>行情、连续合约与换月</summary><p>境内使用主力连续日线，境外使用连续期货或差价合约报价。盘中触及阈值只表示按该价格收盘时的模型情景。图中柱为价格模型，蓝线为有报告起点的跟踪仓位，圆点按报告行情截止日定位，悬停可查看发布日期。</p></details>
 <details><summary>验证与公开资料</summary><p>按整期报告划分开发期与留出期，以相同品种和日期比较新版、旧版和持仓不动基准。误差单位为百分点。程序只读取价格、归档报告与公开周报，每次行情更新后，发布程序会重新计算仓位、触发价与历史对照。</p><p><a href="https://help.kpler.com/en/articles/14005229-financial-flows-strategy-overview">Kpler 公开说明</a> · <a href="https://www.lme.com/market-data/reports-and-data/commitments-of-traders">LME COTR</a> · <a href="https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm">CFTC COT</a></p></details>
 </div></section></main>
-<script src="cta-insights-data.js"></script><script src="cta-charts.js?v=5"></script><script src="cta-research.js"></script><script src="cta-contributions.js"></script><script src="cta.js?v=8"></script>
+<script src="cta-insights-data.js?v=close-coverage"></script><script src="cta-charts.js?v=5"></script><script src="cta-research.js"></script><script src="cta-contributions.js"></script><script src="cta.js?v=close-coverage"></script>
 </body></html>
