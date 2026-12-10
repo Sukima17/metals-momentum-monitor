@@ -27,6 +27,44 @@ class Capture(unittest.TestCase):
             cloud.collect_open(local('2026-12-31T08:40'),9)
 
 class Refresh(unittest.TestCase):
+    def test_deploy_requires_public_receipt_for_exact_run_and_day(self):
+        from unittest.mock import mock_open
+        good={'schema':1,'run':'42','expected':'2026-12-09','close_complete':True}
+        for doc in ({},dict(good,run='41'),dict(good,expected='2026-12-08'),dict(good,schema=0),good):
+            with patch.dict(rc.os.environ,{'GITHUB_RUN_ID':'42','EXPECTED_DAY':'2026-12-09','GITHUB_OUTPUT':'mock_output'},clear=True), patch.object(rc.sys,'argv',['refresh_control','verify-live']), patch.object(rc,'live_status',return_value=doc), patch.object(rc.time,'sleep'), patch('builtins.open',mock_open()) as output:
+                if doc==good:
+                    rc.main();self.assertTrue(any('quality=complete' in str(c) for c in output().write.call_args_list))
+                else:
+                    with self.assertRaisesRegex(SystemExit,'公网未发布'):rc.main()
+
+    def test_frozen_order_after_a_missing_day_is_booked_only_at_next_verified_open(self):
+        from month_books import book,freeze,step
+        from test_month_shadow import depth,bar
+        for root,symbol,target in [('RB','RB2705',-76),('PT','PT2702',-1)]:
+            b=book(1_000_000);freeze(b,root,'2026-12-08',symbol,target,'测试',5)
+            specs={root:dict(tick=1,slip=1,multiplier=10,fee=.00012)}
+            bars={root:{symbol:bar(100)}}
+            step(b,'2026-12-09',bars,specs,{})
+            self.assertFalse(b['fills']);self.assertIn(root,b['pending'])
+            q=depth(symbol,100,'2026-12-10',100)
+            for _ in range(2):step(b,'2026-12-10',bars,specs,{q['timestamp']:{symbol:q}})
+            self.assertEqual([(x['signal'],x['due'],x['date'],x['change']) for x in b['fills']],
+                             [('2026-12-08','2026-12-09','2026-12-10',target)])
+            self.assertGreater(b['fills'][0]['fee'],0);self.assertFalse(b['pending'])
+
+    def test_repeat_gap_can_warn_only_after_its_day_and_if_unchanged(self):
+        doc=dict(schema=1,expected='2026-12-09',book_day='2026-12-08',month_day='2026-12-08',
+                 market_day='2026-12-09',missing=['择优组合账本未核齐'],close_complete=False,
+                 opening_missing={'日盘':['AL']},missing_book_days=['2026-12-09'],
+                 sha256={'paper-history.json':'a'*64,'month-shadow-data.json':'b'*64})
+        sig=rc.issue_key(doc); later=local('2026-12-10T14:10')
+        self.assertEqual(rc.quality_state(doc,sig,later),'known-gap')
+        self.assertEqual(rc.quality_state(doc,sig,local('2026-12-09T19:30')),'incident')
+        self.assertEqual(rc.quality_state(doc,'',later),'incident')
+        self.assertEqual(rc.quality_state(dict(doc,opening_missing={'日盘':['AL','CU']}),sig,later),'incident')
+        self.assertEqual(rc.quality_state(dict(doc,market_day=None),sig,later),'incident')
+        self.assertEqual(rc.quality_state(dict(doc,missing=[],close_complete=True,opening_missing={}),sig,later),'historical-gap')
+        self.assertEqual(rc.quality_state(dict(doc,missing=[],close_complete=True,opening_missing={},missing_book_days=[]),sig,later),'complete')
     def test_receipt_needs_each_product_account_and_same_snapshot(self):
         with tempfile.TemporaryDirectory() as td:
             p=Path(td); day='2026-12-09'; stamp=day+'T17:00:00+08:00'

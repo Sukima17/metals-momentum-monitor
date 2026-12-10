@@ -54,6 +54,37 @@ def route(now, schedule='', task='auto', proof=None):
 
 def read(path):return json.loads(path.read_bytes())
 
+def issue_key(doc):
+    """Compare independently hash-verified public batches, not their changing scan time."""
+    if not isinstance(doc,dict) or doc.get('schema')!=1:return ''
+    stable={k:doc.get(k) for k in ('expected','market_day','month_day','book_day','close_complete','missing','missing_book_days','opening_missing')}
+    digests=doc.get('sha256') or {}
+    for name in ('paper-history.json','month-shadow-data.json'):
+        if len(digests.get(name,''))!=64:return ''
+        stable[name]=digests[name]
+    return hashlib.sha256(json.dumps(stable,sort_keys=True).encode()).hexdigest()
+
+def quality_state(doc,previous,now):
+    if doc['close_complete'] and not doc.get('opening_missing'):
+        return 'historical-gap' if doc.get('missing_book_days') else 'complete'
+    # Today's failure, a new gap, and an unverified baseline must still alert.
+    if (previous and doc.get('expected') and doc['expected']<now.date().isoformat()
+            and doc.get('market_day')==doc['expected'] and issue_key(doc)==previous):
+        return 'known-gap'
+    return 'incident'
+
+def announce(doc,state):
+    reasons=list(doc.get('missing') or [])
+    if doc.get('missing_book_days'):reasons+=['缺账交易日 '+','.join(doc['missing_book_days'])]
+    for slot,roots in (doc.get('opening_missing') or {}).items():reasons+=[slot+'缺开盘凭据 '+','.join(roots)]
+    note={'complete':'行情、分月及账户已核齐','historical-gap':'本期核齐，历史缺口保留',
+          'known-gap':'网站已发布；上次已报告的历史缺口仍在，不代表成交或补账',
+          'incident':'本次数据未核齐，请检查数据质量任务'}[state]
+    print(('::notice::' if state=='complete' else '::warning::')+note+'：'+'；'.join(reasons))
+    if os.environ.get('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf8') as f:
+            print('**'+note+'**', '；'.join(reasons),sep='\n\n',file=f)
+
 def opening_coverage(month,day,assets):
     """Availability of dated opening evidence, not a claim that size/spread allowed a fill."""
     from move_watch import expected_ends
@@ -127,10 +158,13 @@ def main():
             with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as f:
                 print('month=none\nsite=no\npartial=no\nday='+now.date().isoformat(),file=f)
             print('开盘取证已交给独立采集器；云端收盘仍核验凭据');return
-        proof=live_status() if sch not in OPENS and task=='auto' and (sch in CLOSE_SLOTS or '15:05'<=now.strftime('%H:%M')<'20:55') else {}
+        proof=live_status() if sch not in OPENS and task=='auto' else {}
         result=route(now,sch,task,proof);print(result)
+        result['previous_issue']=issue_key(proof)
         if result['site']=='no' and result['month']=='none' and proof.get('opening_missing'):
-            raise SystemExit('::error::收盘及发布已完成，不重复扫描；开盘历史取证仍有缺口：'+str(proof['opening_missing']))
+            state=quality_state(proof,result['previous_issue'],now)
+            announce(proof,state)
+            if state=='incident':raise SystemExit('::error::本交易日开盘证据有缺口，不重复发布')
         with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as f:
             for k,v in result.items():print(f'{k}={v}',file=f)
     elif mode=='receipt':
@@ -141,12 +175,14 @@ def main():
     elif mode=='verify-live':
         for attempt in range(10):
             doc=live_status()
-            if doc.get('run')==os.environ['GITHUB_RUN_ID']:break
+            if doc.get('schema')==1 and doc.get('run')==os.environ['GITHUB_RUN_ID'] and (
+                    not os.environ.get('EXPECTED_DAY') or doc.get('expected')==os.environ['EXPECTED_DAY']):break
             if attempt<9:time.sleep(6)
         else:raise SystemExit('::error::公网未发布本次刷新回执')
-        if not doc.get('close_complete'):raise SystemExit('::error::网页已发布，但刷新未齐：'+'；'.join(doc.get('missing',[])))
-        if doc.get('missing_book_days'):print('::warning::历史账本日期缺口：'+','.join(doc['missing_book_days']))
-        if doc.get('opening_missing'):raise SystemExit('::error::收盘刷新已完成，但开盘证据有缺口：'+str(doc['opening_missing']))
+        state=quality_state(doc,os.environ.get('PREVIOUS_ISSUE',''),now)
+        announce(doc,state)
+        if os.environ.get('GITHUB_OUTPUT'):
+            with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as f:print('quality='+state,file=f)
     elif mode=='watch':
         # Intended for a DIFFERENT clock. A dropped GitHub event cannot alarm on itself.
         doc=live_status(); day=expected_close(now)

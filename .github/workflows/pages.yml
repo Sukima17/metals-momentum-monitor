@@ -43,6 +43,7 @@ jobs:
       day: ${{ steps.plan.outputs.day }}
       partial: ${{ steps.plan.outputs.partial }}
       site: ${{ steps.plan.outputs.site }}
+      previous_issue: ${{ steps.plan.outputs.previous_issue }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -198,9 +199,11 @@ jobs:
           path: dist
 
   deploy:
-    needs: build-and-upload
+    needs: [route, build-and-upload]
     if: ${{ !cancelled() && needs.build-and-upload.result == 'success' }}
     runs-on: ubuntu-latest
+    outputs:
+      quality: ${{ steps.receipt.outputs.quality }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -215,5 +218,25 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check public receipt; a deployed but stale book is not a completed refresh
+      - name: Verify deployed public files and classify account freshness separately
+        id: receipt
+        env:
+          PREVIOUS_ISSUE: ${{ needs.route.outputs.previous_issue }}
+          EXPECTED_DAY: ${{ needs.route.outputs.day }}
         run: python3 refresh_control.py verify-live
+
+  data-quality:
+    name: Check market and paper data quality
+    needs: deploy
+    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - env:
+          QUALITY: ${{ needs.deploy.outputs.quality }}
+        run: |
+          case "$QUALITY" in
+            complete) echo "数据已核齐";;
+            known-gap|historical-gap) echo "::warning::历史缺口仍在，未补记成交；详见本次公网回执";;
+            *) echo "::error::新缺口、当期数据未齐或核验异常；网页发布成功不代表数据完整"; exit 1;;
+          esac
