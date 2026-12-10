@@ -56,7 +56,8 @@ jobs:
         run: python3 refresh_control.py route
   evidence:
     needs: route
-    if: needs.route.outputs.month != 'none'
+    # The delivery-month ledger is sealed. No opening collector or book writer.
+    if: ${{ false }}
     uses: ./.github/workflows/month-shadow.yml
     with:
       task: ${{ needs.route.outputs.month }}
@@ -99,8 +100,7 @@ jobs:
         run: |
           if [ -f .month-report/official/active.json ]; then python tools/verify_official.py .month-report/official; else python tools/verify_release_snapshot.py restored; fi
       - name: Activate only the approved, unchanged opening inventory
-        run: |
-          if [ -f .month-report/official/active.json ]; then python activate_approved_inventory.py .month-report/official; fi
+        run: test -f .month-report/official/active.json
       - name: Refresh real market snapshot
         env:
           PAPER_PHASE_DIRECTORY: ${{ github.workspace }}/.month-report/official
@@ -144,9 +144,10 @@ jobs:
         run: |
           python month_cloud.py verify .month-report
           cp .month-report/report.json dist/month-shadow-data.json
-          python official_paper.py .month-report
+          python -c "from pathlib import Path; from official_paper import publish; publish(Path('.month-report'),Path('dist'))"
           if [ -f .month-report/official/active.json ]; then python tools/verify_official.py .month-report/official dist; fi
       - name: Persist only the funded phase; never write main or the original book
+        if: ${{ false }}
         working-directory: .month-report
         run: |
           if [ -f official/active.json ]; then
