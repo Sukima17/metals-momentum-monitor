@@ -193,6 +193,8 @@ jobs:
         env:
           EXPECTED_DAY: ${{ needs.route.outputs.day }}
         run: python refresh_control.py receipt dist .month-report "$EXPECTED_DAY"
+      - name: Verify the approved main-continuous historical replay remains intact
+        run: python tools/verify_recovery_release.py dist
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
