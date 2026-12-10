@@ -7,6 +7,16 @@ from overview_reader import read, need
 def verified_tickets(site, market, report, evidence, checkpoints):
     paper=market['paper_trading']
     day=paper['updated_at'][:10]
+    if paper.get('phase')=='continuous_main':
+        book=read(site/'paper-history.json')
+        need(book.get('book_day')==paper.get('book_day')==day and book['positions']==paper['positions'],'主连账与页面不同步')
+        tickets={}
+        for row in paper['positions']:
+            plan=row.get('frozen_plan') or {}
+            v=plan.get('votes') or {}
+            if plan.get('signal_date')==plan.get('indicator_date')==day and all(type(v.get(k)) is int and v[k] in (-1,0,1) for k in ('method','technical','trend')):
+                tickets[row['asset_id']]=dict(date=day,votes=v,source='continuous_main')
+        return tickets
     need(paper.get('phase')=='delivery_month' and any(a.get('daily_date')==day for a in market['assets']), '无同日分月阶段账本')
     need(Path(os.environ.get('MONTH_SHADOW_EVIDENCE','.')).resolve()==evidence.resolve(), '分月证据路径不符')
     import month_data as md, month_route as mr, month_signals as ms, momentum_monitor as mm

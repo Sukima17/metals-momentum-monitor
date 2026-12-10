@@ -99,8 +99,11 @@ jobs:
       - name: Verify existing ledger before scan
         run: |
           if [ -f .month-report/official/active.json ]; then python tools/verify_official.py .month-report/official; else python tools/verify_release_snapshot.py restored; fi
-      - name: Activate only the approved, unchanged opening inventory
-        run: test -f .month-report/official/active.json
+      - name: Require the unchanged delivery-month archive and protect against a lost continuous checkpoint
+        run: |
+          test "$(git -C .month-report rev-parse HEAD:official)" = 03ecdb617f1dd7a5b81474dcd5e435e5c3e69344
+          test "$(git -C .month-report rev-parse HEAD:report.json)" = 0a1b99eb93e6d56e7c81cc8aab4b044dd7469c88
+          python -c "from pathlib import Path; import json; p=Path('state/cloud_latest.json'); assert not p.exists() or json.loads(p.read_bytes()).get('paper_trading',{}).get('phase')!='continuous_main' or Path('.month-report/continuous/head.json').exists()"
       - name: Refresh real market snapshot
         env:
           PAPER_PHASE_DIRECTORY: ${{ github.workspace }}/.month-report/official
@@ -137,29 +140,22 @@ jobs:
         run: python cta_preview.py --offline
       - name: Update style changes and model decisions from the confirmed CTA close
         run: python style_dashboard.py
-      - name: Keep exactly one official book and check the 21-account handoff
+      - name: Resume only the proven continuous simulation and reconcile all 21 accounts
         env:
           MONTH_SHADOW_EVIDENCE: ${{ github.workspace }}/.month-report/evidence
           MONTH_VAULT_KEY: ${{ secrets.MONTH_SHADOW_VAULT_V1 }}
         run: |
           python month_cloud.py verify .month-report
           cp .month-report/report.json dist/month-shadow-data.json
-          python -c "from pathlib import Path; from official_paper import publish; publish(Path('.month-report'),Path('dist'))"
-          if [ -f .month-report/official/active.json ]; then python tools/verify_official.py .month-report/official dist; fi
-      - name: Persist only the funded phase; never write main or the original book
-        if: ${{ false }}
+          python continuous_official.py .month-report dist
+      - name: Persist only the new continuous checkpoint, without overwriting concurrent work
         working-directory: .month-report
         run: |
-          if [ -f official/active.json ]; then
-            git add -f -- official
-            if ! git diff --cached --quiet; then
-              before=$(git rev-parse HEAD)
-              git -c user.name=github-actions -c user.email=actions@users.noreply.github.com commit -m "Seal official paper accounts $GITHUB_RUN_ID"
-              git fetch origin codex/month-shadow-data
-              git diff --quiet "$before" FETCH_HEAD -- official || { echo "Concurrent official update: not publishing stale ledger"; exit 1; }
-              git -c user.name=github-actions -c user.email=actions@users.noreply.github.com rebase FETCH_HEAD
-              git push origin HEAD:refs/heads/codex/month-shadow-data
-            fi
+          git diff --exit-code -- official report.json vault
+          git add -f -- continuous
+          if ! git diff --cached --quiet; then
+            git -c user.name=github-actions -c user.email=actions@users.noreply.github.com commit -m "Seal verified continuous paper close $GITHUB_RUN_ID"
+            git push origin HEAD:refs/heads/codex/month-shadow-data
           fi
       - name: Preserve latest cloud snapshot
         run: mkdir -p state && cp dist/latest.json state/cloud_latest.json
@@ -173,15 +169,6 @@ jobs:
             state/cloud_latest.json
             state/raw
           key: paper-ledger-${{ github.run_id }}
-      - name: Publish lifetime statements in the original paper dashboard (read-only)
-        env:
-          MONTH_SHADOW_EVIDENCE: ${{ github.workspace }}/.month-report/evidence
-          MONTH_VAULT_KEY: ${{ secrets.MONTH_SHADOW_VAULT_V1 }}
-        run: |
-          if [ -f .month-report/official/active.json ]; then
-            node tools/month_vault.cjs unpack .month-report
-            python paper_statement.py --archive .month-report/archive
-          fi
       - name: Open only the research warmup outside the published directory
         env:
           OVERVIEW_WARMUP_KEY: ${{ secrets.OVERVIEW_WARMUP_KEY_V1 }}

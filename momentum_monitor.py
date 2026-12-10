@@ -2081,7 +2081,8 @@ def update_individual_forced_books(
             else:
                 pending_lots = account.get("pending_lots")
                 planned_lots = 0 if execute_stop_exit_at_open else int(
-                    pending_lots if pending_lots is not None else (prior_lots or 1)
+                    pending_lots if pending_lots is not None else
+                    (prior_lots if config.get("_continuous_official") else (prior_lots or 1))
                 )
                 if account.get("awaiting_first_open"):
                     opened = datetime.fromisoformat(confirmed_date + "T09:00:00+08:00")
@@ -2097,7 +2098,7 @@ def update_individual_forced_books(
                         planned_lots = 0  # never backfill an earlier or unobserved opening
                     elif planned_lots:
                         account["awaiting_first_open"] = False
-                executed_sizing = account.get("pending_sizing") or forced_asset_lots(
+                executed_sizing = account.get("pending_sizing") or (account.get("current_sizing") if config.get("_continuous_official") and pending_lots is None else None) or forced_asset_lots(
                     asset, prior_equity, _side(planned_lots), config
                 )
                 pnl_before_open = prior_lots * multiplier * (daily_open - float(account["last_mark"]))
@@ -2135,7 +2136,7 @@ def update_individual_forced_books(
                         working_stop = min(float(working_stop), float(staged_stop))
                 daily_close_for_stop = float(asset.get("daily_close") or asset.get("live_daily", {}).get("close") or mark)
                 stop_hit = bool(
-                    working_stop is not None and planned_lots and
+                    not config.get("_no_new_targets") and working_stop is not None and planned_lots and
                     ((planned_lots > 0 and daily_close_for_stop <= float(working_stop)) or
                      (planned_lots < 0 and daily_close_for_stop >= float(working_stop)))
                 )
@@ -2201,8 +2202,9 @@ def update_individual_forced_books(
                     "stop_signal": "close_confirmed" if stop_hit else None,
                 })
             current_lots = int(account.get("signed_lots", 0))
-            direction = forced_asset_direction(asset, _side(current_lots))
-            sizing = forced_asset_lots(asset, float(account["equity"]), direction["direction"], config)
+            allow_new = not config.get("_no_new_targets")
+            direction = forced_asset_direction(asset, _side(current_lots)) if allow_new else None
+            sizing = forced_asset_lots(asset, float(account["equity"]), direction["direction"], config) if allow_new else None
             if current_lots:
                 proposed_stop = individual_atr_stop(asset, _side(current_lots), config)
                 if proposed_stop is not None:
@@ -2212,12 +2214,15 @@ def update_individual_forced_books(
                         account["active_stop"] = max(float(account["active_stop"]), proposed_stop)
                     else:
                         account["active_stop"] = min(float(account["active_stop"]), proposed_stop)
-            account.update({
+            if allow_new:account.update({
                 "pending_side": direction["direction"], "pending_lots": int(sizing["signed_lots"]),
                 "pending_signal_date": confirmed_date, "pending_reason": direction["reason"],
                 "pending_score": direction["score"], "pending_votes": direction["votes"],
                 "pending_sizing": sizing,
             })
+            else:
+                for k in ("pending_side","pending_lots","pending_signal_date","pending_reason","pending_score","pending_votes","pending_sizing","stop_exit_pending"):
+                    account.pop(k,None)
             account["history"] = account["history"][-1500:]
             account["change_history"] = account["change_history"][-1000:]
 
@@ -2270,7 +2275,7 @@ def update_individual_forced_books(
             ((current_lots > 0 and confirmed_close <= float(current_stop)) or
              (current_lots < 0 and confirmed_close >= float(current_stop)))
         )
-        if close_stop_hit and not account.get("stop_exit_pending") and account.get("last_stop_event_date") != live_date_for_stop:
+        if not config.get("_no_new_targets") and close_stop_hit and not account.get("stop_exit_pending") and account.get("last_stop_event_date") != live_date_for_stop:
             close_event = {
                 "date": live_date_for_stop, "time": generated_at.isoformat(timespec="seconds"),
                 "side": _side(current_lots), "lots": abs(current_lots),
@@ -2742,7 +2747,7 @@ def _update_selective_locked(results,generated_at,config,performance_report):
     complete_pool = len(valid)==len(paper_ids) and {a['id'] for a in valid}==paper_ids and all(inputs)
     carry_stops = {s:p for s,p in pending_targets.items() if p.get('stop_exit') and p.get('signal_date')==confirmed_date}
     due_next = session_next(confirmed_date)
-    if (complete_pool and due_next and confirmed_date > (portfolio.get("last_signal_date") or "")
+    if (not config.get("_no_new_targets") and complete_pool and due_next and confirmed_date > (portfolio.get("last_signal_date") or "")
             and not (pending_targets.keys()-carry_stops.keys())
             and freeze_timely(confirmed_date,due_next,generated_at,valid)):
         frozen_rows = build_allocation_targets(inputs,performance_report,config,portfolio["equity"])
@@ -2767,6 +2772,7 @@ def _update_selective_locked(results,generated_at,config,performance_report):
         symbol = asset["symbol"]
         lots = int(portfolio["positions"].get(symbol, 0))
         own_day=str(asset.get("daily_date",""))[:10]
+        if config.get("_no_new_targets"):continue
         close_bar=exact_bar(asset,own_day)
         outstanding=portfolio['pending_targets'].get(symbol,{})
         levels=asset.get('risk_levels') or {}

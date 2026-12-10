@@ -101,10 +101,10 @@ function renderOpportunities(){
     if(integer(q)&&q){
       const carry=own.carry_unmapped===true,old=archiveRows?.byId.get(a.id),oldEntry=old?.book_entry_price??old?.entry_price;
       const match=old&&old.symbol===own.symbol&&old.signed_lots===q&&positive(oldEntry)&&oldEntry===own.book_entry_price&&old.entry_time===own.entry_time;
-      const entry=(!carry&&own.contract||carry&&match)?own.book_entry_price:null,lv=a.risk_levels||{};
-      const atr=carry?(match&&lv.source_date===archiveRows.date&&lv.source_date===a.daily_date&&positive(lv.long_atr_stop)?(lv.entry_reference-lv.long_atr_stop)/2:null):own.contract_atr;
+      const main=book.phase==='continuous_main',entry=(main||!carry&&own.contract||carry&&match)?own.book_entry_price:null,lv=a.risk_levels||{};
+      const atr=main?(lv.source_date===own.confirmed_date&&positive(lv.long_atr_stop)?(lv.entry_reference-lv.long_atr_stop)/2:null):carry?(match&&lv.source_date===archiveRows.date&&lv.source_date===a.daily_date&&positive(lv.long_atr_stop)?(lv.entry_reference-lv.long_atr_stop)/2:null):own.contract_atr;
       const target=k=>{if(!positive(entry)||!positive(atr)||!positive(a.tick))return null;const ticks=(entry+Math.sign(q)*k*atr)/a.tick;return Number(((q>0?Math.ceil(ticks-1e-8):Math.floor(ticks+1e-8))*a.tick).toFixed(8))};
-      levels='<div class="mini-levels"><small>'+sign(q)+'单 · '+e(carry?'承接旧仓':own.contract||'月份待核')+'</small><div><span>开仓 <b>'+fmtPrice(entry)+'</b></span><span>收盘止损 <b>'+fmtPrice(own.stop_price)+'</b></span></div><div><span>参考目标一 <b>'+fmtPrice(target(1))+'</b></span><span>目标二 <b>'+fmtPrice(target(2))+'</b></span></div></div>';
+      levels='<div class="mini-levels"><small>'+sign(q)+'单 · '+e(main?'主连模拟':carry?'承接旧仓':own.contract||'月份待核')+'</small><div><span>开仓 <b>'+fmtPrice(entry)+'</b></span><span>收盘止损 <b>'+fmtPrice(own.stop_price)+'</b></span></div><div><span>参考目标一 <b>'+fmtPrice(target(1))+'</b></span><span>目标二 <b>'+fmtPrice(target(2))+'</b></span></div></div>';
     }
     return '<article class="mini-card" data-symbol="'+e(a.symbol)+'"><header>'+researchName(a,a.name)+' <small>'+e(a.symbol)+'</small></header><div class="mini-quote" title="'+e(quote.at+' 北京时间 · '+quote.label+' · 主连')+'"><span>'+e(quote.label)+'</span> <b>'+fmtPrice(quote.value)+'</b> <small>'+e(a.unit)+'</small></div><div class="mini-status"><span>进攻盘 <b>'+e(dir)+'</b></span><span>择优组合 <b>'+e(status)+'</b></span></div>'+levels+'</article>';
   }).join("")||'<div class="empty-detail">此筛选暂无品种</div>';

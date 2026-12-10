@@ -86,7 +86,7 @@ const OperationReview=(()=>{
   }
   function officialDetail(a,r,inside){
     const ticket=r.official,v=ticket?.votes;
-    return inside===true&&ticket?.date===a.daily_date&&ticket.date===r.date&&v?'<p><b>择优组合原三票：</b>技术 '+voteName(v.technical)+' · 适配 '+voteName(v.method)+' · 风险趋势 '+voteName(v.trend)+'。用同日分月行情复核，并核对正式封存记录。这里是仓位筛选前的方向，不代表已成交。</p>':'';
+    return inside===true&&ticket?.date===a.daily_date&&ticket.date===r.date&&v?'<p><b>择优组合原三票：</b>技术 '+voteName(v.technical)+' · 适配 '+voteName(v.method)+' · 风险趋势 '+voteName(v.trend)+(ticket.source==='continuous_main'?'。来自同日主连收盘冻结单。':'。用同日分月行情复核，并核对正式封存记录。')+'这里是仓位筛选前的方向，不代表已成交。</p>':'';
   }
   function riskCell(r){
     return '<div class="rd-cell rd-risk"><span>风险趋势调整＋波动仓位</span><div>趋势 <strong>'+esc(r.quality||'待核')+'</strong></div><div>仓位 <strong>'+esc(r.vol||'待核')+'</strong></div></div>';

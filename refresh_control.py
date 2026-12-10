@@ -114,7 +114,10 @@ def status(site,month,expected,run):
     market_day=max((d for d in days if d),default=None)
     if set(assets)!=ids or any(assets[i].get('status')=='missing' or assets[i].get('daily_date')!=expected for i in ids if i in assets):
         missing.append('品种确认收盘未齐')
-    if (report.get('asof')!=expected or not any(s[0]==expected for s in report.get('seals',[]))
+    continuous=p.get('phase')=='continuous_main'
+    if continuous:
+        if not p.get('month_archive_date') or report.get('asof')!=p['month_archive_date']:missing.append('封存的分月账日期不符')
+    elif (report.get('asof')!=expected or not any(s[0]==expected for s in report.get('seals',[]))
         or set(report.get('evidence',{})).isdisjoint({expected})):missing.append('当日分月行情未封存')
     else:
         chains=report['evidence'][expected]
@@ -124,27 +127,34 @@ def status(site,month,expected,run):
         if absent:missing.append('当日分月行情凭据不全：'+','.join(absent))
     if h.get('updated_at')!=p.get('updated_at') or official!=expected:missing.append('择优组合账本未核齐')
     b=h.get('portfolio_book',{}); solo=h.get('individual_books',{})
-    if b.get('last_day')!=expected or set(solo)!={a['symbol'][:-1] for a in config['assets']} or any(v.get('last_day')!=expected for v in solo.values()):
+    if continuous:
+        ac=h.get('individual_forced',{}).get('accounts',[])
+        if (h.get('phase')!=p['phase'] or h.get('book_day')!=expected or p.get('book_day')!=expected or
+             (h.get('daily_history') or [{}])[-1].get('date')!=expected or len(ac)!=len(ids) or
+             {v['asset_id'] for v in ac}!=ids or any(v.get('confirmed_date')!=expected for v in ac)):
+            missing.append('21 个主连账户未全部处理当日')
+    elif b.get('last_day')!=expected or set(solo)!={a['symbol'][:-1] for a in config['assets']} or any(v.get('last_day')!=expected for v in solo.values()):
         missing.append('21 个账户未全部处理当日')
     if (obs.get('snapshot')!=market.get('generated_at') or set(rows)!=ids or any(
         r.get('date')!=expected or not r.get('action') or len((r.get('main') or {}).get('votes',[]))!=4 or
-        (i in pool and ((r.get('official') or {}).get('date')!=expected or len((r.get('month') or {}).get('votes',[]))!=4))
+        (i in pool and (not continuous or expected!=p.get('phase_date')) and ((r.get('official') or {}).get('date')!=expected or (not continuous and len((r.get('month') or {}).get('votes',[]))!=4)))
         for i,r in rows.items())):missing.append('当日总览研究或正式方向未齐')
     # Historical omissions remain visible even after the latest close catches up.
     start=p.get('phase_date'); gaps=[]
     if start:
         d=datetime.fromisoformat(start).date()
-        archived={x['date'] for x in b.get('curve',[])}
+        archived={x['date'] for x in (h.get('daily_history',[]) if continuous else b.get('curve',[]))}
         while d.isoformat()<=expected:
             if trading(d) and d.isoformat() not in archived:gaps.append(d.isoformat())
             d+=timedelta(days=1)
     pending=[x for x in p.get('positions',[]) if x.get('frozen_plan')]
-    slots=opening_coverage(month,expected,config['assets']) if start and expected>start else {}
+    slots=opening_coverage(month,expected,config['assets']) if not continuous and start and expected>start else {}
     return dict(schema=1,run=run,snapshot=market['generated_at'],expected=expected,
                 sha256={f:hashlib.sha256((site/f).read_bytes()).hexdigest() for f in PAYLOADS},
                 market_day=market_day,month_day=report.get('asof'),book_day=official,missing=missing,
                 close_complete=not missing,missing_book_days=gaps,
-                opening_missing=slots,
+                opening_missing=slots,ledger_mode=p.get('phase'),month_archived=continuous,
+                missing_prior_target_date=p.get('missing_prior_target_date'),
                 pending=len(pending),changes=sum(x['signed_lots']!=x['frozen_plan']['target_lots'] for x in pending),
                 unmapped=sum(bool(x.get('carry_unmapped')) for x in p['positions']))
 
