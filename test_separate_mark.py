@@ -7,6 +7,31 @@ from unittest.mock import patch
 import continuous_official as c
 
 class SeparateMark(unittest.TestCase):
+    def test_verified_daily_close_can_differ_from_last_five_minute_print(self):
+        from continuous_mark import mark_snapshot
+        day='2026-12-11'
+        now=datetime.fromisoformat(day+'T16:50:14+08:00')
+        bar=dict(open=80500,high=84100,low=79700,close=83720)
+        asset=dict(symbol='LC0',daily_date=day,daily_open=80500,daily_close=83720,
+                   daily_candles=[dict(bar,date=day)],live_daily=dict(bar,date=day,confirmed_date=day,
+                   status='closed',source_mode='provider_completed_daily',provisional=False),price=83740)
+        with tempfile.TemporaryDirectory() as td:
+            folder=Path(td)
+            def raw(tf, **values):
+                (folder/('LC0_'+tf+'.json')).write_text(json.dumps(dict(symbol='LC0',retrieved_at=now.isoformat(),bars=[values])))
+            raw('daily',datetime=day,settle=81320,**bar)
+            raw('5m',datetime=day+' 15:00:00',close=83740)
+            def mark():return mark_snapshot(day,{'assets':[{'symbol':'LC0'}]},{'assets':[asset]},folder,now)
+            marked=mark()['assets'][0]
+            self.assertEqual((marked['price'],marked['daily_settle']),(83720,81320))
+            self.assertEqual(c.mark_prices([marked]),c.mark_prices([dict(asset,price=83720,daily_settle=81320)]))
+            self.assertEqual(marked['last_5m_close'],83740)
+            asset['live_daily']['provisional']=True
+            with self.assertRaises(ValueError):mark()
+            asset['live_daily']['provisional']=False
+            raw('daily',datetime=day,settle=81320,**dict(bar,close=83600))
+            with self.assertRaises(ValueError):mark()
+
     def test_approved_close_without_next_plan(self):
         from continuous_mark import approved,mark_snapshot
         cfg=c.read(c.ROOT/'config.json');spec=approved();s=mark_snapshot(c.GAP,cfg,{},None)
@@ -42,6 +67,9 @@ class SeparateMark(unittest.TestCase):
                 m=snap(day,'15:05:00')
                 keys=('daily_date','price','daily_settle','daily_open','daily_close','daily_candles','bar_time')
                 m['assets']=[dict(a,**{k:x[k] for k in keys}) for a,x in zip(cfg['assets'],m['assets'])]
+                for a in m['assets']:
+                    a['last_5m_close']=a['price']
+                    a['price']=a['daily_close']
                 return m
             stack.enter_context(patch.object(c,'mark_snapshot',prices_only))
             prior=snap(c.GAP);paper=c.m.update_allocation_paper_portfolio(prior['assets'],datetime.fromisoformat(prior['generated_at']),cfg,{})
@@ -65,6 +93,7 @@ class SeparateMark(unittest.TestCase):
             for a in x['assets']:a['risk_levels']['source_date']='2026-12-11'
             Clock.current=datetime.fromisoformat('2026-12-11T16:30:00+08:00')
             head=run(x);self.assertEqual(head['stage'],'frozen');self.assertEqual(head['frozen_portfolio'],13)
+            self.assertEqual(head['close_differences']['SS0'],{'daily_close':13685,'last_5m_close':13680})
             self.assertEqual(c.economics(c.read(book/'history.json')),hist);self.assertEqual(head,run(x))
             staged=c.read(c.day_state(book,head['day']).with_suffix('.bin'));p,ac=c.schema(staged,cfg);authorize(head,p,ac,'2026-12-14',cfg)
             Clock.current=datetime.fromisoformat('2026-12-14T22:00:00+08:00');n=snap('2026-12-14')

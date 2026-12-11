@@ -158,6 +158,9 @@ def write_close(folder,src,stamp,prev,day,snap,cfg,audit,no_next,site,*,parent=N
             receipt.update(stage='frozen' if frozen_at else 'marked',frozen_at=frozen_at,recorded_at=booked,valuation_sha=mark_prices(snap['assets']),
                            prices_observed_at=snap.get('prices_observed_at'),note='盯市已核齐，下一时段仅执行按时封存的目标' if frozen_at else '已确认盯市；无下期冻结目标，保留原仓')
             if mark_head:receipt['mark_state_sha']=mark_head['state_sha']
+            receipt['close_differences']=(mark_head or {}).get('close_differences', {
+                a['symbol']:{'daily_close':a['daily_close'],'last_5m_close':a['last_5m_close']}
+                for a in snap['assets'] if a.get('last_5m_close',a['daily_close'])!=a['daily_close']})
         unique_file(archive/(day+'.json'),receipt)
         m.atomic_json(folder/'head.json',receipt)
 
@@ -211,6 +214,9 @@ def advance(book,market,now,cfg,audit,site,raw):
     if (day<=GAP or head.get('stage')!='marked' or day!=now.date().isoformat() or not due or captured>now
         or not freeze_timely(day,due,now,cfg['assets']) or not freeze_timely(day,due,captured,cfg['assets'])
         or not validate_bars(market,day,cfg,True)):return head
+    # Keep the research snapshot's intraday quote intact. Replay the books and size the
+    # next orders on the very same confirmed daily closes used for the sealed mark.
+    market=dict(market,assets=[dict(a,price=exact_bar(a,day)['close']) for a in market['assets']])
     if head['valuation_sha']!=mark_prices(market['assets']):
         print('::warning::冻结所用收盘/开盘/结算价与已核盯市不一致；保留盯市，不冻结');return head
     if any(not (a.get('risk_levels',{}).get('source_date')==day and a.get('volatility_control',{}).get('regime') not in (None,'unknown')

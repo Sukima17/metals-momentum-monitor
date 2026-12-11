@@ -32,12 +32,19 @@ def mark_snapshot(day,cfg,market,raw,now=None):
         else:
             d,t=raw_bar(raw,s,'daily',day,now);f,u=raw_bar(raw,s,'5m',end,now)
             op,hi,lo,cl=[d[k] for k in ('open','high','low','close')];settle=d.get('settle');last=f.get('close');seen.extend((t,u))
-        # The confirmed daily open/close and the 15:00 print must agree with any same-day website K.
-        require(all(map(positive,(op,hi,lo,cl,last,settle))) and lo<=min(op,cl)<=max(op,cl)<=hi and cl==last,'无可靠收盘或结算 '+s)
+        require(all(map(positive,(op,hi,lo,cl,last,settle))) and lo<=min(op,cl)<=max(op,cl)<=hi,'无可靠收盘或结算 '+s)
         web=next((x for x in market.get('assets',[]) if x.get('symbol')==s),{})
         bar=exact_bar(web,day) if web else None
-        if bar:require((bar['open'],bar['close'])==(op,cl),'确认K与原始行情不一致 '+s)
-        assets.append(dict(a,daily_date=day,daily_open=op,daily_close=cl,daily_settle=settle,price=last,
+        if bar:require(tuple(bar[k] for k in ('open','high','low','close'))==(op,hi,lo,cl),'确认K与原始日线不一致 '+s)
+        if cl!=last:
+            # A minute feed's final print can differ from the completed daily bar.
+            # Require the matching published daily OHLC; an unfinished intraday bar cannot settle the book.
+            live=web.get('live_daily') or {}
+            complete=(web.get('daily_date','')>day or
+                      (live.get('confirmed_date')==day and live.get('status')=='closed' and
+                       live.get('source_mode')=='provider_completed_daily' and live.get('provisional') is False))
+            require(bar and complete and lo<=last<=hi,'末笔与日线不同且未核齐确认日K '+s)
+        assets.append(dict(a,daily_date=day,daily_open=op,daily_close=cl,daily_settle=settle,price=cl,last_5m_close=last,
                            bar_time=end,daily_candles=[dict(date=day,open=op,high=hi,low=lo,close=cl)],
                            live_daily=dict(date=day,confirmed_date=day,close=cl,high=hi,low=lo,status='closed',provisional=False)))
     observed=max(seen);require(observed<=now,'行情尚未观测到')
