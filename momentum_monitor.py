@@ -2485,7 +2485,14 @@ def build_allocation_targets(
         noise_penalty = 1 / (1 + noise_ratio)
         vol_multiplier = float(asset.get("volatility_control", {}).get("position_multiplier", 0))
         trend_strength = max(0.25, min(abs(risk_adjusted), 2.0))
-        raw_score = conviction * trend_strength * noise_penalty * vol_multiplier / volatility if direction else 0.0
+        forward = config.get("_selective_model")
+        if forward:
+            proof = (asset.get("_forward_readings") or {}).get(forward)
+            direction = proof["side"] if proof else 0
+            conviction = float(bool(direction))
+            raw_score = conviction * trend_strength * noise_penalty * vol_multiplier
+        else:
+            raw_score = conviction * trend_strength * noise_penalty * vol_multiplier / volatility if direction else 0.0
         raw_scores[asset["id"]] = raw_score
         diagnostics[asset["id"]] = {
             "direction": direction,
@@ -2505,6 +2512,9 @@ def build_allocation_targets(
             "calendar_spread_warning": spread_warning,
             "reason": (f"三票同向，置信度100%" if conviction == 1 else f"两票同向、一票中性，置信度80%" if conviction == 0.8 else f"两票同向、一票反向，置信度55%" if conviction == 0.55 else "未取得两票同向，保持空仓") + ("；近月月差背离仅作风险提示" if spread_warning else "；近月月差不参与方向票"),
         }
+        if forward:
+            diagnostics[asset["id"]].update(reason=proof["label"] if proof else "缺同日研究证据，不生成配置",
+                 votes=dict(proof or {}), selected_strategies=[proof["label"]] if proof else [])
     max_active = int(config.get("paper_max_active_assets", 6))
     selected_ids = {key for key, value in sorted(raw_scores.items(), key=lambda row: row[1], reverse=True)[:max_active] if value > 0}
     for asset_id, value in raw_scores.items():
@@ -2559,7 +2569,7 @@ def build_allocation_targets(
                 "vol_multiplier": diagnostics[asset["id"]]["volatility_multiplier"],
                 "volatility_20d_pct": diagnostics[asset["id"]]["volatility_20d_pct"],
                 "conviction": diagnostics[asset["id"]]["conviction"],
-                "method": (asset.get("strategy_selection", {}).get("selected") or {}).get("name"),
+                "method": ((asset.get("_forward_readings") or {}).get(config["_selective_model"]) or {}).get("label") if config.get("_selective_model") else (asset.get("strategy_selection", {}).get("selected") or {}).get("name"),
             },
             "margin_rate": margin_rate,
             "contract_multiplier": multiplier,
@@ -2599,7 +2609,7 @@ def _update_selective_locked(results,generated_at,config,performance_report):
     last_scan=(state.get('allocation_portfolio_v1',{}).get('history') or [{}])[-1].get('time')
     if last_scan and generated_at.isoformat(timespec='seconds') < last_scan:
         raise ValueError('忽略早于账本末次记录的扫描；不能倒序改仓')
-    individual_forced = update_individual_forced_books(state, results, generated_at, config)
+    individual_forced = {} if config.get("_independent_selective_only") else update_individual_forced_books(state, results, generated_at, config)
     portfolio = state.setdefault("allocation_portfolio_v1", {
         "name": "1000万动态多空组合", "started_at": generated_at.isoformat(timespec="seconds"),
         "initial_cash": initial_cash, "equity": initial_cash, "positions": {}, "last_prices": {},
@@ -2611,6 +2621,9 @@ def _update_selective_locked(results,generated_at,config,performance_report):
     portfolio.setdefault("stop_events", [])
     line_events = portfolio.setdefault("stop_line_history", [])
     portfolio.setdefault("asset_ledgers", {})
+    if config.get("_independent_selective_only"):
+        portfolio["name"]={"overview_method_v1":"操作总览适配择优盘","overview_four_v1":"四法趋势共识择优盘"}[config["_selective_model"]]
+    id_prefix = ({"overview_method_v1":"home:","overview_four_v1":"four:"}[config["_selective_model"]] if config.get("_independent_selective_only") else "")
     rule_upgraded = portfolio.get("rule_version") != "margin_budget_v3"
     if rule_upgraded:
         portfolio.setdefault("rule_changes", []).append({
@@ -2731,7 +2744,7 @@ def _update_selective_locked(results,generated_at,config,performance_report):
                 continue
             target_lots = int(staged["target_lots"])
             open_price = float(bar["open"])
-            plan_id = f"{symbol}:{signal_day}:{due}"
+            plan_id = f"{id_prefix}{symbol}:{signal_day}:{due}"
             delta_lots = target_lots - prior_lots
             symbol_adjustment = delta_lots * multiplier * (current_price - open_price)
             execution_adjustment += symbol_adjustment
@@ -2789,7 +2802,9 @@ def _update_selective_locked(results,generated_at,config,performance_report):
     portfolio["equity"] = max(1.0, marked_equity - costs)
     targets = build_allocation_targets(valid, performance_report, config, portfolio["equity"])
     inputs = [for_freeze(a,confirmed_date) for a in valid]
-    complete_pool = len(valid)==len(paper_ids) and {a['id'] for a in valid}==paper_ids and all(inputs)
+    complete_pool = not config.get('_defer_selective_targets') and len(valid)==len(paper_ids) and {a['id'] for a in valid}==paper_ids and all(inputs)
+    if config.get("_selective_model"):
+        complete_pool = complete_pool and all((((a.get("_forward_readings") or {}).get(config["_selective_model"]) or {}).get("day")==confirmed_date) for a in valid)
     carry_stops = {s:p for s,p in pending_targets.items() if p.get('stop_exit') and p.get('signal_date')==confirmed_date}
     due_next = session_next(confirmed_date)
     if (not config.get("_no_new_targets") and complete_pool and due_next and confirmed_date > (portfolio.get("last_signal_date") or "")
@@ -2806,7 +2821,7 @@ def _update_selective_locked(results,generated_at,config,performance_report):
                 "stop_price": active_atr_stop(row["asset"], _side(int(row["target_lots"]))) if row["target_lots"] else None,
                 "signal_date": confirmed_date, "indicator_date": confirmed_date, "execution_date": due_next,
                 "recorded_at": generated_at.isoformat(timespec="seconds"),
-                "plan_id": f"{row['asset']['symbol']}:{confirmed_date}:{due_next}",
+                "plan_id": f"{id_prefix}{row['asset']['symbol']}:{confirmed_date}:{due_next}",
             } for row in frozen_rows
         }
         portfolio["pending_targets"].update(carry_stops)
@@ -2875,7 +2890,7 @@ def _update_selective_locked(results,generated_at,config,performance_report):
                 "target_lots": 0, "target_weight": 0.0,
                 "reason": "2×ATR止损收盘确认，下一交易日开盘退出",
                 "stop_exit": True, "signal_date": own_day, "indicator_date": own_day,
-                "execution_date": session_next(own_day), "plan_id": f"{symbol}:{own_day}:{session_next(own_day)}",
+                "execution_date": session_next(own_day), "plan_id": f"{id_prefix}{symbol}:{own_day}:{session_next(own_day)}",
                 "votes": staged.get("votes", {}), "recorded_at": generated_at.isoformat(timespec="seconds"),
                 "requires_review": not session_next(own_day) or not freeze_timely(own_day,session_next(own_day),generated_at,[asset]),
             })

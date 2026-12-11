@@ -84,7 +84,8 @@ def assert_post(before,after,snap,day,cfg,no_next):
     if no_next:check(not p1['pending_targets'] and all(a.get('pending_lots') is None for a in i1.values()),'禁止事后补发冻结单')
     return newlegs
 
-def write_close(folder,src,stamp,prev,day,snap,cfg,audit,no_next,site,*,parent=None,prior_public=None,mark_head=None):
+import dual_forward as dual
+def write_close(folder,src,stamp,prev,day,snap,cfg,audit,no_next,site,*,parent=None,prior_public=None,mark_head=None,forward_raw=None,mark_fallback=None):
     with tempfile.TemporaryDirectory() as td:
         tmp=Path(td);state=tmp/'state.json';public=tmp/'public.json';vault('open',src,state,stamp)
         before=read(state);check_orders(before,cfg,prev,day)
@@ -146,6 +147,37 @@ def write_close(folder,src,stamp,prev,day,snap,cfg,audit,no_next,site,*,parent=N
                   and all(a.get('pending_signal_date')==day for a in accounts.values()),'非全池冻结，保留上次账本等待重试')
         # A retried or slow scan cannot issue backdated plans after the opening deadline.
         if not no_next:check(freeze_timely(day,due,datetime.now(TZ),snap['assets']),'计算过程中越过冻结截止时间')
+        family=before.get('selective_challengers_v1')
+        if family or (frozen_at and dual.allowed(day,cfg)):
+            # Children cannot change the incumbent's input, wallet, freeze or 20 individual books.
+            try:
+                if family and family['day']!=prev:raise ValueError('新盘账期不连续；保留上次核实状态，不重置')
+                aa=dual.enrich(snap['assets'],day,cfg,forward_raw) if frozen_at else snap['assets']
+                if not family and any(dual.coverage(aa,cfg['paper_asset_ids'],k,day) for k in (dual.HOME,dual.FOUR)):
+                    raise ValueError('首次同日两套研究证据未齐，不启动新盘')
+                boundary=family['boundary'] if family else dict(day=day,equity=port['equity'],first_execution=due,approved_at=cfg['trio_forward_approved_at'])
+                books={};pubs={}
+                for k in (dual.HOME,dual.FOUR):
+                    books[k],pubs[k]=dual.apply_child(m,k,family['books'][k] if family else None,aa,datetime.fromisoformat(ds),
+                        dict(cfg,_continuous_official=True,_no_new_targets=no_next),tmp,day,parent,frozen_at)
+                if not family and any(len(x['pending_targets'])!=len(cfg['paper_asset_ids']) for x in books.values()):raise ValueError('初次目标未完整，不起账')
+                if mark_fallback:
+                    for k,u in mark_fallback[1].get('selective_challengers',{}).items():
+                        check(pubs[k]['book_day']==u['book_day'] and pubs[k]['equity']==u['equity'] and
+                              pubs[k]['position_changes']==u['position_changes'],'新盘冻结与同日盯市不一致')
+                stats=dual.summary(boundary,port,books,day,family['stats'] if family else None,cfg)
+                after['selective_challengers_v1']=dict(boundary=boundary,books=books,day=day,stats=stats)
+                m.atomic_json(state,after)
+                for obj in (hist,paper):obj.update(selective_challengers=pubs,forward_segments=stats)
+            except (KeyError,TypeError,ValueError,OSError,IndexError,ArithmeticError) as err:
+                if mark_fallback and mark_fallback[1].get('selective_challengers'):
+                    # Keep the independently sealed same-day mark, without freezing child orders.
+                    cached=tmp/'marked-only.json';vault('open',mark_fallback[0],cached,mark_head['stamp'])
+                    after['selective_challengers_v1']=read(cached)['selective_challengers_v1'];m.atomic_json(state,after)
+                    for obj in (hist,paper):
+                        for k in ('selective_challengers','forward_segments'):obj[k]=mark_fallback[1][k]
+                for obj in (hist,paper):obj['challengers_pending']=str(err)
+                print('::warning::新盘待核，原盘及逐品种盘继续：',err)
         folder.mkdir(exist_ok=True);archive=folder/'days';archive.mkdir(exist_ok=True)
         dst=archive/(day+'.bin');check(not dst.exists() and not (archive/(day+'.json')).exists(),'禁止重复封存')
         vault('seal',state,dst,ds)
@@ -227,7 +259,7 @@ def advance(book,market,now,cfg,audit,site,raw):
         try:
             write_close(stage,day_state(book,prev).with_suffix('.bin'),parent['stamp'],prev,day,
                         dict(market,generated_at=head['stamp'],prices_observed_at=market['generated_at']),cfg,audit,False,site,
-                        parent=parent,mark_head=head)
+                        parent=parent,mark_head=head,forward_raw=raw,mark_fallback=(day_state(book,day).with_suffix('.bin'),base))
             check(economics(read(stage/'history.json'))==economics(base),'冻结重算改变盯市、持仓或历史成交')
             check(freeze_timely(day,due,datetime.now(TZ),cfg['assets']),'封存时已超过截止时间')
         except (ValueError,KeyError,TypeError,ArithmeticError) as err:
@@ -273,6 +305,8 @@ def refresh(data,site,now,*,read_only=False):
                 print('Approved 21-account rehearsal passed on an isolated copy; no new fills, fees or targets.')
         head=advance(book,market,now,cfg,audit,site,m.STATE_DIR/'raw')
     market['paper_trading']=read(book/'paper.json')
+    if cfg.get('trio_forward_approved_at'):
+        m.atomic_json(site/'selective-forward.json',dual.projection(read(book/'history.json'),cfg))
     m.atomic_json(site/'latest.json',market)
     (site/'paper-history.json').write_bytes((book/'history.json').read_bytes())
     (site/'paper-history-legacy.json').write_bytes((boundary/'paper-history.json').read_bytes())

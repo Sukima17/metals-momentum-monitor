@@ -143,6 +143,7 @@ function renderRollRows(rows){
   return '<div class="table-scroll"><table class="position-table"><thead><tr><th>交易日／状态</th><th>旧 → 新</th><th>旧 → 新手数（有符号）</th><th>平旧 / 开新价</th><th>双腿手续费 / 滑点</th><th>原因</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+x(r.date)+' · '+x(r.status)+'</td><td>'+x(r.old)+' → '+x(r.new)+'</td><td>'+x(r.old_lots)+' → '+x(r.new_lots??r.target)+'</td><td>'+fmt(r.old_fill,2)+' / '+fmt(r.new_fill,2)+'</td><td>'+fmt(r.fee,2)+' / '+fmt(r.slippage,2)+'</td><td>'+x(r.reason)+'</td></tr>').join('')+'</tbody></table></div><p class="panel-note">已成交两腿按实际模拟成交价计入损益，含各一跳滑点及各自手续费；这里不再重复扣费。缺腿仅登记等待。</p>';
 }
 function renderPaper(){
+  window.SelectiveForward?.refresh();
   PaperHealth.render(state.data);
   PaperReturns.render(state.data.paper_trading);
   const note=document.querySelector("#paperAccountingNote"),monthly=state.data.paper_trading?.phase==="delivery_month";

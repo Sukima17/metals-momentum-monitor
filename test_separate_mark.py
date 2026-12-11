@@ -51,7 +51,7 @@ class SeparateMark(unittest.TestCase):
     def test_mark_then_retry_freeze_then_next_open_and_duplicate_scan(self):
         """Real account engine, isolated synthetic wallet/clock; fixture encryption replaced by file copies."""
         from continuous_mark import authorize
-        cfg=c.read(c.ROOT/'config.json')
+        cfg=c.read(c.ROOT/'config.json');cfg.pop('trio_forward_approved_at',None)
         seed=gzip.decompress((c.ROOT/'data/continuous-seed-20261209.json.gz').read_bytes()).decode()
         def snap(day,hh='16:00:00'):
             m=json.loads(seed.replace(c.SEED,day));m['generated_at']=day+'T'+hh+'+08:00';return m
@@ -96,6 +96,72 @@ class SeparateMark(unittest.TestCase):
             self.assertEqual(head['close_differences']['SS0'],{'daily_close':13685,'last_5m_close':13680})
             self.assertEqual(c.economics(c.read(book/'history.json')),hist);self.assertEqual(head,run(x))
             staged=c.read(c.day_state(book,head['day']).with_suffix('.bin'));p,ac=c.schema(staged,cfg);authorize(head,p,ac,'2026-12-14',cfg)
+            # Isolated preview wallets. Never feed rehearsed future prices to a real account.
+            trial=root/'pair';control=root/'unchanged';shutil.copytree(book,trial);shutil.copytree(book,control)
+            fork_cfg=dict(cfg,trio_forward_approved_at='2026-12-11T22:00:00+08:00')
+            old_bytes=(trial/'freezes/2026-12-11.bin').read_bytes()
+            from dual_forward import HOME,FOUR
+            def enriched(assets,d,conf,raw):
+                return [dict(a,_forward_readings={
+                    HOME:dict(model=HOME,side=1,day=d,label='校验适配方法'),
+                    FOUR:dict(model=FOUR,side=-1,day=d,components=[-1,0,-1,-1],label='四法空')}) for a in assets]
+            def newday(d):
+                Clock.current=datetime.fromisoformat(d+'T16:30:00+08:00')
+                market=snap(d)
+                for item in market['assets']:item['risk_levels']['source_date']=d
+                return market
+            postponed=root/'missing-readings';shutil.copytree(book,postponed)
+            market=newday('2026-12-14')
+            with patch.object(c.dual,'enrich',lambda aa,*args:aa):
+                missed=c.advance(postponed,market,Clock.current,fork_cfg,{},root,root)
+                self.assertEqual(missed['stage'],'frozen') # the original 20 solo accounts still freeze
+                mp=c.read(postponed/'history.json')
+                self.assertIn('challengers_pending',mp);self.assertNotIn('selective_challengers',mp)
+                self.assertTrue(all(a['frozen_plan'] for a in mp['individual_forced']['accounts']))
+                self.assertTrue(all(a['frozen_plan'] for a in mp['positions']))
+            with patch.object(c.dual,'enrich',enriched):
+                checks={}
+                for d in ('2026-12-14','2026-12-15'):
+                    market=newday(d)
+                    for folder,cc in ((control,cfg),(trial,fork_cfg)):
+                        result=c.advance(folder,market,Clock.current,cc,{},root,root)
+                        self.assertEqual(result['stage'],'frozen')
+                        self.assertEqual(result,c.advance(folder,market,Clock.current,cc,{},root,root))
+                    u=c.read(control/'history.json');v=c.read(trial/'history.json')
+                    self.assertEqual(u['individual_forced'],v['individual_forced'])
+                    self.assertEqual(c.read(c.day_state(control,d).with_suffix('.bin'))['individual_forced_v1'],
+                                     c.read(c.day_state(trial,d).with_suffix('.bin'))['individual_forced_v1'])
+                    self.assertEqual(c.read(c.day_state(control,d).with_suffix('.bin'))['allocation_portfolio_v1'],
+                                     c.read(c.day_state(trial,d).with_suffix('.bin'))['allocation_portfolio_v1'])
+                    self.assertEqual(v['positions'],u['positions'])
+                    f=v['forward_segments'];b=v['selective_challengers'][FOUR];h=v['selective_challengers'][HOME]
+                    if d=='2026-12-14':
+                        self.assertEqual(c.economics(u),c.economics(v))
+                        self.assertEqual(v['daily_history'][-1]['equity'],f['boundary']['equity'])
+                        self.assertEqual(f[HOME]['return_pct'],0);self.assertEqual(f['original']['return_pct'],0)
+                        self.assertEqual((h['equity'],h['history_count']),(10_000_000,0))
+                        self.assertTrue(all(o['frozen_plan']['plan_id'].startswith('home:') for o in h['positions']))
+                        home_targets={x['symbol']:x['frozen_plan']['target_lots'] for x in h['positions']}
+                        self.assertTrue(any(n>0 for n in home_targets.values()))
+                        self.assertEqual(f['boundary']['first_execution'],'2026-12-15')
+                        self.assertEqual((b['equity'],b['history_count']),(10_000_000,0))
+                        self.assertFalse(any(a['signed_lots'] for a in b['positions']))
+                        for o in b['positions']:
+                            plan=o['frozen_plan']
+                            self.assertTrue(plan['plan_id'].startswith('four:'))
+                            self.assertEqual(plan['votes']['side'],-1)
+                            self.assertEqual(plan['execution_date'],'2026-12-15')
+                        checks={x['symbol']:x['frozen_plan']['target_lots'] for x in b['positions']}
+                        self.assertTrue(any(n<0 for n in checks.values()))
+                        old_end=f['original']['opening_equity']
+                    else:
+                        self.assertEqual(f['original']['opening_equity'],old_end)
+                        self.assertEqual({x['symbol']:x['signed_lots'] for x in h['positions']},home_targets)
+                        self.assertEqual({x['symbol']:x['signed_lots'] for x in b['positions']},checks)
+                        self.assertGreater(b['history_count'],0)
+                        self.assertEqual(b['history_count'],len({x['plan_id'] for x in b['position_changes']}))
+                        self.assertAlmostEqual(b['equity']-10_000_000,f[FOUR]['pnl'],places=2)
+            self.assertEqual((trial/'freezes/2026-12-11.bin').read_bytes(),old_bytes)
             Clock.current=datetime.fromisoformat('2026-12-14T22:00:00+08:00');n=snap('2026-12-14')
             late=run(n);self.assertEqual(late['stage'],'marked');self.assertEqual(late['frozen_portfolio'],0);self.assertEqual(run(n),late)
             end=c.read(c.day_state(book,late['day']).with_suffix('.bin'));p1,ac1=c.schema(end,cfg)

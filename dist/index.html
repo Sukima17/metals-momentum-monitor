@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="move-watch.css?v=pgm-watch-1">
   <link rel="stylesheet" href="trade-chart.css?v=compact-open-1">
   <link rel="stylesheet" href="allocation-review.css?v=plan-compare-1">
+  <link rel="stylesheet" href="selective-forward.css?v=1">
   <script>
     function openStyleBookmark() {
       if (location.hash === '#styleMaps') location.replace('style-switching.html' + location.search);
@@ -121,7 +122,8 @@
 
     <section class="panel paper-panel" id="paper">
       <div class="section-head"><div><p class="eyebrow">FORWARD PAPER TRADING</p><h2>模拟盘持仓与变化</h2></div><div class="paper-actions"><span id="paperTime" class="scope-note">等待首次记账</span><a class="report-link" href="paper-history.json" download>下载全部头寸历史</a></div></div>
-      <div class="paper-tabs"><button class="paper-tab active" data-paper-tab="individual">逐品种进攻盘</button><button class="paper-tab" data-paper-tab="allocation">1000万择优组合</button></div>
+      <section id="selectiveForward" class="three-books" aria-labelledby="threeTitle"><h3 id="threeTitle">三个择优盘 · 同期比较</h3><div id="threeData" aria-live="polite">正在读取正式账本…</div></section>
+      <div class="paper-tabs"><button class="paper-tab active" data-paper-tab="individual">逐品种进攻盘</button><button class="paper-tab" data-paper-tab="allocation">原择优盘明细</button></div>
       <div id="paperFreshness" aria-live="polite"></div>
       <section id="paperReturns" aria-labelledby="paperReturnsTitle" class="rd-solo">
         <h3 id="paperReturnsTitle" class="subsection-title">账户区间收益</h3>
@@ -199,6 +201,7 @@
   <script src="reader-scroll.js?v=overview1"></script>
   <script src="paper-health.js?v=target-coverage1"></script>
   <script src="paper-returns.js?v=1"></script>
-  <script src="app.js?v=confirmed-paper-prices1"></script>
+  <script src="selective-forward.js?v=1"></script>
+  <script src="app.js?v=three-books1"></script>
 </body>
 </html>

@@ -1,0 +1,6 @@
+.three-books{border:1px solid #b9dafa;border-radius:12px;padding:clamp(8px,1.6vw,20px);margin:12px 0 18px;background:white;color:#163852;scroll-margin-top:1rem}
+.three-books h3{margin:0 0 .35rem}.three-books p{margin:.4rem 0;font-size:.9rem}.three-books .three-scroll{overflow-x:auto}
+.three-books table{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums;min-width:300px}
+.three-books th,.three-books td{padding:6px 5px;text-align:right;border-bottom:1px solid #d8e9f6;white-space:normal;overflow-wrap:anywhere}
+.three-books tr>:first-child{text-align:left;width:24%}.three-books thead{background:#eef7ff}.three-books details{margin-top:.4rem;font-size:.88rem}.three-books summary{cursor:pointer;color:#225c89}.three-books .three-warn{color:#935000}
+@media(max-width:630px){.three-books th,.three-books td{padding:6px 2px;font-size:.76rem}}

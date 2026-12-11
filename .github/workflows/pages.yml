@@ -97,7 +97,7 @@ jobs:
           if [ -f .month-report/official/active.json ]; then python tools/verify_official.py .month-report/official; else python tools/verify_release_snapshot.py restored; fi
       - name: Test hold-through-gap, intact checkpoints and real close inputs
         run: |
-          python -m unittest -q test_continuous_official test_close_execution test_refresh_integrity test_research_release test_separate_mark test_refresh_cadence
+          python -m unittest -q test_continuous_official test_close_execution test_refresh_integrity test_research_release test_separate_mark test_refresh_cadence test_dual_forward
           node test_paper_periods.cjs
       - name: Require the unchanged delivery-month archive and protect against a lost continuous checkpoint
         run: |
@@ -159,7 +159,12 @@ jobs:
         run: python cta_preview.py --offline
       - name: Update style changes and model decisions from the confirmed CTA close
         run: python style_dashboard.py
-      - name: Resume only the proven continuous simulation and reconcile all 21 accounts
+      - name: Open the reviewed main-series warmup before any paper freeze
+        continue-on-error: true  # Missing signals must not suppress close marks or existing solo accounts.
+        env:
+          OVERVIEW_WARMUP_KEY: ${{ secrets.OVERVIEW_WARMUP_KEY_V1 }}
+        run: node tools/overview_warmup.cjs open
+      - name: Resume continuous simulation and reconcile the sealed accounts
         env:
           MONTH_SHADOW_EVIDENCE: ${{ github.workspace }}/.month-report/evidence
           MONTH_VAULT_KEY: ${{ secrets.MONTH_SHADOW_VAULT_V1 }}
@@ -195,10 +200,7 @@ jobs:
             state/cloud_latest.json
             state/raw
           key: paper-ledger-${{ github.run_id }}
-      - name: Open only the research warmup outside the published directory
-        env:
-          OVERVIEW_WARMUP_KEY: ${{ secrets.OVERVIEW_WARMUP_KEY_V1 }}
-        run: node tools/overview_warmup.cjs open
+      # Research uses the same private warmup already opened before freeze.
       - name: Build read-only operation overview from the final confirmed snapshot
         env:
           MONTH_SHADOW_EVIDENCE: ${{ github.workspace }}/.month-report/evidence
@@ -210,7 +212,9 @@ jobs:
           EXPECTED_DAY: ${{ needs.route.outputs.day }}
         run: python refresh_control.py receipt dist .month-report "$EXPECTED_DAY"
       - name: Verify the approved main-continuous historical replay remains intact
-        run: python tools/verify_recovery_release.py dist
+        run: |
+          python tools/verify_recovery_release.py dist
+          python tools/verify_three.py dist
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
