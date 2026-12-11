@@ -47,7 +47,8 @@ def route(now, schedule='', task='auto', proof=None):
     window=trading(now.date()) and '15:05'<=now.strftime('%H:%M')<'20:55'
     retry=schedule in CLOSE_SLOTS
     # A delayed retry after the deadline checks the last expected close, never backfills it.
-    sealed=isinstance(proof,dict) and proof.get('schema')==1 and proof.get('expected')==expected and proof.get('close_complete') is True
+    sealed=(isinstance(proof,dict) and proof.get('schema')==1 and proof.get('expected')==expected
+            and proof.get('close_complete') is True and not (proof.get('research') or {}).get('source_gaps'))
     return dict(month='close' if window and not sealed else 'none',
                 site='no' if retry and sealed else 'yes',day=expected,
                 partial='yes' if window and now.strftime('%H:%M')>='18:23' else 'no')

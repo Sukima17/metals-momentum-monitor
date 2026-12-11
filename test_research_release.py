@@ -4,6 +4,17 @@ from tools.check_close_retries import classify,TZ
 from tools.publish_research import latest
 
 class ResearchRelease(unittest.TestCase):
+    def test_watchdog_only_retries_incomplete_research_not_a_stale_account(self):
+        from tools.check_close_retries import repair_decision
+        d='2026-12-10'; now=datetime(2026,12,10,18,30,tzinfo=TZ)
+        doc={'expected':d,'book_day':'2026-12-09','research':{'expected':d,'research_complete':True,'source_gaps':{}}}
+        self.assertEqual(repair_decision(now,doc,[]),'fresh')
+        doc['research']['source_gaps']={'OI':['copper']}
+        self.assertEqual(repair_decision(now,doc,[]),'dispatch')
+        r={'status':'completed','event':'workflow_dispatch','created_at':d+'T18:00:00+08:00'}
+        for rows,expected in [([r],'backoff'),([r,r],'limit'),([dict(r,status='queued')],'running')]:
+            self.assertEqual(repair_decision(now,doc,rows),expected)
+        self.assertEqual(repair_decision(now,{},[]),'unverified')
     def test_replay_uses_exact_packet_not_order_or_last_holding(self):
         import gzip,json
         from pathlib import Path

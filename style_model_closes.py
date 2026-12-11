@@ -24,7 +24,8 @@ def confirmed_view(a, day, generated):
             target = next(m["latest_target"] for m in model["strategy_comparison"]
                           if m["key"] == selected["key"] and m.get("signal_asof") == day)
             model["strategy_selection"] = {"selected": {**selected, "latest_target": target}}
-        return build_operation_research_view(model), "15:00 冻结输入"
+        contemporaneous=(generated.date().isoformat()==day and time(15,5)<=generated.time()<time(21))
+        return build_operation_research_view(model), ("15:00 冻结输入" if contemporaneous else "按15:00截止数据事后复算（仅研究，非事前冻结单）")
     live = a.get("live_daily") or {}
     if (generated.date().isoformat() == day and time(15,5) <= generated.time() < time(21)
             and a.get("bar_time") == day+" 15:00:00" and live.get("confirmed_date") == day
