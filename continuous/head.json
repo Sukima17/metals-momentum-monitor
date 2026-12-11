@@ -1,19 +1,26 @@
 {
-  "day": "2026-12-10",
-  "stamp": "2026-12-10T15:05:00+08:00",
-  "previous": "2026-12-09",
-  "previous_state_sha": "cd197d98a37538024cc77d48e5452545fe1c4696c8819f07e4ebbd271dd5f6d0",
-  "state_sha": "a58765e7a59a95c9911bee1fb65294cc8dfa4a3974c337bb05610b0a0e114a3e",
-  "history_sha": "98c6807361339f27d3af5d7b137ea4c2c882bff786d9c43dd76978b43ffd0cc6",
-  "paper_sha": "29eb60cd7584bd01e661ee891d8c55d86f1d7d66809ebf4a4fc5b8e40d4585c8",
-  "inputs_sha": "9f0aec29de2b1023c0f06f22a5dcdcf38953a248ada1a07a3009a4079beb30ed",
-  "frozen_portfolio": 0,
+  "day": "2026-12-11",
+  "stamp": "2026-12-11T15:05:00+08:00",
+  "previous": "2026-12-10",
+  "previous_state_sha": "a58765e7a59a95c9911bee1fb65294cc8dfa4a3974c337bb05610b0a0e114a3e",
+  "state_sha": "662b3510605d0dbba4afab7a32b61d62d84e236aa4d6ff5f5228c8d71f4809cc",
+  "history_sha": "af991828fff5af12ce797f7773b7afc2cc0376ea4c75f131e4fdc82d594c5c9a",
+  "paper_sha": "7fb8fa43d27151d3c8c2399b801efe4910e8b2421636f66acd8ee0cee6f9b3a3",
+  "inputs_sha": "6739653b69d30ef2e0cda54e4db219530df7ee4a21f71ff0053306b24b1a0e6d",
+  "frozen_portfolio": 13,
   "portfolio_fills": 0,
   "recovered": false,
-  "note": "已确认盯市；无下期冻结目标，保留原仓",
-  "stage": "marked",
-  "frozen_at": null,
-  "recorded_at": "2026-12-11T13:05:41+08:00",
-  "valuation_sha": "d52b98f889882be842c61554a201c6fc6bd835f4b205100cf28e730eea12c908",
-  "prices_observed_at": "2026-12-10T23:53:21+08:00"
+  "note": "盯市已核齐，下一时段仅执行按时封存的目标",
+  "stage": "frozen",
+  "frozen_at": "2026-12-11T17:46:59+08:00",
+  "recorded_at": "2026-12-11T17:46:59+08:00",
+  "valuation_sha": "98df07ecd443dc0ad9d0d6e7dfd8ca0aee07ac7df3840e2525489e002d33954d",
+  "prices_observed_at": "2026-12-11T17:45:15+08:00",
+  "mark_state_sha": "ff059afd9b64a0eab969e45cf8eec775766a07008904bfac43d92e7f6dacfa83",
+  "close_differences": {
+    "LC0": {
+      "daily_close": 83720.0,
+      "last_5m_close": 83740.0
+    }
+  }
 }
