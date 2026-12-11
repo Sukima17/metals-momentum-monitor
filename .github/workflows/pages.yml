@@ -9,7 +9,7 @@ on:
       task:
         description: Refresh now, or collect a contemporaneous opening slot only
         type: choice
-        options: [auto, open-day, open-night]
+        options: [auto, research-only, open-day, open-night]
         default: auto
   schedule:
     - cron: "38 0 * * 1-5"
@@ -101,7 +101,7 @@ jobs:
         run: |
           if [ -f .month-report/official/active.json ]; then python tools/verify_official.py .month-report/official; else python tools/verify_release_snapshot.py restored; fi
       - name: Test hold-through-gap, intact checkpoints and real close inputs
-        run: python -m unittest -q test_continuous_official test_close_execution test_refresh_integrity
+        run: python -m unittest -q test_continuous_official test_close_execution test_refresh_integrity test_research_release
       - name: Require the unchanged delivery-month archive and protect against a lost continuous checkpoint
         run: |
           test "$(git -C .month-report rev-parse HEAD:official)" = 03ecdb617f1dd7a5b81474dcd5e435e5c3e69344
@@ -150,8 +150,14 @@ jobs:
         run: |
           python month_cloud.py verify .month-report
           cp .month-report/report.json dist/month-shadow-data.json
-          python continuous_official.py .month-report dist
+          if [[ "${{ inputs.task }}" == "research-only" ]]; then
+            python continuous_official.py .month-report dist --read-only
+            test -z "$(git -C .month-report status --porcelain --untracked-files=all -- continuous official)"
+          else
+            python continuous_official.py .month-report dist
+          fi
       - name: Persist only the new continuous checkpoint, without overwriting concurrent work
+        if: inputs.task != 'research-only'
         working-directory: .month-report
         run: |
           git diff --exit-code -- official report.json vault
@@ -182,6 +188,7 @@ jobs:
         run: python overview_reader.py
       - name: Issue separate market, evidence, and account receipt (no account writes)
         env:
+          REFRESH_INTENT: ${{ inputs.task }}
           EXPECTED_DAY: ${{ needs.route.outputs.day }}
         run: python refresh_control.py receipt dist .month-report "$EXPECTED_DAY"
       - name: Verify the approved main-continuous historical replay remains intact
@@ -230,6 +237,6 @@ jobs:
         run: |
           case "$QUALITY" in
             complete) echo "数据已核齐";;
-            known-gap|historical-gap) echo "::warning::历史缺口仍在，未补记成交；详见本次公网回执";;
+            research-only|known-gap|historical-gap) echo "::warning::缺口保留，未补记成交；详见本次公网回执";;
             *) echo "::error::新缺口、当期数据未齐或核验异常；网页发布成功不代表数据完整"; exit 1;;
           esac

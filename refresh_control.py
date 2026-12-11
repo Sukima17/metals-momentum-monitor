@@ -65,6 +65,10 @@ def issue_key(doc):
     return hashlib.sha256(json.dumps(stable,sort_keys=True).encode()).hexdigest()
 
 def quality_state(doc,previous,now):
+    if doc.get('research',{}).get('research_complete') is False:return 'incident'
+    if (doc.get('intent')=='research-only' and doc.get('research',{}).get('research_complete') is True
+        and doc['missing'] and set(doc['missing'])<={'择优组合账本未核齐','21 个主连账户未全部处理当日'}):
+        return 'research-only'
     if doc['close_complete'] and not doc.get('opening_missing'):
         return 'historical-gap' if doc.get('missing_book_days') else 'complete'
     # Today's failure, a new gap, and an unverified baseline must still alert.
@@ -79,6 +83,7 @@ def announce(doc,state):
     for slot,roots in (doc.get('opening_missing') or {}).items():reasons+=[slot+'缺开盘凭据 '+','.join(roots)]
     note={'complete':'行情、分月及账户已核齐','historical-gap':'本期核齐，历史缺口保留',
           'known-gap':'网站已发布；上次已报告的历史缺口仍在，不代表成交或补账',
+          'research-only':'研究收盘已核齐；只读发布，正式账户仍停留在原确认日',
           'incident':'本次数据未核齐，请检查数据质量任务'}[state]
     print(('::notice::' if state=='complete' else '::warning::')+note+'：'+'；'.join(reasons))
     if os.environ.get('GITHUB_STEP_SUMMARY'):
@@ -137,7 +142,7 @@ def status(site,month,expected,run):
         missing.append('21 个账户未全部处理当日')
     if (obs.get('snapshot')!=market.get('generated_at') or set(rows)!=ids or any(
         r.get('date')!=expected or not r.get('action') or len((r.get('main') or {}).get('votes',[]))!=4 or
-        (i in pool and (not continuous or expected!=p.get('phase_date')) and ((r.get('official') or {}).get('date')!=expected or (not continuous and len((r.get('month') or {}).get('votes',[]))!=4)))
+        (i in pool and (not continuous or expected!=p.get('phase_date')) and ((r.get('official') or (continuous and r.get('rule_replay')) or {}).get('date')!=expected or (not continuous and len((r.get('month') or {}).get('votes',[]))!=4)))
         for i,r in rows.items())):missing.append('当日总览研究或正式方向未齐')
     # Historical omissions remain visible even after the latest close catches up.
     start=p.get('phase_date'); gaps=[]
@@ -180,6 +185,12 @@ def main():
     elif mode=='receipt':
         site=Path(sys.argv[2]); expected=sys.argv[4]
         doc=status(site,Path(sys.argv[3]),expected,os.environ['GITHUB_RUN_ID'])
+        from site_health import audit
+        doc['research']=audit(site,expected)
+        doc['intent']=os.environ.get('REFRESH_INTENT') or 'auto'
+        if not doc['research']['research_complete']:
+            doc['missing'].append('研究页面缺确认收盘数据')
+            doc['close_complete']=False
         (site/'refresh-status.json').write_text(json.dumps(doc,ensure_ascii=False,allow_nan=False),encoding='utf8')
         print(doc)
     elif mode=='verify-live':

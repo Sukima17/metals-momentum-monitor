@@ -139,12 +139,13 @@ def validate_head(folder):
                         and sha(f.with_suffix('.bin'))==z['state_sha'],'断裂的账本日期或父指纹');prev=z['day'];prior=z['state_sha']
     return x
 
-def refresh(data,site,now):
+def refresh(data,site,now,*,read_only=False):
     verify_recovery(site); audit=read(site/'recovery/continuous-20261209/audit.json');original=data/'official'
     boundary=original/'boundary';cfg=read(ROOT/'config.json');book=data/'continuous'
     active=read(original/'active.json')
     check(active['day']==BASE and sha(boundary/'paper-history.json')==audit['snapshot_hashes']['paper-history.json'],'错误的承接源')
     if not book.exists():
+        check(not read_only,'只读刷新缺少现有主连账本，不得初始化')
         check(read(site/'latest.json').get('paper_trading',{}).get('phase')!=MODE,'已有主连账本，不可重建起点')
         cached=ROOT/'state/paper_portfolio.json'
         if cached.is_file():
@@ -161,7 +162,7 @@ def refresh(data,site,now):
     head=validate_head(book)
     check(read(book/'days'/(SEED+'.json'))['previous_state_sha']==sha(boundary/'private-legacy.bin'),'承接起点与原账不一致')
     market=read(site/'latest.json');day=now.date().isoformat();snap_time=datetime.fromisoformat(market['generated_at'])
-    if day>head['day'] and session_next(day) and snap_time.date()==now.date() and freeze_timely(day,session_next(day),now,market['assets']):
+    if not read_only and day>head['day'] and session_next(day) and snap_time.date()==now.date() and freeze_timely(day,session_next(day),now,market['assets']):
         if session_next(head['day'])!=day:print('::warning::前一交易日未封存，禁止跨日跳记')
         elif validate_bars(market,day,cfg) and freeze_timely(day,session_next(day),snap_time,market['assets']):
             write_close(book,book/'days'/(head['day']+'.bin'),head['stamp'],head['day'],day,market,cfg,audit,False,site)
@@ -174,5 +175,5 @@ def refresh(data,site,now):
     m.atomic_json(site/'phase-audit.json',dict(status='active',phase=MODE,head=head,month_archive_date=BASE))
     print('Official continuous close',head['day'],'from',head['previous'],'orders',head['frozen_portfolio'])
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('data',type=Path);p.add_argument('site',type=Path);a=p.parse_args()
-    refresh(a.data.resolve(),a.site.resolve(),datetime.now(TZ))
+    p=argparse.ArgumentParser();p.add_argument('data',type=Path);p.add_argument('site',type=Path);p.add_argument('--read-only',action='store_true');a=p.parse_args()
+    refresh(a.data.resolve(),a.site.resolve(),datetime.now(TZ),read_only=a.read_only)

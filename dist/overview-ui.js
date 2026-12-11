@@ -76,16 +76,17 @@ const OperationReview=(()=>{
   const validVote=n=>[-1,0,1].includes(n);
   const voteName=n=>n===1?'多':n===-1?'空':n===0?'中':'待核';
   function directionCell(a,r,inside){
-    const ticket=r.date===a.daily_date?r.official:null;
+    const ticket=r.date===a.daily_date?(r.official||r.rule_replay):null;
     if(inside===false)return cell('择优组合规则方向','池外','不参与择优配置');
     const q=ticket?.votes,v=[q?.technical,q?.method,q?.trend];
-    if(!inside||ticket?.date!==r.date||!v.every(validVote))return cell('择优组合规则方向','待核','缺同日正式三票依据');
+    if(!inside||ticket?.date!==r.date||!v.every(validVote))return cell('择优组合规则方向','待核','缺同日收盘三票数据');
     const count=n=>v.filter(x=>x===n).length,ld=count(1),sd=count(-1);
     const txt=[ld&&ld+' 多',sd&&sd+' 空',count(0)&&count(0)+' 中'].filter(Boolean).join(' · ');
-    return cell('择优组合规则方向',ld>=2?'偏多':sd>=2?'偏空':'未形成方向',txt);
+    return cell('择优组合规则方向',ld>=2?'偏多':sd>=2?'偏空':'未形成方向',txt+(ticket.source==='close_replay'?'｜收盘复算 · 未见同日冻结单':'｜同日正式记录'));
   }
   function officialDetail(a,r,inside){
-    const ticket=r.official,v=ticket?.votes;
+    const ticket=r.official||r.rule_replay,v=ticket?.votes;
+    if(inside===true&&ticket?.source==='close_replay'&&ticket.date===a.daily_date&&ticket.date===r.date&&v)return '<p><b>收盘复算：</b>技术 '+voteName(v.technical)+' · 适配 '+voteName(v.method)+' · 风险趋势 '+voteName(v.trend)+'。仅展示该日规则方向，不是当时冻结的调仓计划，不代表成交。</p>';
     return inside===true&&ticket?.date===a.daily_date&&ticket.date===r.date&&v?'<p><b>择优组合原三票：</b>技术 '+voteName(v.technical)+' · 适配 '+voteName(v.method)+' · 风险趋势 '+voteName(v.trend)+(ticket.source==='continuous_main'?'。来自同日主连收盘冻结单。':'。用同日分月行情复核，并核对正式封存记录。')+'这里是仓位筛选前的方向，不代表已成交。</p>':'';
   }
   function riskCell(r){

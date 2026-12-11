@@ -108,7 +108,8 @@ def build(site,evidence,report,rawdir,checkpoints=None):
     market=read(site/'latest.json')
     seed=json.loads(gzip.decompress((ROOT/'state/overview-history-v1.json.gz').read_bytes()))
     monthly=read(report) if report.is_file() else {}
-    from overview_tickets import verified_tickets
+    from overview_tickets import verified_tickets,replay_tickets
+    replay=replay_tickets(market,read(ROOT/'config.json'))
     official={}
     try:
         official=verified_tickets(site,market,monthly,evidence,checkpoints or evidence.parent/'official/checkpoints')
@@ -120,6 +121,7 @@ def build(site,evidence,report,rawdir,checkpoints=None):
     for a in market['assets']:
         i=a['id'];d=a.get('daily_date');r=rows[i]=dict(date=d)
         if i in official and official[i]['date']==d:r['official']=official[i]
+        elif i in replay and replay[i]['date']==d:r['rule_replay']=replay[i]
         if old.get(i):
             f=old[i]
             r['legacy_plan']={'signal_date':f.get('signal_date'),'reason':f.get('reason'),'sizing_basis':{'method':(f.get('sizing_basis') or {}).get('method')}}

@@ -4,6 +4,24 @@ from pathlib import Path
 from overview_reader import read, need
 
 
+def replay_tickets(market,cfg):
+    """Only the original three directional votes; never a target, order, or freeze."""
+    from close_packet import for_freeze
+    from momentum_monitor import build_allocation_targets
+    paper=market['paper_trading']
+    if paper.get('phase')!='continuous_main':return {}
+    byday={}
+    for a in market['assets']:
+        d=a.get('daily_date')
+        if a['id'] not in cfg['paper_asset_ids'] or not d:continue
+        pkt=for_freeze(a,d)
+        if (pkt and pkt.get('signal') in ('long','short','watch_long','watch_short','neutral')
+            and isinstance(pkt.get('trend_quality',{}).get('risk_adjusted_trend'),(int,float))):
+            byday.setdefault(d,[]).append(pkt)
+    return {x['asset']['id']:dict(date=d,source='close_replay',votes=x['votes'])
+            for d,pkts in byday.items() for x in build_allocation_targets(pkts,{},cfg,cfg.get('paper_initial_capital',10_000_000))}
+
+
 def verified_tickets(site, market, report, evidence, checkpoints):
     paper=market['paper_trading']
     day=paper['updated_at'][:10]

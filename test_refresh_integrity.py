@@ -127,7 +127,11 @@ class Refresh(unittest.TestCase):
 
     def test_one_scheduled_entry_and_no_duplicate_scan(self):
         files=list((Path(__file__).parent/'.github/workflows').glob('*.yml'))
-        self.assertEqual(sorted(p.name for p in files if '\n  schedule:' in p.read_text(encoding='utf8')),['pages.yml'])
+        self.assertEqual(sorted(p.name for p in files if '\n  schedule:' in p.read_text(encoding='utf8')),['pages.yml','research-pages.yml'])
+        overlay=next(p for p in files if p.name=='research-pages.yml').read_text(encoding='utf8')
+        self.assertIn('contents: read',overlay)
+        for forbidden in ['contents: write','continuous_official.py','momentum_monitor.py --scan','git push','MONTH_VAULT_KEY',*rc.CLOSE_SLOTS,*rc.OPENS]:
+            self.assertNotIn(forbidden,overlay)
         self.assertEqual(sum(p.read_text(encoding='utf8').count('python momentum_monitor.py --scan') for p in files),1)
         s=next(p for p in files if p.name=='pages.yml').read_text(encoding='utf8')
         for cron in rc.CLOSE_SLOTS|set(rc.OPENS):

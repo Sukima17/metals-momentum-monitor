@@ -36,7 +36,7 @@ const {chromium}=require('playwright');
           const count=n=>vs.filter(v=>v===n).length;
           assert.equal(await btn.locator('b').textContent(),vs?count(1)+' 多 · '+count(-1)+' 空 · '+count(0)+' 中':'待核');
           assert.equal(await btn.locator('.rd-major').textContent(),!vs?'无同日四票':count(1)>=3?'多数偏多':count(-1)>=3?'多数偏空':'未形成多数');
-          const f=r.official?.votes, votes=f?Object.values(f):[],inside=j.paper_trading.scope.some(x=>x.id===a.id);
+          const f=(r.official||r.rule_replay)?.votes, votes=f?Object.values(f):[],inside=j.paper_trading.scope.some(x=>x.id===a.id);
           assert.equal(await row.locator('.rd-cell b').nth(1).textContent(),!inside?'池外':!f?'待核':votes.filter(n=>n===1).length>=2?'偏多':votes.filter(n=>n===-1).length>=2?'偏空':'未形成方向');
         }
       }
