@@ -3373,8 +3373,8 @@ def analyze_asset(asset: dict[str, Any], config: dict[str, Any], generated_at: d
             },
             "backtest": run_backtest(daily, daily_signals, asset, config),
         }
+        result["risk_levels"]["source_date"] = daily[-1]["datetime"][:10]
         if asset["id"] in config.get("paper_asset_ids",[]):
-            result["risk_levels"]["source_date"] = daily[-1]["datetime"][:10]
             try:
                 result["allocation_close_inputs"] = build_close_packet(result,daily,hourly,config)
             except (KeyError,TypeError,ValueError,ArithmeticError) as exc:

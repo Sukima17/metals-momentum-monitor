@@ -4,6 +4,15 @@ from tools.check_close_retries import classify,TZ
 from tools.publish_research import latest
 
 class ResearchRelease(unittest.TestCase):
+    def test_cffex_quote_uses_observation_date_and_previous_settle_not_ask(self):
+        from unittest.mock import patch
+        import market_universe as mu
+        fields=['0']*40
+        for i,v in {3:'3938',4:'22459',6:'114036',13:'4006.6',14:'4008',26:'3938.6',36:'2026-12-11',37:'10:15:58',38:'600'}.items():fields[i]=v
+        raw='var hq_str_nf_IF0="'+','.join(fields)+'";'
+        with patch.object(mu,'UNIVERSE',[('IF0','沪深300','CFFEX','financial')]),patch.object(mu,'_request',return_value=raw):
+            b=mu.fetch_market_breadth(datetime(2026,12,11,10,16,tzinfo=TZ))
+        self.assertEqual((b['last_quote'],b['down'],b['top_losers'][0]['previous_settlement']),('2026-12-11 10:15:58',1,4008))
     def test_same_day_oi_evidence_cannot_be_borrowed_from_another_date_or_product(self):
         from momentum_monitor import recovered_weighted_oi
         now=datetime(2026,12,11,9,30,tzinfo=TZ)

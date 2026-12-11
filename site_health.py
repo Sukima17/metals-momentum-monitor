@@ -27,7 +27,9 @@ def audit(site,expected):
     add('近月月差',ids,per(lambda x:(x.get('calendar_spread') or {}).get('as_of') if (x.get('calendar_spread') or {}).get('status')=='ok' else None),policy='来源覆盖',later=True)
     add('异动观察·收盘准备',ids,per(lambda x:(x.get('move_watch') or {}).get('setup_date')),policy='来源覆盖')
     breadth=m.get('market_breadth') or {}
-    add('全市场报价',['市场'],{'市场':breadth.get('last_quote') if breadth.get('valid') else None},policy='最近行情',later=True)
+    from market_universe import UNIVERSE
+    members={m['symbol']:m['quote_time'] for c in (breadth.get('categories') or {}).values() for m in c['members']}
+    add('全市场报价',[s for s,*_ in UNIVERSE],members,policy='行情源实际覆盖',later=True)
     add('盘中报价',ids,per(lambda x:x.get('bar_time') if x.get('price') else None),policy='最近行情',later=True)
     c=unpack(site/'cta-data.js');cr=research(site/'cta-insights-data.js')
     dom=[x for x in c['assets'] if x['basis']=='主连'];over=[x for x in c['assets'] if x['basis']!='主连']
@@ -47,4 +49,4 @@ def audit(site,expected):
                 frozen=sum((r.get('official') or {}).get('date')==expected for r in rows.values()),
                 style_full=sum(all(isinstance(x.get(k),(int,float)) and math.isfinite(x[k]) for k in ('value','rank','spread','votes')) for x in style),
                 research_complete=all(v['ready']==v['total'] for v in mods.values() if v['policy']=='收盘'),
-                source_gaps={k:v['missing'] for k,v in mods.items() if v['missing'] and v['policy']!='正式账本'})
+                source_gaps={k:v['missing'] for k,v in mods.items() if v['missing'] and v['policy'] not in ('正式账本','行情源实际覆盖')})

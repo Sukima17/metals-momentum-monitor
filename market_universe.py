@@ -39,8 +39,9 @@ def fetch_market_breadth(generated_at: datetime) -> dict[str, Any]:
             continue
         try:
             if exchange == "CFFEX":
-                current, previous, volume, hold = float(fields[3]), float(fields[26]), float(fields[4]), float(fields[6])
-                date, quote_time = fields[37], fields[38]
+                current, previous, volume, hold = float(fields[3]), float(fields[14]), float(fields[4]), float(fields[6])
+                date, quote_time = fields[36], fields[37]
+                datetime.strptime(date+' '+quote_time,'%Y-%m-%d %H:%M:%S')
             else:
                 current, previous, volume, hold = float(fields[8]), float(fields[10]), float(fields[14]), float(fields[13])
                 date, quote_time = fields[17], fields[1]
