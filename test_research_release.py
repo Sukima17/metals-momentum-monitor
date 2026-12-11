@@ -4,6 +4,14 @@ from tools.check_close_retries import classify,TZ
 from tools.publish_research import latest
 
 class ResearchRelease(unittest.TestCase):
+    def test_same_day_oi_evidence_cannot_be_borrowed_from_another_date_or_product(self):
+        from momentum_monitor import recovered_weighted_oi
+        now=datetime(2026,12,11,9,30,tzinfo=TZ)
+        for i,sym in [('alumina','AO0'),('palladium','PD0'),('hot_rolled_coil','HC0')]:
+            self.assertEqual(recovered_weighted_oi(i,sym,'2026-12-10',now)['as_of'],'2026-12-10')
+            self.assertIsNone(recovered_weighted_oi(i,sym,'2026-12-09',now))
+            self.assertIsNone(recovered_weighted_oi(i,'CU0','2026-12-10',now))
+            self.assertIsNone(recovered_weighted_oi(i,sym,'2026-12-10',datetime(2026,12,10,19,0,tzinfo=TZ)))
     def test_watchdog_only_retries_incomplete_research_not_a_stale_account(self):
         from tools.check_close_retries import repair_decision
         d='2026-12-10'; now=datetime(2026,12,10,18,30,tzinfo=TZ)

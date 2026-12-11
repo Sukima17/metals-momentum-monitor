@@ -456,6 +456,21 @@ def cached_position_changes(asset_id: str, as_of: str) -> dict[str, Any] | None:
     return None
 
 
+def recovered_weighted_oi(asset_id, symbol, as_of, now):
+    """An immutable, dated vendor observation. No substitution across trade dates."""
+    if len(as_of)!=10 or as_of!=datetime.fromisoformat(as_of).date().isoformat():return None
+    path=ROOT/'data'/'confirmed-oi'/(as_of+'.json')
+    if not path.is_file():return None
+    src=json.loads(path.read_bytes());v=src['records'].get(asset_id) or {}
+    observed=datetime.fromisoformat(src['observed_at'])
+    if (src['date']!=as_of or v.get('as_of')!=as_of or v.get('series_code')!=EASTMONEY_WEIGHTED_CODES.get(symbol)
+        or observed>now or observed.date().isoformat()!=as_of or observed.hour<15
+        or len(set(v.get('week_dates',[])))!=6 or v['week_dates']!=sorted(v['week_dates']) or v['week_dates'][-1]!=as_of
+        or not all(isinstance(v.get(k),(float,int)) and math.isfinite(v[k]) for k in ('day','week','month'))):return None
+    return dict(v,mode='weighted_contract',source='东方财富期货加权合约日线',method='取同日已留存的品种加权合约持仓变化',
+                observed_at=src['observed_at'],snapshot_sha256=src['snapshot_sha256'],contract_count=None,coverage_pct=100.0,constituents=[])
+
+
 def cached_calendar_spread(asset_id: str, now: datetime) -> dict[str, Any] | None:
     """Reuse a recent real spread snapshot only after a live-source failure."""
     if not LATEST_PATH.exists():
@@ -3218,12 +3233,17 @@ def analyze_asset(asset: dict[str, Any], config: dict[str, Any], generated_at: d
         returns = {"day": percentage_change(daily_closes, 1), "week": percentage_change(daily_closes, 5), "month": percentage_change(daily_closes, 20)}
         continuous_position_changes = {"day": percentage_change(holds, 1), "week": percentage_change(holds, 5), "month": percentage_change(holds, 20)}
         position_changes = cached_position_changes(asset["id"], daily[-1]["datetime"])
+        if not position_changes or position_changes.get('mode')!='weighted_contract' or not position_changes.get('week_dates'):
+            position_changes = recovered_weighted_oi(asset['id'],asset['symbol'],daily[-1]['datetime'],generated_at) or position_changes
         if position_changes and position_changes.get("mode") == "weighted_contract" and position_changes.get("week_dates"):
             position_changes["cache_status"] = "same_day_weighted_reuse"
             position_changes["continuous_proxy"] = continuous_position_changes
         else:
             try:
-                position_changes = fetch_eastmoney_weighted_oi(asset["symbol"], generated_at)
+                fetched_oi = fetch_eastmoney_weighted_oi(asset["symbol"], generated_at)
+                if fetched_oi.get('as_of')!=daily[-1]['datetime']:
+                    raise ValueError('加权持仓未到同一确认日')
+                position_changes = fetched_oi
                 position_changes["continuous_proxy"] = continuous_position_changes
             except Exception as weighted_exc:
                 if position_changes:
