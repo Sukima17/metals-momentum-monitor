@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 from allocation_clock import HOLIDAYS, session_next
 
 TZ = ZoneInfo('Asia/Shanghai')
-CLOSE_SLOTS = {'17 7 * * 1-5','47 7 * * 1-5','10 8 * * 1-5','23 10 * * 1-5','20 12 * * 1-5'}
+CLOSE_SLOTS = {'6 7 * * 1-5','47 7 * * 1-5','23 10 * * 1-5','20 12 * * 1-5'}
 OPENS = {'38 0 * * 1-5':'open-day','38 12 * * 1-5':'open-night'}
 BASE = 'https://sukima17.github.io/metals-momentum-monitor/'
 
@@ -40,16 +40,22 @@ def live_status():
     except (OSError,ValueError): return {}  # First release / inaccessible receipt: do not skip.
 
 def route(now, schedule='', task='auto', proof=None):
+    from refresh_cadence import oi_day
     work=OPENS.get(schedule,task); day=now.date().isoformat()
     if work in ('open-day','open-night'):
         return dict(month=work,site='no',day=day,partial='no')
     expected=expected_close(now)
+    if schedule and (not trading(now.date()) or now.strftime('%H:%M')<'15:05' or now.strftime('%H:%M')>'20:55'):
+        return dict(month='none',site='no',day=expected,partial='no')
     window=trading(now.date()) and '15:05'<=now.strftime('%H:%M')<'20:55'
     retry=schedule in CLOSE_SLOTS
     # A delayed retry after the deadline checks the last expected close, never backfills it.
+    gaps=(proof or {}).get('research',{}).get('source_gaps') or {}
+    daily_due=(bool(oi_day(now)) and (not proof or proof.get('expected')!=expected or
+               ('品种总持仓' in gaps and proof.get('oi_attempt_day')!=expected)))
     sealed=(isinstance(proof,dict) and proof.get('schema')==1 and proof.get('expected')==expected
             and proof.get('close_complete') is True and proof.get('freeze_complete') is not False
-            and not (proof.get('research') or {}).get('source_gaps')
+            and not (set(gaps)-{'品种总持仓'}) and not daily_due
             and not (window and expected>'2026-12-10' and proof.get('freeze_status')=='no_frozen_target'))
     return dict(month='close' if window and not sealed else 'none',
                 site='no' if retry and sealed else 'yes',day=expected,
@@ -192,6 +198,8 @@ def main():
             print('开盘取证已交给独立采集器；云端收盘仍核验凭据');return
         proof=live_status() if sch not in OPENS and task=='auto' else {}
         result=route(now,sch,task,proof);print(result)
+        from refresh_cadence import oi_day
+        result['oi_day']=oi_day(now) if result['site']=='yes' and task!='ledger-preview' else ''
         result['previous_issue']=issue_key(proof)
         if result['site']=='no' and result['month']=='none' and proof.get('opening_missing'):
             state=quality_state(proof,result['previous_issue'],now)
@@ -204,6 +212,7 @@ def main():
         doc=status(site,Path(sys.argv[3]),expected,os.environ['GITHUB_RUN_ID'])
         from site_health import audit
         doc['research']=audit(site,expected)
+        doc['oi_attempt_day']=os.environ.get('OI_CHECKPOINT_DAY','')
         doc['intent']=os.environ.get('REFRESH_INTENT') or 'auto'
         if not doc['research']['research_complete']:
             doc['missing'].append('研究页面缺确认收盘数据')

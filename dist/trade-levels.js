@@ -28,7 +28,7 @@ const TradeLevels=(()=>{
     const raw=String(r?.quote_time||"");
     const m=raw.match(/^(\d{4}-\d\d-\d\d) (\d\d):?(\d\d):?(\d\d)$/);
     function stamp(s){return Date.parse(s.replace(" ","T")+"+08:00")}
-    const bar=String(a.bar_time||"").replace("T"," ").slice(0,19),bt=stamp(bar),scan=Date.parse(data.generated_at);
+    const bar=String(a.bar_time||"").replace("T"," ").slice(0,19),bt=stamp(bar),scan=Date.parse(data.price_updated_at||data.generated_at);
     const candidates=[];
     if(pos(a.price)&&Number.isFinite(bt)&&bt<=scan+1000)candidates.push({value:a.price,at:bar,ts:bt,label:"最近5分钟收盘"});
     if(m&&pos(r.price)){

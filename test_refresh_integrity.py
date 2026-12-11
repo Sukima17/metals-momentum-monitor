@@ -108,10 +108,10 @@ class Refresh(unittest.TestCase):
         self.assertEqual(rc.route(local(day+'T18:23'),'23 10 * * 1-5',proof=doc)['site'],'yes')
         self.assertEqual(rc.quality_state(doc,'',local(day+'T21:05')),'incident')
 
-    def test_all_five_conditional_retries(self):
-        self.assertEqual(len(rc.CLOSE_SLOTS),5)
+    def test_first_close_and_three_conditional_slots(self):
+        self.assertEqual(len(rc.CLOSE_SLOTS),4)
         for slot in rc.CLOSE_SLOTS:
-            minute,hour,*_=slot.split();t=local(f'2026-12-09T{int(hour)+8:02}:{minute}')
+            minute,hour,*_=slot.split();t=local(f'2026-12-09T{int(hour)+8:02}:{int(minute):02}')
             fail=rc.route(t,slot,proof={})
             self.assertEqual((fail['month'],fail['site']),('close','yes'))
             good={'schema':1,'expected':'2026-12-09','close_complete':True}
@@ -122,7 +122,7 @@ class Refresh(unittest.TestCase):
 
     def test_delayed_overnight_refresh_cannot_reseal_yesterday(self):
         p=rc.route(local('2026-12-10T06:27'),'17 7 * * 1-5')
-        self.assertEqual((p['day'],p['site'],p['month']),('2026-12-09','yes','none'))
+        self.assertEqual((p['day'],p['site'],p['month']),('2026-12-09','no','none'))
         self.assertEqual(rc.route(local('2026-12-09T19:57'),'38 0 * * 1-5')['site'],'no')
 
     def test_partial_and_idempotent_opening_spool(self):
@@ -143,14 +143,14 @@ class Refresh(unittest.TestCase):
 
     def test_one_scheduled_entry_and_no_duplicate_scan(self):
         files=list((Path(__file__).parent/'.github/workflows').glob('*.yml'))
-        self.assertEqual(sorted(p.name for p in files if '\n  schedule:' in p.read_text(encoding='utf8')),['pages.yml','research-pages.yml'])
+        self.assertEqual(sorted(p.name for p in files if '\n  schedule:' in p.read_text(encoding='utf8')),['intraday-prices.yml','pages.yml','research-pages.yml'])
         overlay=next(p for p in files if p.name=='research-pages.yml').read_text(encoding='utf8')
         self.assertIn('contents: read',overlay)
         for forbidden in ['contents: write','continuous_official.py','momentum_monitor.py --scan','git push','MONTH_VAULT_KEY',*rc.CLOSE_SLOTS,*rc.OPENS]:
             self.assertNotIn(forbidden,overlay)
         self.assertEqual(sum(p.read_text(encoding='utf8').count('python momentum_monitor.py --scan') for p in files),1)
         s=next(p for p in files if p.name=='pages.yml').read_text(encoding='utf8')
-        for cron in rc.CLOSE_SLOTS|set(rc.OPENS):
+        for cron in rc.CLOSE_SLOTS:
             self.assertEqual(s.count('cron: "'+cron+'"'),1)
         self.assertIn('needs: [route, evidence]',s)
         self.assertIn('refresh_control.py verify-live',s)

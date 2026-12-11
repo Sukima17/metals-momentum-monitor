@@ -1,5 +1,5 @@
 name: Refresh and deploy momentum dashboard
-run-name: ${{ github.event_name == 'schedule' && format('定时刷新 [{0}]', github.event.schedule) || 'Refresh and deploy momentum dashboard' }}
+run-name: ${{ github.event_name == 'schedule' && format('定时刷新 [{0}]', github.event.schedule) || inputs.task == 'research-only' && '只读研究补刷' || 'Refresh and deploy momentum dashboard' }}
 
 on:
   push:
@@ -12,15 +12,9 @@ on:
         options: [auto, research-only, ledger-preview, open-day, open-night]
         default: auto
   schedule:
-    - cron: "38 0 * * 1-5"
-    - cron: "38 12 * * 1-5"
-    - cron: "*/15 1-6 * * 1-5"
-    - cron: "0 7 * * 1-5"
-    - cron: "*/15 13-18 * * 1-5"
-    # Shanghai 15:17, 15:47, 16:10, 18:23, 20:20. Check receipt before retrying.
-    - cron: "17 7 * * 1-5"
+    # Shanghai: first close, conditional retry, daily OI window, last conditional retry.
+    - cron: "6 7 * * 1-5"
     - cron: "47 7 * * 1-5"
-    - cron: "10 8 * * 1-5"
     - cron: "23 10 * * 1-5"
     - cron: "20 12 * * 1-5"
 
@@ -42,6 +36,7 @@ jobs:
     outputs:
       month: ${{ steps.plan.outputs.month }}
       day: ${{ steps.plan.outputs.day }}
+      oi_day: ${{ steps.plan.outputs.oi_day }}
       partial: ${{ steps.plan.outputs.partial }}
       site: ${{ steps.plan.outputs.site }}
       previous_issue: ${{ steps.plan.outputs.previous_issue }}
@@ -102,15 +97,34 @@ jobs:
           if [ -f .month-report/official/active.json ]; then python tools/verify_official.py .month-report/official; else python tools/verify_release_snapshot.py restored; fi
       - name: Test hold-through-gap, intact checkpoints and real close inputs
         run: |
-          python -m unittest -q test_continuous_official test_close_execution test_refresh_integrity test_research_release test_separate_mark
+          python -m unittest -q test_continuous_official test_close_execution test_refresh_integrity test_research_release test_separate_mark test_refresh_cadence
           node test_paper_periods.cjs
       - name: Require the unchanged delivery-month archive and protect against a lost continuous checkpoint
         run: |
           test "$(git -C .month-report rev-parse HEAD:official)" = 03ecdb617f1dd7a5b81474dcd5e435e5c3e69344
           test "$(git -C .month-report rev-parse HEAD:report.json)" = 0a1b99eb93e6d56e7c81cc8aab4b044dd7469c88
           python -c "from pathlib import Path; import json; p=Path('state/cloud_latest.json'); assert not p.exists() or json.loads(p.read_bytes()).get('paper_trading',{}).get('phase')!='continuous_main' or Path('.month-report/continuous/head.json').exists()"
+      - name: Look up the daily OI claim (separate from the ledger cache)
+        if: needs.route.outputs.oi_day != '' && github.ref == 'refs/heads/main'
+        id: oi
+        uses: actions/cache/restore@v4
+        with:
+          path: .oi-claim
+          key: daily-oi-once-v1-${{ needs.route.outputs.oi_day }}
+          lookup-only: true
+      - name: Prepare daily OI claim
+        if: steps.oi.outcome == 'success' && steps.oi.outputs.cache-hit != 'true'
+        run: echo "${{ needs.route.outputs.oi_day }}" > .oi-claim
+      - name: Reserve the one daily OI batch before contacting providers
+        if: steps.oi.outcome == 'success' && steps.oi.outputs.cache-hit != 'true'
+        id: claim
+        uses: actions/cache/save@v4
+        with:
+          path: .oi-claim
+          key: daily-oi-once-v1-${{ needs.route.outputs.oi_day }}
       - name: Refresh real market snapshot
         env:
+          DAILY_OI_CLAIM: ${{ steps.claim.outcome == 'success' && needs.route.outputs.oi_day || '' }}
           PAPER_PHASE_DIRECTORY: ${{ github.workspace }}/.month-report/official
         run: python momentum_monitor.py --scan
       - name: Verify portfolio continuity and dashboard coverage
@@ -192,6 +206,7 @@ jobs:
       - name: Issue separate market, evidence, and account receipt (no account writes)
         env:
           REFRESH_INTENT: ${{ inputs.task }}
+          OI_CHECKPOINT_DAY: ${{ steps.oi.outcome == 'success' && needs.route.outputs.oi_day || '' }}
           EXPECTED_DAY: ${{ needs.route.outputs.day }}
         run: python refresh_control.py receipt dist .month-report "$EXPECTED_DAY"
       - name: Verify the approved main-continuous historical replay remains intact

@@ -456,6 +456,36 @@ def cached_position_changes(asset_id: str, as_of: str) -> dict[str, Any] | None:
     return None
 
 
+def daily_position_sample(asset, day, now):
+    """At most one source round per instrument and close. Price/manual refreshes reuse it."""
+    from refresh_cadence import oi_day
+    key=asset['symbol']
+    cached=cached_position_changes(asset['id'],day) or recovered_weighted_oi(asset['id'],key,day,now)
+    if cached:return dict(cached,cache_status='confirmed_daily_reuse')
+    folder=STATE_DIR/'raw'/'daily-oi'/day
+    result=folder/(key+'.json')
+    if result.is_file():return json.loads(result.read_bytes())
+    missing=dict(day=None,week=None,month=None,mode='unavailable',as_of=None,contract_count=None,
+                 coverage_pct=None,constituents=[],method='本交易日品种总持仓待发布或未核齐；不以主连持仓代替')
+    if oi_day(now)!=day or (os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('DAILY_OI_CLAIM')!=day):
+        return missing
+    folder.mkdir(parents=True,exist_ok=True)
+    try:
+        with (folder/(key+'.attempt')).open('x') as f:f.write(now.isoformat())
+    except FileExistsError:return missing
+    try:
+        rec=fetch_eastmoney_weighted_oi(key,now)
+        if rec.get('as_of')!=day:raise ValueError('加权源日期不符')
+    except Exception as first:
+        try:
+            rec=aggregate_open_interest_changes(key,now)
+            if rec.get('as_of')!=day or rec.get('failures') or any(x.get('as_of')!=day for x in rec['constituents']):
+                raise ValueError('分月总持仓未核齐')
+        except Exception as second:rec=dict(missing,error=f'{first}; {second}')
+    rec=dict(rec,attempted_at=now.isoformat(timespec='seconds'));atomic_json(result,rec)
+    return rec
+
+
 def recovered_weighted_oi(asset_id, symbol, as_of, now):
     """An immutable, dated vendor observation. No substitution across trade dates."""
     if len(as_of)!=10 or as_of!=datetime.fromisoformat(as_of).date().isoformat():return None
@@ -3232,37 +3262,8 @@ def analyze_asset(asset: dict[str, Any], config: dict[str, Any], generated_at: d
         holds = [bar["hold"] for bar in daily]
         returns = {"day": percentage_change(daily_closes, 1), "week": percentage_change(daily_closes, 5), "month": percentage_change(daily_closes, 20)}
         continuous_position_changes = {"day": percentage_change(holds, 1), "week": percentage_change(holds, 5), "month": percentage_change(holds, 20)}
-        position_changes = cached_position_changes(asset["id"], daily[-1]["datetime"])
-        if not position_changes or position_changes.get('mode')!='weighted_contract' or not position_changes.get('week_dates'):
-            position_changes = recovered_weighted_oi(asset['id'],asset['symbol'],daily[-1]['datetime'],generated_at) or position_changes
-        if position_changes and position_changes.get("mode") == "weighted_contract" and position_changes.get("week_dates"):
-            position_changes["cache_status"] = "same_day_weighted_reuse"
-            position_changes["continuous_proxy"] = continuous_position_changes
-        else:
-            try:
-                fetched_oi = fetch_eastmoney_weighted_oi(asset["symbol"], generated_at)
-                if fetched_oi.get('as_of')!=daily[-1]['datetime']:
-                    raise ValueError('加权持仓未到同一确认日')
-                position_changes = fetched_oi
-                position_changes["continuous_proxy"] = continuous_position_changes
-            except Exception as weighted_exc:
-                if position_changes:
-                    position_changes["cache_status"] = "same_day_reuse"
-                    position_changes["weighted_contract_error"] = str(weighted_exc)
-                    position_changes["continuous_proxy"] = continuous_position_changes
-                else:
-                    try:
-                        position_changes = aggregate_open_interest_changes(asset["symbol"], generated_at)
-                        position_changes["weighted_contract_error"] = str(weighted_exc)
-                        position_changes["continuous_proxy"] = continuous_position_changes
-                    except Exception as aggregate_exc:
-                        position_changes = {
-                            **continuous_position_changes,
-                            "mode": "continuous_fallback", "contract_count": 1, "coverage_pct": None,
-                            "constituents": [], "as_of": daily[-1]["datetime"],
-                            "method": "加权合约与全合约加总均不可用，明确降级为主力连续持仓变化",
-                            "error": f"加权合约: {weighted_exc}; 全合约加总: {aggregate_exc}",
-                        }
+        position_changes = daily_position_sample(asset,daily[-1]["datetime"],generated_at)
+        position_changes["continuous_proxy"] = continuous_position_changes
         try:
             calendar_spread = nearby_calendar_spread(asset["symbol"], generated_at, float(asset["tick"]))
         except Exception as spread_exc:
@@ -3278,7 +3279,7 @@ def analyze_asset(asset: dict[str, Any], config: dict[str, Any], generated_at: d
         technical["groups"]["momentum"].append(diagnostics["momentum"])
         technical["groups"]["volume_position"].append(diagnostics["positioning"])
         oi_week = position_changes.get("week")
-        oi_mode = "加权合约" if position_changes.get("mode") == "weighted_contract" else "全合约汇总" if position_changes.get("mode") == "aggregate_all_contracts" else "主连降级"
+        oi_mode = "加权合约" if position_changes.get("mode") == "weighted_contract" else "全合约汇总" if position_changes.get("mode") == "aggregate_all_contracts" else "当日总持仓待核"
         technical["groups"]["volume_position"].append({
             "name": "OI 5日变化",
             "value": "—" if oi_week is None else f"{oi_week:+.2f}%",
@@ -3467,7 +3468,7 @@ def scan_once() -> dict[str, Any]:
                 "bar": "双轨日K：盘中以真实5分钟OHLC聚合当日形成中日K并实时试算；已确认日线四因子仍为正式方向票，周线和60分钟确认趋势",
                 "factors": "mom5超过±3% / 突破20日高低 / 收盘相对MA20 / 日线RSI14区间",
                 "decision": "操作总结核验技术强度、达标方法目标、20日风险调整趋势与波动仓位；PPO 柱和布林 %B × 总持仓逐项列示，另附月差与资金结构，均不据此反向或执行交易",
-                "execution": "交易时段约每15分钟刷新当日形成中日K；15:00后先显示收盘观测值并在15:20、15:27、15:47及16:10复核日线源。回测、模拟盘与正式方向票只使用已确认收盘K线",
+                "execution": "盘中约每15分钟采集报价与形成中日K；15:00显示可验证的收盘观测，15:06首扫确认日线，之后仅在需要时复核。回测、模拟盘与正式方向票只使用已确认收盘K线",
                 "capital_structure": "价格上涨且总持仓增加归为多头增仓；价格下跌且总持仓增加归为空头增仓；上涨缩仓提示警惕追多，下跌缩仓提示警惕追空。该分类只描述价格与总持仓组合，不判定多空持仓归属",
                 "trend_quality": "20日收益率刻画中期趋势，3日收益率相对20日趋势的绝对比例刻画短期噪音；20日收益率除以20日同期限波动率得到风险调整后趋势",
                 "strategy_selection": "所有品种统一先按最近一年硬门槛筛选，再排可用名次：至少8笔、收益>0；日线四因子Sharpe≥0.30，其他方法Sharpe>0。高绩效但低于8笔的方法仅列入前向观察；低换手方法另用真实5年、数据不足时3年历史作背景核验，不直接替换。",

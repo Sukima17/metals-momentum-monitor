@@ -28,7 +28,7 @@ class ResearchRelease(unittest.TestCase):
         self.assertEqual(repair_decision(now,doc,[]),'fresh')
         doc['research']['source_gaps']={'OI':['copper']}
         self.assertEqual(repair_decision(now,doc,[]),'dispatch')
-        r={'status':'completed','event':'workflow_dispatch','created_at':d+'T18:00:00+08:00'}
+        r={'status':'completed','event':'workflow_dispatch','display_title':'只读研究补刷','created_at':d+'T18:00:00+08:00'}
         for rows,expected in [([r],'backoff'),([r,r],'limit'),([dict(r,status='queued')],'running')]:
             self.assertEqual(repair_decision(now,doc,rows),expected)
         self.assertEqual(repair_decision(now,{},[]),'unverified')
@@ -49,10 +49,10 @@ class ResearchRelease(unittest.TestCase):
         self.assertEqual(replay_tickets(m,cfg),{})
     def test_late_scheduler_and_manual_runs(self):
         now=datetime(2026,12,10,16,5,tzinfo=TZ)
-        row=dict(display_title='定时刷新 [17 7 * * 1-5]',created_at='2026-12-10T07:38:00+00:00',run_started_at='2026-12-10T07:39:00+00:00',event='schedule',status='completed')
-        self.assertEqual(classify(now,[]),(['15:17'],[]))
-        self.assertEqual(classify(now,[dict(row,event='workflow_dispatch'),dict(row,status='queued')]),(['15:17'],[]))
-        self.assertEqual(classify(now,[row]),([],['15:17']))
+        row=dict(display_title='定时刷新 [6 7 * * 1-5]',created_at='2026-12-10T07:38:00+00:00',run_started_at='2026-12-10T07:39:00+00:00',event='schedule',status='completed')
+        self.assertEqual(classify(now,[]),(['15:06'],[]))
+        self.assertEqual(classify(now,[dict(row,event='workflow_dispatch'),dict(row,status='queued')]),(['15:06'],[]))
+        self.assertEqual(classify(now,[row]),([],['15:06']))
         self.assertEqual(classify(datetime(2026,12,12,21,tzinfo=TZ),[]),([],[]))
     def test_unknown_not_zero(self):
         self.assertEqual(latest(dict(history=[dict(date='2026-12-09',close=10,net=0),dict(date='2026-12-10',close=11,net=None)])),'2026-12-09')

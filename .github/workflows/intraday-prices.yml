@@ -1,0 +1,24 @@
+name: Intraday prices only
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/15 1-3,5-6,13-18 * * 1-5"
+    - cron: "0 7 * * 1-5"
+permissions:
+  contents: write
+concurrency:
+  group: price-feed-only
+  cancel-in-progress: false
+jobs:
+  quotes:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Update only the independent quote file (never deploy Pages or access accounts)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 intraday_prices.py --publish ${{ github.event_name == 'workflow_dispatch' && '--manual' || '' }}

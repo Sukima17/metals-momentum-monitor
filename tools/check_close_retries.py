@@ -20,12 +20,16 @@ def classify(now,runs):
         (seen if started else late).append(label)
     return late,seen
 def repair_decision(now,doc,runs):
-    if not trading(now.date()) or now.strftime('%H:%M')<'15:47':return 'outside'
+    if not trading(now.date()) or not '15:20'<=now.strftime('%H:%M')<'21:00':return 'outside'
     if not doc:return 'unverified'
     h=doc.get('research') or {}; day=now.date().isoformat()
-    if doc.get('expected')==day and h.get('expected')==day and h.get('research_complete') is True and not h.get('source_gaps'):return 'fresh'
+    if doc.get('expected')==day and h.get('expected')==day and h.get('research_complete') is True:
+        gaps=set(h.get('source_gaps') or {})
+        if not gaps:return 'fresh'
+        if gaps=={'品种总持仓'} and (now.strftime('%H:%M')<'18:23' or doc.get('oi_attempt_day')==day):
+            return 'daily-oi-window-or-already-attempted'
     if any(r.get('status')!='completed' for r in runs):return 'running'
-    manual=[datetime.fromisoformat(r['created_at']) for r in runs if r['event']=='workflow_dispatch' and datetime.fromisoformat(r['created_at']).astimezone(TZ).date()==now.date()]
+    manual=[datetime.fromisoformat(r['created_at']) for r in runs if r['event']=='workflow_dispatch' and r.get('display_title')=='只读研究补刷' and datetime.fromisoformat(r['created_at']).astimezone(TZ).date()==now.date()]
     if len(manual)>=2:return 'limit'
     if manual and now-max(manual)<timedelta(minutes=55):return 'backoff'
     return 'dispatch'
@@ -39,7 +43,7 @@ def main():
     runs=json.loads(subprocess.check_output(['gh','api',url]))['workflow_runs']
     absent,ok=classify(now,runs)
     print(now.isoformat(timespec='minutes'),'超过30分钟仍无启动记录：',','.join(absent) or '无','；已启动：',','.join(ok) or '无')
-    if a.repair_research and now.strftime('%H:%M')>='15:47':
+    if a.repair_research and now.strftime('%H:%M')>='15:20':
         doc=live_status(); action=repair_decision(now,doc,runs);h=doc.get('research') or {}
         print('整站研究核验：',action,'收盘',doc.get('market_day'),'账本',doc.get('book_day'),'研究缺项',h.get('source_gaps'),'独立账本状态',doc.get('missing'))
         if action=='dispatch':
