@@ -9,7 +9,7 @@ on:
       task:
         description: Refresh now, or collect a contemporaneous opening slot only
         type: choice
-        options: [auto, research-only, open-day, open-night]
+        options: [auto, research-only, ledger-preview, open-day, open-night]
         default: auto
   schedule:
     - cron: "38 0 * * 1-5"
@@ -101,7 +101,7 @@ jobs:
         run: |
           if [ -f .month-report/official/active.json ]; then python tools/verify_official.py .month-report/official; else python tools/verify_release_snapshot.py restored; fi
       - name: Test hold-through-gap, intact checkpoints and real close inputs
-        run: python -m unittest -q test_continuous_official test_close_execution test_refresh_integrity test_research_release
+        run: python -m unittest -q test_continuous_official test_close_execution test_refresh_integrity test_research_release test_separate_mark
       - name: Require the unchanged delivery-month archive and protect against a lost continuous checkpoint
         run: |
           test "$(git -C .month-report rev-parse HEAD:official)" = 03ecdb617f1dd7a5b81474dcd5e435e5c3e69344
@@ -134,7 +134,7 @@ jobs:
           python -m pip install --disable-pip-version-check xlrd==2.0.2
           python cta_weekly.py
       - name: Cache validated CTA fund reports
-        if: steps.cta_week_refresh.outcome == 'success'
+        if: steps.cta_week_refresh.outcome == 'success' && inputs.task != 'ledger-preview'
         uses: actions/cache/save@v4
         with:
           path: data/cta-weekly.json
@@ -157,7 +157,7 @@ jobs:
             python continuous_official.py .month-report dist
           fi
       - name: Persist only the new continuous checkpoint, without overwriting concurrent work
-        if: inputs.task != 'research-only'
+        if: github.ref == 'refs/heads/main' && inputs.task != 'research-only' && inputs.task != 'ledger-preview'
         working-directory: .month-report
         run: |
           git diff --exit-code -- official report.json vault
@@ -169,6 +169,7 @@ jobs:
       - name: Preserve latest cloud snapshot
         run: mkdir -p state && cp dist/latest.json state/cloud_latest.json
       - name: Save paper-trading ledger
+        if: github.ref == 'refs/heads/main' && inputs.task != 'ledger-preview'
         uses: actions/cache/save@v4
         with:
           path: |
@@ -200,7 +201,7 @@ jobs:
 
   deploy:
     needs: [route, build-and-upload]
-    if: ${{ !cancelled() && needs.build-and-upload.result == 'success' }}
+    if: ${{ !cancelled() && needs.build-and-upload.result == 'success' && github.ref == 'refs/heads/main' && inputs.task != 'ledger-preview' }}
     runs-on: ubuntu-latest
     outputs:
       quality: ${{ steps.receipt.outputs.quality }}

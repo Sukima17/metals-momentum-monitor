@@ -1,0 +1,356 @@
+{
+ "day": "2026-12-10",
+ "observed": "2026-12-10T23:53:21+08:00",
+ "base_history_sha": "1c0c450b3e225e32ea9340ed442d2947110eab6e692d927f579d74c9cf3f5964",
+ "source_run": "48696909415",
+ "portfolio": {
+  "name": "1,000万择优组合",
+  "symbol": "组合",
+  "qty": null,
+  "start": "12327296.49",
+  "pnl": "-113600.00",
+  "end": "12213696.49"
+ },
+ "rows": {
+  "CU0": {
+   "ohlc": [
+    94090,
+    94640,
+    92600,
+    93950
+   ],
+   "close_1500": 93950,
+   "settle": 93690,
+   "daily_sha": "0eb37fb27a916c3bcc60b739e7a3aefa445b586c49acf769f475ac85cabd8798",
+   "minute_sha": "560d779f2a6f53d46db88bd41ba63a868d7e13764a37d6104d60ae1ab5503dba",
+   "qty": -1,
+   "portfolio_qty": 0,
+   "prior": "1188867.81",
+   "pnl": "250.00",
+   "end": "1189117.81"
+  },
+  "AL0": {
+   "ohlc": [
+    20045,
+    20085,
+    19570,
+    19710
+   ],
+   "close_1500": 19710,
+   "settle": 19800,
+   "daily_sha": "a3e073866b1ab7679f353c5895a7e5075efde30937ef012844ba1fd76500bea8",
+   "minute_sha": "fa657e21497877985b37009c5f9f23dcecad5d3da67815a18413c1b429144812",
+   "qty": -3,
+   "portfolio_qty": -41,
+   "prior": "1106217.22",
+   "pnl": "3600.00",
+   "end": "1109817.22"
+  },
+  "PB0": {
+   "ohlc": [
+    15415,
+    15700,
+    15405,
+    15555
+   ],
+   "close_1500": 15555,
+   "settle": 15585,
+   "daily_sha": "4d0c29dd4197ae3e063e93bc738ff743f11b172dfced4e6e6019e4c7388887e2",
+   "minute_sha": "bca047278b8f49bce7117f0b984256325c9f97cc077d3e82252173079ad3b361",
+   "qty": -20,
+   "portfolio_qty": -107,
+   "prior": "958148.48",
+   "pnl": "-17000.00",
+   "end": "941148.48"
+  },
+  "ZN0": {
+   "ohlc": [
+    23770,
+    23985,
+    23525,
+    23715
+   ],
+   "close_1500": 23715,
+   "settle": 23745,
+   "daily_sha": "492f2dec809d35714faf20840daeecafa8b81a1bc65a4792b786b073bed6482f",
+   "minute_sha": "4e1b4c77e852eaf6d1aaae896257ce48c3d068f5ad25c8923205fef39a33d735",
+   "qty": -4,
+   "portfolio_qty": 0,
+   "prior": "1098225.18",
+   "pnl": "-2500.00",
+   "end": "1095725.18"
+  },
+  "NI0": {
+   "ohlc": [
+    116400,
+    116970,
+    115250,
+    116890
+   ],
+   "close_1500": 116890,
+   "settle": 116140,
+   "daily_sha": "bce1f40a2b429b1904e7b7afc9f74a66e59dab5859e68825d6029b1bdbbe4027",
+   "minute_sha": "bf2fca54058d203f5360523087c9001f4fd0046566547b8c0f929a305d787547",
+   "qty": -9,
+   "portfolio_qty": -33,
+   "prior": "847099.23",
+   "pnl": "-6480.00",
+   "end": "840619.23"
+  },
+  "LC0": {
+   "ohlc": [
+    84000,
+    84500,
+    81820,
+    83100
+   ],
+   "close_1500": 83100,
+   "settle": 83060,
+   "daily_sha": "1195f18c8b0c84348f91eec234ec1a97d978695ef891f450e2f06a48b168fecf",
+   "minute_sha": "eabecbe4d54b26d147cd04c35f152fa727bbbbc709c953f365623c9e65cce761",
+   "qty": -6,
+   "portfolio_qty": 0,
+   "prior": "1025688.10",
+   "pnl": "3720.00",
+   "end": "1029408.10"
+  },
+  "SN0": {
+   "ohlc": [
+    321500,
+    327400,
+    312310,
+    320200
+   ],
+   "close_1500": 320200,
+   "settle": 320400,
+   "daily_sha": "9bc913b6497e8f28a99e37c4415808941dca23668d2134b18dd413c48e77d633",
+   "minute_sha": "f66fe054c2137e06c7a9b29634426dfea0fa51fcc1fb471894556751b84d0a85",
+   "qty": -1,
+   "portfolio_qty": 0,
+   "prior": "1092479.83",
+   "pnl": "20.00",
+   "end": "1092499.83"
+  },
+  "AO0": {
+   "ohlc": [
+    2600,
+    2625,
+    2589,
+    2607
+   ],
+   "close_1500": 2607,
+   "settle": 2608,
+   "daily_sha": "60cb66e4abb17535d1458a5be7f713f406ddbf70322d96e0d3a4ce985eb7c360",
+   "minute_sha": "2c1816f7c1c9003f68cecded74fcfa75d9f69902d1f627cc2f3f920c868cc019",
+   "qty": -28,
+   "portfolio_qty": -65,
+   "prior": "950242.22",
+   "pnl": "-7840.00",
+   "end": "942402.22"
+  },
+  "AU0": {
+   "ohlc": [
+    813,
+    821.64,
+    807.96,
+    814.5
+   ],
+   "close_1500": 814.5,
+   "settle": 814.42,
+   "daily_sha": "3790958152caa3f5ccb4346e82270093fc37f26ae30cda35fe8f733da604076a",
+   "minute_sha": "b42bba171a331587fe03f1297f0ad9f83d4aa17beb88699ebfa7f369214567db",
+   "qty": -1,
+   "portfolio_qty": 0,
+   "prior": "1076002.63",
+   "pnl": "-3840.00",
+   "end": "1072162.63"
+  },
+  "AG0": {
+   "ohlc": [
+    10815,
+    11200,
+    10692,
+    10847
+   ],
+   "close_1500": 10847,
+   "settle": 10944,
+   "daily_sha": "c6525880c6d5ca5edcd0f8490d9a5fe0da11767a097178278a2410b4409fe338",
+   "minute_sha": "f050414e1abeb87d93a3f17046857a4483c9ae6becb92929dc8c1d7abd7e14d1",
+   "qty": 1,
+   "portfolio_qty": 0,
+   "prior": "1192199.13",
+   "pnl": "2790.00",
+   "end": "1194989.13"
+  },
+  "PT0": {
+   "ohlc": [
+    338.6,
+    339,
+    328.05,
+    332.5
+   ],
+   "close_1500": 332.5,
+   "settle": 331.9,
+   "daily_sha": "15f6d29e0c4d844425c9acc6e8e5a6460807bff4be2121e10e9d98aac0d72b1a",
+   "minute_sha": "cd234499e37e5a9636c85157967aee4bf8ccbca46a466a61032c2ea970bcb11a",
+   "qty": -1,
+   "portfolio_qty": -6,
+   "prior": "996780.25",
+   "pnl": "-3450.00",
+   "end": "993330.25"
+  },
+  "PD0": {
+   "ohlc": [
+    225,
+    226.85,
+    220.75,
+    224.15
+   ],
+   "close_1500": 224.15,
+   "settle": 223.55,
+   "daily_sha": "ef60a4153abac1e756f52d0117f1983cd408e7ca88b24718c6ad0accd351d14c",
+   "minute_sha": "26b0563e010053609f7dcc7ffb8b478186db04085b6d84562f95a8b30855628b",
+   "qty": -1,
+   "portfolio_qty": 0,
+   "prior": "1007202.67",
+   "pnl": "50.00",
+   "end": "1007252.67"
+  },
+  "RB0": {
+   "ohlc": [
+    3023,
+    3026,
+    2993,
+    2995
+   ],
+   "close_1500": 2995,
+   "settle": 3010,
+   "daily_sha": "2e3709021c2351a824f60fc474c523be3e38c605221e171bb712903b2fd6fa1a",
+   "minute_sha": "2d2fe47ace30bbacf419923a870f0a12065006f16b46c5527de94e826aa7b0d3",
+   "qty": -71,
+   "portfolio_qty": null,
+   "prior": "1030341.62",
+   "pnl": "8520.00",
+   "end": "1038861.62"
+  },
+  "HC0": {
+   "ohlc": [
+    3167,
+    3168,
+    3139,
+    3139
+   ],
+   "close_1500": 3139,
+   "settle": 3152,
+   "daily_sha": "3d2e3773ce762f2c92da9ef3a0df6fb9fdd3c24fb9555853f838b98c5c98f94b",
+   "minute_sha": "de029b155b866a0c1dc71ef3eba81ab9ce4a8239cd0b077daa21f89c03705506",
+   "qty": -51,
+   "portfolio_qty": null,
+   "prior": "1077737.46",
+   "pnl": "4590.00",
+   "end": "1082327.46"
+  },
+  "SS0": {
+   "ohlc": [
+    13685,
+    13750,
+    13640,
+    13740
+   ],
+   "close_1500": 13740,
+   "settle": 13695,
+   "daily_sha": "a2f5f533161a31d80766dfda36367aae54346a86a93eda22e1d1434edec6fcba",
+   "minute_sha": "a7e5058c90cf1559c54fdb0de2803d07bc049a6fbef54f10fd9bf0b93736747a",
+   "qty": -26,
+   "portfolio_qty": -97,
+   "prior": "905384.07",
+   "pnl": "-6500.00",
+   "end": "898884.07"
+  },
+  "I0": {
+   "ohlc": [
+    651,
+    651,
+    641,
+    642
+   ],
+   "close_1500": 642,
+   "settle": 645.5,
+   "daily_sha": "403be44c6605ea86a10258781707ce78ee135dbe440e1ea257a82e544945ca0c",
+   "minute_sha": "a6f7c75058ed02d16b150e98668aef18dde9f3e0e5df55501bdeeedabf2592ff",
+   "qty": -13,
+   "portfolio_qty": null,
+   "prior": "983383.11",
+   "pnl": "-650.00",
+   "end": "982733.11"
+  },
+  "J0": {
+   "ohlc": [
+    2181,
+    2191,
+    2160.5,
+    2181
+   ],
+   "close_1500": 2181,
+   "settle": 2178,
+   "daily_sha": "7a4d35712dcb3620c1f097e7dc152a2de52e4452c8aed5469f22798d44ff9d25",
+   "minute_sha": "bc20e6ed174f4de71754ebb1438ce292a5e865fb2891a22356d04e660173cb9c",
+   "qty": 5,
+   "portfolio_qty": null,
+   "prior": "1031411.96",
+   "pnl": "2250.00",
+   "end": "1033661.96"
+  },
+  "JM0": {
+   "ohlc": [
+    1496,
+    1511.5,
+    1482,
+    1486
+   ],
+   "close_1500": 1486,
+   "settle": 1496.5,
+   "daily_sha": "fe0fb0952fd092446f5f59f001bea0667cc1ab690a7d570f9bd1160817405428",
+   "minute_sha": "ef8093e7a0ddfcae57d3239a63cc3b037372dd665f341db8eb8f01c71634ece1",
+   "qty": 10,
+   "portfolio_qty": null,
+   "prior": "947443.52",
+   "pnl": "-900.00",
+   "end": "946543.52"
+  },
+  "SF0": {
+   "ohlc": [
+    5738,
+    5766,
+    5716,
+    5740
+   ],
+   "close_1500": 5740,
+   "settle": 5738,
+   "daily_sha": "78569b1d9cb9b969395ea6d24361203b38773e10b5550528212aa0928a14d62c",
+   "minute_sha": "49987132e679fd25b215be35e2da2e58798c0e847c104db347b17f2c61f3ac56",
+   "qty": -65,
+   "portfolio_qty": null,
+   "prior": "991375.50",
+   "pnl": "1300.00",
+   "end": "992675.50"
+  },
+  "SM0": {
+   "ohlc": [
+    5796,
+    5828,
+    5776,
+    5802
+   ],
+   "close_1500": 5802,
+   "settle": 5804,
+   "daily_sha": "c7b2dd166c26fa4803494e022e2ccd0f1801b7c0ed65a83c852f640d2a2aedeb",
+   "minute_sha": "cf9fcfc1c679b6ecc7766302add172d572f9b4e5018bc848382154f42fbc8080",
+   "qty": -66,
+   "portfolio_qty": null,
+   "prior": "815350.38",
+   "pnl": "-9240.00",
+   "end": "806110.38"
+  }
+ }
+}

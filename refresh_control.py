@@ -48,7 +48,8 @@ def route(now, schedule='', task='auto', proof=None):
     retry=schedule in CLOSE_SLOTS
     # A delayed retry after the deadline checks the last expected close, never backfills it.
     sealed=(isinstance(proof,dict) and proof.get('schema')==1 and proof.get('expected')==expected
-            and proof.get('close_complete') is True and not (proof.get('research') or {}).get('source_gaps'))
+            and proof.get('close_complete') is True and not (proof.get('research') or {}).get('source_gaps')
+            and not (window and expected>'2026-12-10' and proof.get('freeze_status')=='no_frozen_target'))
     return dict(month='close' if window and not sealed else 'none',
                 site='no' if retry and sealed else 'yes',day=expected,
                 partial='yes' if window and now.strftime('%H:%M')>='18:23' else 'no')
@@ -160,7 +161,7 @@ def status(site,month,expected,run):
                 market_day=market_day,month_day=report.get('asof'),book_day=official,missing=missing,
                 close_complete=not missing,missing_book_days=gaps,
                 opening_missing=slots,ledger_mode=p.get('phase'),month_archived=continuous,
-                missing_prior_target_date=p.get('missing_prior_target_date'),
+                missing_prior_target_date=p.get('missing_prior_target_date'),freeze_status=p.get('freeze_status'),
                 pending=len(pending),changes=sum(x['signed_lots']!=x['frozen_plan']['target_lots'] for x in pending),
                 unmapped=sum(bool(x.get('carry_unmapped')) for x in p['positions']))
 

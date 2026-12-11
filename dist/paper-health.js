@@ -20,7 +20,8 @@ const PaperHealth=(()=>{
     if(ok)for(const [slot,roots] of Object.entries(proof.opening_missing||{}))warnings.push(slot+'无分月开盘证据：'+roots.join('、'));
     const issue=lag!=='行情与账本日期一致'||warnings.length;
     return '<div class="paper-freshness'+(issue?' delayed':'')+'"><b>'+e(lag)+'</b><p>行情快照 '+e(data.generated_at)+' ｜ 确认日K '+e(days.join(' / ')||null)+' ｜ 正式账本 '+e(p.updated_at)+'</p>'+
-      (p.phase==='continuous_main'?'<p><b>主连模拟</b>｜分月账封存于 '+e(p.month_archive_date)+'。12/10 无事前主连目标：承接已核实持仓盯市，不补调仓。主连换月跳价可能影响收益，不等同分月实盘。</p>':'')+
+      (p.phase==='continuous_main'?'<p><b>主连模拟</b>｜分月账封存于 '+e(p.month_archive_date)+'。收盘盯市与冻结目标分开；主连换月跳价可能影响收益。</p>':'')+
+      (p.mark_day?'<p><b>'+e(p.mark_day)+' 已盯市</b> · 实际入账 '+e(p.mark_recorded_at)+'｜'+e(p.next_session||'下一交易时段')+'：'+(p.freeze_status==='frozen'?'已冻结目标（非成交），封存于 '+e(p.frozen_at):'未冻结新目标，保留原仓；不是目标零手。')+'</p>':'')+
       (issue?'<p>未核实的交易日不按零盈亏展示；冻结目标不是成交。</p>':'')+
       (warnings.length?'<p>'+e(warnings.join('；'))+'</p>':'')+
       (!ok?'<p>本批次云端核验回执待核。</p>':'')+plans+'</div>';

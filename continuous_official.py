@@ -1,5 +1,5 @@
 """The sole funded writer after the continuous-price restoration. Delivery-month state is read-only."""
-import argparse, gzip, hashlib, json, math, subprocess, tempfile
+import argparse, gzip, hashlib, json, math, os, shutil, subprocess, tempfile
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -7,6 +7,7 @@ import momentum_monitor as m
 from allocation_clock import exact_bar, freeze_timely, session_next
 from close_packet import for_freeze
 from tools.verify_recovery_release import verify as verify_recovery
+from continuous_mark import approved, authorize, mark_snapshot, verify_approved
 
 ROOT=Path(__file__).resolve().parent
 TZ=ZoneInfo('Asia/Shanghai')
@@ -81,10 +82,13 @@ def assert_post(before,after,snap,day,cfg,no_next):
     if no_next:check(not p1['pending_targets'] and all(a.get('pending_lots') is None for a in i1.values()),'禁止事后补发冻结单')
     return newlegs
 
-def write_close(folder,src,stamp,prev,day,snap,cfg,audit,no_next,site):
+def write_close(folder,src,stamp,prev,day,snap,cfg,audit,no_next,site,*,parent=None,prior_public=None,mark_head=None):
     with tempfile.TemporaryDirectory() as td:
         tmp=Path(td);state=tmp/'state.json';public=tmp/'public.json';vault('open',src,state,stamp)
         before=read(state);check_orders(before,cfg,prev,day)
+        if day>=GAP:
+            check(parent and parent['day']==prev and parent['state_sha']==sha(src),'错误的前一日状态')
+            authorize(parent,*schema(before,cfg),day,cfg)
         saved=m.PAPER_PATH,m.PAPER_REPORT_PATH
         try:
             m.PAPER_PATH,m.PAPER_REPORT_PATH=state,public
@@ -94,6 +98,19 @@ def write_close(folder,src,stamp,prev,day,snap,cfg,audit,no_next,site):
         after=read(state);hist=read(public)
         legs=assert_post(before,after,snap,day,cfg,no_next)
         port,accounts=schema(after,cfg)
+        frozen_at=None
+        if not no_next:
+            clock=datetime.now(TZ)
+            check(mark_head and mark_head['day']==day and freeze_timely(day,session_next(day),clock,snap['assets']),'没有同日盯市或已过冻结截止时间')
+            frozen_at=clock.isoformat(timespec='seconds')
+            for order in port['pending_targets'].values():order['recorded_at']=frozen_at
+            for raw in accounts.values():
+                raw['pending_recorded_at']=frozen_at
+                if raw.get('stop_exit_pending'):raw['stop_exit_pending']['frozen_at']=frozen_at
+            for obj in (paper,hist):
+                for row in obj['positions']:
+                    if row.get('frozen_plan'):row['frozen_plan']['recorded_at']=frozen_at
+            m.atomic_json(state,after)
         if day==SEED:
             check(same(port['equity'],audit['totals']['end_equity']) and len(legs)==6 and len(hist['position_changes'])==audit['historical_changes']+6,'未复现已批准的组合回放')
             baseline=read(src.parent/'paper-history.json')
@@ -104,12 +121,22 @@ def write_close(folder,src,stamp,prev,day,snap,cfg,audit,no_next,site):
         for a in paper['individual_forced']['accounts']:
             s=a['symbol'];raw=accounts[s];n=raw.get('pending_lots')
             a.update(book_entry_price=a.get('entry_price'),frozen_plan=None if n is None else
-                     dict(target_lots=n,signal_date=day,execution_date=due,reason=raw.get('pending_reason')))
+                     dict(target_lots=n,signal_date=day,execution_date=due,reason=raw.get('pending_reason'),recorded_at=frozen_at))
             if n is None:a['pending_lots']=a['pending_side']=None
         meta=dict(phase=MODE,phase_date=SEED,accounting_basis='主连模拟 · 收盘确认 / 下一交易日主连开盘；不是可交易分月成交',
                   month_archive_date=BASE,missing_prior_target_date=GAP,book_day=day)
         paper.update(meta);hist.update(meta);hist['individual_forced']=paper['individual_forced']
         hist['history_count']=paper['history_count'];hist['history_url']='paper-history.json'
+        booked=mark_head['recorded_at'] if mark_head else datetime.now(TZ).isoformat(timespec='seconds')
+        if day>=GAP:
+            for obj in (hist,paper):
+                obj.update(mark_day=day,mark_recorded_at=booked,freeze_status='frozen' if frozen_at else 'no_frozen_target',frozen_at=frozen_at,next_session=due)
+                if no_next:
+                    for row in obj['positions']:
+                        row.update(trial_target_lots=None,trial_margin_pct=None,trial_reason='仅作盯市，未在本步计算下期目标')
+            if day==GAP:
+                check(no_next and prior_public and sha(prior_public)==approved()['base_history_sha'],'非批准的12/9原账或试图补冻')
+                verify_approved(read(prior_public),hist,paper)
         # The screenshot's historical portfolio was not a new account: preserve its lifetime NAV and original start.
         check(paper['started_at']==port['started_at'] and len(hist['daily_history'])>1 and hist['daily_history'][-1]['date']==day,'历史权益链缺失')
         if not no_next:
@@ -125,19 +152,82 @@ def write_close(folder,src,stamp,prev,day,snap,cfg,audit,no_next,site):
                      history_sha=sha(folder/'history.json'),paper_sha=sha(folder/'paper.json'),inputs_sha=fingerprint(snap['assets']),
                      frozen_portfolio=len(port['pending_targets']),portfolio_fills=len(legs),recovered=day==SEED,
                      note='事后复核已冻结目标；不创建 12/10 指令' if day==SEED else '缺前一日目标：连续持仓盯市，无开盘调仓' if day==GAP else '按封存目标执行')
+        if day>=GAP:
+            receipt.update(stage='frozen' if frozen_at else 'marked',frozen_at=frozen_at,recorded_at=booked,
+                           prices_observed_at=snap.get('prices_observed_at'),note='盯市已核齐，下一时段仅执行按时封存的目标' if frozen_at else '已确认盯市；无下期冻结目标，保留原仓')
+            if mark_head:receipt['mark_state_sha']=mark_head['state_sha']
         unique_file(archive/(day+'.json'),receipt)
         m.atomic_json(folder/'head.json',receipt)
 
+def day_state(folder,day):
+    overlay=folder/'freezes'/(day+'.json')
+    return (overlay if overlay.is_file() else folder/'days'/(day+'.json'))
+
 def validate_head(folder):
     x=read(folder/'head.json');day=x['day']
-    check(read(folder/'days'/(day+'.json'))==x and sha(folder/'days'/(day+'.bin'))==x['state_sha']
+    effective=day_state(folder,day)
+    check(read(effective)==x and sha(effective.with_suffix('.bin'))==x['state_sha']
           and sha(folder/'history.json')==x['history_sha'] and sha(folder/'paper.json')==x['paper_sha'],'主连账本指纹不匹配')
     files=sorted((folder/'days').glob('*.json'));check(files and files[-1].stem==day and files[0].stem==SEED,'禁止回滚已封存日期')
     prev=BASE;prior=None
+    check(all(p.stem in {f.stem for f in files} for p in (folder/'freezes').glob('*.json')),'存在无估值的冻结单')
     for f in files:
         z=read(f);check(z['previous']==prev and session_next(prev)==z['day']==f.stem and (prior is None or z['previous_state_sha']==prior)
                         and sha(f.with_suffix('.bin'))==z['state_sha'],'断裂的账本日期或父指纹');prev=z['day'];prior=z['state_sha']
+        overlay=day_state(folder,prev)
+        if overlay!=f:
+            fr=read(overlay)
+            check(fr['day']==prev and fr['stage']=='frozen' and fr['mark_state_sha']==prior and fr['previous_state_sha']==z['previous_state_sha']
+                  and fr['previous']==z['previous'] and fr['state_sha']==sha(overlay.with_suffix('.bin'))
+                  and freeze_timely(prev,session_next(prev),datetime.fromisoformat(fr['frozen_at']),[{'exchange':'SHFE'}]),'冻结指纹或时点不符')
+            prior=fr['state_sha']
     return x
+
+def economics(hist):
+    return (hist['daily_history'],hist['position_changes'],hist['history_count'],
+            sorted((p['symbol'],p['signed_lots'],p['current_price']) for p in hist['positions']),
+            sorted((a['symbol'],a['signed_lots'],a['equity'],a['trades'],a['total_costs'],a['mark_price'],
+                    [(p['date'],p['equity'],p['daily_pnl'],p['costs'],p['lots'],p['side']) for p in a['history']])
+                   for a in hist['individual_forced']['accounts']))
+
+def advance(book,market,now,cfg,audit,site,raw):
+    from refresh_control import expected_close
+    head=validate_head(book);end=expected_close(now)
+    while head['day']<end:
+        prev=head['day'];day=session_next(prev)
+        check(day and day<=end,'无法核对下一个交易日')
+        try:snap=mark_snapshot(day,cfg,market,raw,now)
+        except (ValueError,KeyError,FileNotFoundError) as err:
+            print('::warning::盯市行情未核齐，保留上一日，不跳记：',day,err);break
+        check(validate_bars(snap,day,cfg,False),'盯市价格无效')
+        write_close(book,day_state(book,prev).with_suffix('.bin'),head['stamp'],prev,day,snap,cfg,audit,True,site,
+                    parent=head,prior_public=book/'history.json')
+        head=validate_head(book)
+    # A completed mark is permanent. A subsequent scan may freeze once within the window,
+    # from the same opening state, provided that replay reproduces every financial result.
+    day=head['day'];due=session_next(day);captured=datetime.fromisoformat(market['generated_at'])
+    if (day<=GAP or head.get('stage')!='marked' or day!=now.date().isoformat() or not due or captured>now
+        or not freeze_timely(day,due,now,cfg['assets']) or not freeze_timely(day,due,captured,cfg['assets'])
+        or not validate_bars(market,day,cfg,True)):return head
+    if any(not (a.get('risk_levels',{}).get('source_date')==day and a.get('volatility_control',{}).get('regime') not in (None,'unknown')
+                and isinstance(a.get('signal'),str) and a['signal']!='missing') for a in market['assets']):return head
+    prev=head['previous'];parent=read(day_state(book,prev));base=read(book/'history.json')
+    with tempfile.TemporaryDirectory() as td:
+        stage=Path(td)
+        try:
+            write_close(stage,day_state(book,prev).with_suffix('.bin'),parent['stamp'],prev,day,
+                        dict(market,generated_at=head['stamp'],prices_observed_at=market['generated_at']),cfg,audit,False,site,
+                        parent=parent,mark_head=head)
+            check(economics(read(stage/'history.json'))==economics(base),'冻结重算改变盯市、持仓或历史成交')
+            check(freeze_timely(day,due,datetime.now(TZ),cfg['assets']),'封存时已超过截止时间')
+        except (ValueError,KeyError,TypeError,ArithmeticError) as err:
+            print('::warning::冻结失败，本次仍保留已核实的盯市，稍后在窗口内重试：',err);return head
+        target=book/'freezes';target.mkdir(exist_ok=True)
+        for ext in ('.bin','.json'):
+            name=day+ext
+            with (target/name).open('xb') as f:f.write((stage/'days'/name).read_bytes())
+        for name in ('paper.json','history.json','head.json'):shutil.copyfile(stage/name,book/name)
+    return validate_head(book)
 
 def refresh(data,site,now,*,read_only=False):
     verify_recovery(site); audit=read(site/'recovery/continuous-20261209/audit.json');original=data/'official'
@@ -161,13 +251,17 @@ def refresh(data,site,now,*,read_only=False):
         write_close(book,boundary/'private-legacy.bin',active['source_time'],BASE,SEED,j,cfg,audit,True,site)
     head=validate_head(book)
     check(read(book/'days'/(SEED+'.json'))['previous_state_sha']==sha(boundary/'private-legacy.bin'),'承接起点与原账不一致')
-    market=read(site/'latest.json');day=now.date().isoformat();snap_time=datetime.fromisoformat(market['generated_at'])
-    if not read_only and day>head['day'] and session_next(day) and snap_time.date()==now.date() and freeze_timely(day,session_next(day),now,market['assets']):
-        if session_next(head['day'])!=day:print('::warning::前一交易日未封存，禁止跨日跳记')
-        elif validate_bars(market,day,cfg) and freeze_timely(day,session_next(day),snap_time,market['assets']):
-            write_close(book,book/'days'/(head['day']+'.bin'),head['stamp'],head['day'],day,market,cfg,audit,False,site)
-            head=validate_head(book)
-        else:print('::notice::全品种已确认收盘行情/指标仍待齐备，保留最后账本')
+    market=read(site/'latest.json')
+    if not read_only:
+        if head['day']==SEED:
+            with tempfile.TemporaryDirectory() as td:
+                trial=Path(td)/'continuous';shutil.copytree(book,trial)
+                snap=mark_snapshot(GAP,cfg,market,None,now)
+                write_close(trial,day_state(trial,SEED).with_suffix('.bin'),head['stamp'],SEED,GAP,snap,cfg,audit,True,site,
+                            parent=head,prior_public=trial/'history.json')
+                check(validate_head(trial)['day']==GAP,'实际加密账本副本演练失败')
+                print('Approved 21-account rehearsal passed on an isolated copy; no new fills, fees or targets.')
+        head=advance(book,market,now,cfg,audit,site,m.STATE_DIR/'raw')
     market['paper_trading']=read(book/'paper.json')
     m.atomic_json(site/'latest.json',market)
     (site/'paper-history.json').write_bytes((book/'history.json').read_bytes())
