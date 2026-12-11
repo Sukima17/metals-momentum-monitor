@@ -101,7 +101,9 @@ jobs:
         run: |
           if [ -f .month-report/official/active.json ]; then python tools/verify_official.py .month-report/official; else python tools/verify_release_snapshot.py restored; fi
       - name: Test hold-through-gap, intact checkpoints and real close inputs
-        run: python -m unittest -q test_continuous_official test_close_execution test_refresh_integrity test_research_release test_separate_mark
+        run: |
+          python -m unittest -q test_continuous_official test_close_execution test_refresh_integrity test_research_release test_separate_mark
+          node test_paper_periods.cjs
       - name: Require the unchanged delivery-month archive and protect against a lost continuous checkpoint
         run: |
           test "$(git -C .month-report rev-parse HEAD:official)" = 03ecdb617f1dd7a5b81474dcd5e435e5c3e69344

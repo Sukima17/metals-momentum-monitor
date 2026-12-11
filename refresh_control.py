@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
-from allocation_clock import HOLIDAYS
+from allocation_clock import HOLIDAYS, session_next
 
 TZ = ZoneInfo('Asia/Shanghai')
 CLOSE_SLOTS = {'17 7 * * 1-5','47 7 * * 1-5','10 8 * * 1-5','23 10 * * 1-5','20 12 * * 1-5'}
@@ -48,7 +48,8 @@ def route(now, schedule='', task='auto', proof=None):
     retry=schedule in CLOSE_SLOTS
     # A delayed retry after the deadline checks the last expected close, never backfills it.
     sealed=(isinstance(proof,dict) and proof.get('schema')==1 and proof.get('expected')==expected
-            and proof.get('close_complete') is True and not (proof.get('research') or {}).get('source_gaps')
+            and proof.get('close_complete') is True and proof.get('freeze_complete') is not False
+            and not (proof.get('research') or {}).get('source_gaps')
             and not (window and expected>'2026-12-10' and proof.get('freeze_status')=='no_frozen_target'))
     return dict(month='close' if window and not sealed else 'none',
                 site='no' if retry and sealed else 'yes',day=expected,
@@ -67,6 +68,7 @@ def issue_key(doc):
     return hashlib.sha256(json.dumps(stable,sort_keys=True).encode()).hexdigest()
 
 def quality_state(doc,previous,now):
+    if doc.get('freeze_complete') is False:return 'incident'
     if doc.get('research',{}).get('research_complete') is False:return 'incident'
     if (doc.get('intent')=='research-only' and doc.get('research',{}).get('research_complete') is True
         and doc['missing'] and set(doc['missing'])<={'择优组合账本未核齐','21 个主连账户未全部处理当日'}):
@@ -81,6 +83,7 @@ def quality_state(doc,previous,now):
 
 def announce(doc,state):
     reasons=list(doc.get('missing') or [])
+    if doc.get('freeze_complete') is False:reasons.append('下一交易日的组合或逐品种目标尚未全部冻结')
     if doc.get('missing_book_days'):reasons+=['缺账交易日 '+','.join(doc['missing_book_days'])]
     for slot,roots in (doc.get('opening_missing') or {}).items():reasons+=[slot+'缺开盘凭据 '+','.join(roots)]
     note={'complete':'行情、分月及账户已核齐','historical-gap':'本期核齐，历史缺口保留',
@@ -110,6 +113,18 @@ def opening_coverage(month,day,assets):
                 str(q.get('timestamp','')).startswith(stamp) for q in read(f).get('quotes',[])):absent.append(r)
         if absent:missing[name]=absent
     return missing
+
+def frozen_coverage(paper,day,pool,ids):
+    if paper.get('phase')!='continuous_main' or day<='2026-12-10':return None
+    due=session_next(day);stamp=paper.get('frozen_at')
+    if not due or not stamp or paper.get('book_day')!=day or paper.get('next_session')!=due or paper.get('freeze_status')!='frozen':return False
+    for rows,wanted in ((paper.get('positions',[]),pool),(paper.get('individual_forced',{}).get('accounts',[]),ids)):
+        if len(rows)!=len(wanted) or {r.get('asset_id') for r in rows}!=wanted:return False
+        for row in rows:
+            plan=row.get('frozen_plan') or {}
+            if (type(plan.get('target_lots')) is not int or plan.get('signal_date')!=day or
+                plan.get('execution_date')!=due or plan.get('recorded_at')!=stamp):return False
+    return True
 
 def status(site,month,expected,run):
     market=read(site/'latest.json'); obs=read(site/'overview-close.json')
@@ -159,7 +174,7 @@ def status(site,month,expected,run):
     return dict(schema=1,run=run,snapshot=market['generated_at'],expected=expected,
                 sha256={f:hashlib.sha256((site/f).read_bytes()).hexdigest() for f in PAYLOADS},
                 market_day=market_day,month_day=report.get('asof'),book_day=official,missing=missing,
-                close_complete=not missing,missing_book_days=gaps,
+                close_complete=not missing,missing_book_days=gaps,freeze_complete=frozen_coverage(p,expected,pool,ids),
                 opening_missing=slots,ledger_mode=p.get('phase'),month_archived=continuous,
                 missing_prior_target_date=p.get('missing_prior_target_date'),freeze_status=p.get('freeze_status'),
                 pending=len(pending),changes=sum(x['signed_lots']!=x['frozen_plan']['target_lots'] for x in pending),
@@ -209,7 +224,7 @@ def main():
     elif mode=='watch':
         # Intended for a DIFFERENT clock. A dropped GitHub event cannot alarm on itself.
         doc=live_status(); day=expected_close(now)
-        if not doc or doc.get('expected')!=day or not doc.get('close_complete') or doc.get('opening_missing'):
+        if not doc or doc.get('expected')!=day or not doc.get('close_complete') or doc.get('freeze_complete') is False or doc.get('opening_missing'):
             raise SystemExit(f'ALERT: 应有 {day} 收盘回执；现有 {doc.get("book_day")}；'+str(doc.get('missing'))+'；开盘缺口 '+str(doc.get('opening_missing')))
         print('已核齐',day)
     else:raise SystemExit('invalid action')

@@ -5,6 +5,12 @@ import math,os
 # SHFE/GFEX domestic trading calendar, weekends including make-up working weekends are closed.
 # Closed business dates; no guessed new-year session. See README for annual maintenance.
 HOLIDAYS={2026:{'01-01','01-02','02-16','02-17','02-18','02-19','02-20','02-23','04-06','05-01','05-04','05-05','06-19','09-25','10-01','10-02','10-05','10-06','10-07'}}
+# Standard weekday sessions per SHFE trading rules, subject to special exchange notices:
+# https://www.shfe.cn/regulation/exchangerules/rules/202606/t20260603_831934.html
+# 2027 national closure dates (weekend make-up workdays remain closed):
+# https://www.forestry.gov.cn/lyj/1/szxx/20261105/695102.html
+HOLIDAYS[2027]={'01-01','02-05','02-08','02-09','02-10','02-11','02-12',
+                '04-05','05-03','05-04','05-05','06-09','09-15','10-01','10-04','10-05','10-06','10-07'}
 def session_next(signal):
     try:d=date.fromisoformat(signal)
     except (ValueError,TypeError):return None

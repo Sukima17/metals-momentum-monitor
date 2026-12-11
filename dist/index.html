@@ -123,6 +123,13 @@
       <div class="section-head"><div><p class="eyebrow">FORWARD PAPER TRADING</p><h2>模拟盘持仓与变化</h2></div><div class="paper-actions"><span id="paperTime" class="scope-note">等待首次记账</span><a class="report-link" href="paper-history.json" download>下载全部头寸历史</a></div></div>
       <div class="paper-tabs"><button class="paper-tab active" data-paper-tab="individual">逐品种进攻盘</button><button class="paper-tab" data-paper-tab="allocation">1000万择优组合</button></div>
       <div id="paperFreshness" aria-live="polite"></div>
+      <section id="paperReturns" aria-labelledby="paperReturnsTitle" class="rd-solo">
+        <h3 id="paperReturnsTitle" class="subsection-title">账户区间收益</h3>
+        <label>时间段 <select aria-label="收益时间段"><option value="1">最近账本日</option><option value="7">近 7 天</option><option value="30" selected>近 30 天</option><option value="90">近 90 天</option><option value="month">本月</option><option value="year">今年</option><option value="all">全部记录</option><option value="custom">自定义</option></select></label>
+        <label hidden>开始日期 <input type="date"></label> <label hidden>结束日期 <input type="date"></label>
+        <p class="panel-note" role="status"></p>
+        <div class="table-scroll reader-scroll" tabindex="0" role="region" aria-label="各模拟盘区间收益"><table class="paper-history-table"><thead><tr><th>账户</th><th>实际盯市日期</th><th>期初权益（元）</th><th>期末权益（元）</th><th>区间盈亏（元）</th><th>区间收益率</th></tr></thead><tbody></tbody></table></div>
+      </section>
       <p class="panel-note"><a class="report-link" href="recovery/continuous-20261209/">查看 12/8 → 12/9 主连模拟恢复报告与逐笔明细 →</a> 历史回放与当前账户日期分开显示；不开具分月实盘成交记录。</p>
       <p class="panel-note" id="paperAccountingNote" hidden></p>
       <div id="individualPaperPanel" class="paper-tab-panel">
@@ -184,12 +191,13 @@
   </main>
   <div id="toast" class="toast" role="status"></div>
   <script src="research-links.js?v=1"></script>
-  <script src="allocation-review.js?v=restore-paper-tabs-1"></script>
+  <script src="allocation-review.js?v=confirmed-target1"></script>
   <script src="trade-levels.js?v=official-month-1"></script>
   <script src="method-observation.js?v=20261207"></script>
   <script src="overview-ui.js?v=close-replay2"></script>
   <script src="reader-scroll.js?v=overview1"></script>
-  <script src="paper-health.js?v=independent-mark2"></script>
-  <script src="app.js?v=continuous1"></script>
+  <script src="paper-health.js?v=target-coverage1"></script>
+  <script src="paper-returns.js?v=1"></script>
+  <script src="app.js?v=confirmed-paper-periods1"></script>
 </body>
 </html>

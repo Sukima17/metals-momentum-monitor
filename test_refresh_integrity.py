@@ -90,7 +90,23 @@ class Refresh(unittest.TestCase):
         self.assertEqual(rc.expected_close(local('2026-12-10T06:27')),'2026-12-09')
         self.assertEqual(rc.expected_close(local('2026-12-14T09:01')),'2026-12-11')
         self.assertEqual(rc.expected_close(local('2026-10-07T15:30')),'2026-09-30')
-        with self.assertRaises(ValueError):rc.expected_close(local('2027-01-06T18:00'))
+        self.assertEqual(rc.expected_close(local('2027-01-04T09:01')),'2026-12-31')
+        self.assertEqual(rc.expected_close(local('2027-02-14T18:00')),'2027-02-04')
+        self.assertEqual(rc.session_next('2026-12-31'),'2027-01-04')
+        self.assertEqual(rc.session_next('2027-02-04'),'2027-02-15')
+        with self.assertRaises(ValueError):rc.expected_close(local('2028-01-06T18:00'))
+
+    def test_mark_without_all_next_session_targets_retries_and_surfaces_an_incident(self):
+        day='2026-12-11';due='2026-12-14';at=day+'T17:46:59+08:00'
+        row=dict(asset_id='copper',frozen_plan=dict(target_lots=0,signal_date=day,execution_date=due,recorded_at=at))
+        paper=dict(phase='continuous_main',book_day=day,freeze_status='frozen',frozen_at=at,next_session=due,
+                   positions=[row],individual_forced={'accounts':[dict(row)]})
+        self.assertTrue(rc.frozen_coverage(paper,day,{'copper'},{'copper'}))
+        paper['individual_forced']['accounts'][0]['frozen_plan']=None
+        self.assertFalse(rc.frozen_coverage(paper,day,{'copper'},{'copper'}))
+        doc=dict(schema=1,expected=day,close_complete=True,freeze_complete=False)
+        self.assertEqual(rc.route(local(day+'T18:23'),'23 10 * * 1-5',proof=doc)['site'],'yes')
+        self.assertEqual(rc.quality_state(doc,'',local(day+'T21:05')),'incident')
 
     def test_all_five_conditional_retries(self):
         self.assertEqual(len(rc.CLOSE_SLOTS),5)

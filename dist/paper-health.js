@@ -15,6 +15,7 @@ const PaperHealth=(()=>{
           (a.carry_unmapped?' · 旧仓月份待核':'')+'</p>').join('')+'</details>';
     }).join('');
     const warnings=[];
+    if(ok&&proof.freeze_complete===false)warnings.push('组合或独立盘的下期目标尚未全部冻结');
     if(ok&&proof.missing?.length)warnings.push(proof.missing.join('；'));
     if(ok&&proof.missing_book_days?.length)warnings.push('缺账交易日：'+proof.missing_book_days.join('、'));
     if(ok)for(const [slot,roots] of Object.entries(proof.opening_missing||{}))warnings.push(slot+'无分月开盘证据：'+roots.join('、'));
