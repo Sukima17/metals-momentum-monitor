@@ -1,5 +1,5 @@
 """Evidence and independent acceptance checks for the continuous simulated accounts."""
-import hashlib,json,math
+import json
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path

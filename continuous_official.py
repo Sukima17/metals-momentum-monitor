@@ -1,5 +1,5 @@
 """The sole funded writer after the continuous-price restoration. Delivery-month state is read-only."""
-import argparse, gzip, hashlib, json, math, os, shutil, subprocess, tempfile
+import argparse, gzip, hashlib, json, math, shutil, subprocess, tempfile
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -20,6 +20,8 @@ def sha(f):return hashlib.sha256(f.read_bytes()).hexdigest()
 def same(a,b):return isinstance(a,(float,int)) and abs(a-float(b))<0.01
 def enc(obj):return json.dumps(obj,sort_keys=True,separators=(',',':'),ensure_ascii=False,allow_nan=False).encode()
 def fingerprint(o):return hashlib.sha256(enc(o)).hexdigest()
+def mark_prices(assets):
+    return fingerprint(sorted((a['symbol'],a['daily_date'],float(a['daily_open']),float(a['price']),float(a['daily_settle'])) for a in assets))
 def vault(mode,src,dst,stamp):
     subprocess.run(['node',str(ROOT/'tools/continuous_vault.cjs'),mode,str(src),str(dst),stamp],check=True)
 def unique_file(path,obj):
@@ -153,7 +155,7 @@ def write_close(folder,src,stamp,prev,day,snap,cfg,audit,no_next,site,*,parent=N
                      frozen_portfolio=len(port['pending_targets']),portfolio_fills=len(legs),recovered=day==SEED,
                      note='事后复核已冻结目标；不创建 12/10 指令' if day==SEED else '缺前一日目标：连续持仓盯市，无开盘调仓' if day==GAP else '按封存目标执行')
         if day>=GAP:
-            receipt.update(stage='frozen' if frozen_at else 'marked',frozen_at=frozen_at,recorded_at=booked,
+            receipt.update(stage='frozen' if frozen_at else 'marked',frozen_at=frozen_at,recorded_at=booked,valuation_sha=mark_prices(snap['assets']),
                            prices_observed_at=snap.get('prices_observed_at'),note='盯市已核齐，下一时段仅执行按时封存的目标' if frozen_at else '已确认盯市；无下期冻结目标，保留原仓')
             if mark_head:receipt['mark_state_sha']=mark_head['state_sha']
         unique_file(archive/(day+'.json'),receipt)
@@ -209,6 +211,8 @@ def advance(book,market,now,cfg,audit,site,raw):
     if (day<=GAP or head.get('stage')!='marked' or day!=now.date().isoformat() or not due or captured>now
         or not freeze_timely(day,due,now,cfg['assets']) or not freeze_timely(day,due,captured,cfg['assets'])
         or not validate_bars(market,day,cfg,True)):return head
+    if head['valuation_sha']!=mark_prices(market['assets']):
+        print('::warning::冻结所用收盘/开盘/结算价与已核盯市不一致；保留盯市，不冻结');return head
     if any(not (a.get('risk_levels',{}).get('source_date')==day and a.get('volatility_control',{}).get('regime') not in (None,'unknown')
                 and isinstance(a.get('signal'),str) and a['signal']!='missing') for a in market['assets']):return head
     prev=head['previous'];parent=read(day_state(book,prev));base=read(book/'history.json')
