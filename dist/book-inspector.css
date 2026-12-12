@@ -1,0 +1,16 @@
+#paper [hidden]{display:none!important}
+.bi-tabs,.bi-controls{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.bi-controls{margin:.65rem 0}.bi-controls input,.bi-controls select,#biOriginalDay select,#biChildDay select{max-width:100%;font:inherit;color:#183f5e;border:1px solid #b3d4ed;border-radius:.45rem;background:#fff;padding:.32rem .45rem}
+.bi-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem;margin:.7rem 0 1rem}
+.bi-card{font:inherit;color:#133951;display:grid;grid-template-columns:1fr auto;align-content:start;align-items:baseline;gap:.27rem;text-align:left;background:#fff;border:1px solid #c3dff3;border-radius:10px;padding:.72rem;cursor:pointer}
+.bi-card[aria-pressed=true]{background:#edf7ff;border-color:#458fc4;box-shadow:inset 0 2px #458fc4}
+.bi-card b,.bi-card strong{font-size:1rem}.bi-card span,.bi-card small{grid-column:1/-1;color:#45667e;font-size:.83rem}.bi-card:focus-visible{outline:3px solid #2879a8}
+.bi-note{margin:.55rem 0;color:#49657a;font-size:.88rem;line-height:1.45}
+.bi-jumps{display:flex;flex-wrap:wrap;gap:.45rem}.bi-jumps button{font:inherit;font-size:.85rem;color:#265c83;background:white;border:1px solid #bdd8eb;border-radius:5px;padding:.33rem .65rem;cursor:pointer}
+.bi-scroll{overflow:auto;max-height:23rem;border-radius:.45rem;border:1px solid #daebf7;margin:.5rem 0 1rem;overscroll-behavior:contain}
+.bi-scroll table{width:100%;border-collapse:collapse}.bi-scroll td,.bi-scroll th{padding:.5rem .65rem;text-align:left;border-bottom:1px solid #e7f2fa;font-variant-numeric:tabular-nums}
+.bi-scroll thead th{position:sticky;top:0;background:#eaf4fb;color:#345671;z-index:1}
+.bi-scroll td{background:#fff}.bi-scroll tbody tr:nth-child(even) td{background:#f7fbff}
+#biChildPanel h3,#biOriginalDay h3{margin:1.1rem 0 .55rem;color:#183e59}.three-books details{margin:.65rem 0}
+@media(max-width:1000px){.bi-card{grid-template-columns:1fr}.bi-card span,.bi-card small{grid-column:auto}}
+@media(max-width:650px){.bi-cards{grid-template-columns:1fr}.bi-card{grid-template-columns:1fr auto}.bi-card span,.bi-card small{grid-column:1/-1}.bi-tabs{display:grid;grid-template-columns:1fr 1fr}.bi-scroll table{min-width:480px}.bi-controls label{max-width:100%}}

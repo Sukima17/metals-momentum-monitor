@@ -24,11 +24,17 @@
         '。下期：'+(a.plans.length?esc(a.plans[0].due)+' 交易日 · '+a.plans.map(p=>esc(p.symbol)+' '+lots(p.target)).join('、'):'未冻结')+'。</p>';
       }).join('')+'</details><details><summary>如何计算同期指标</summary><p>共同起点是两新盘首次按时冻结完整目标的收盘。原盘以该日实际权益起算，保留既有头寸；该日开盘的历史成交不计入同期换手。扣费收益＝期末权益／起始权益−1；最大回撤从共同起点以来逐日权益高点计算。换手按每日成交手数变化绝对值 × 成交价 × 乘数，除以上日权益后逐日累加。三项均不年化；未开始用“—”，真实零值显示为零。</p></details>';
   }
-  let last=0,busy=false;
+  let last=0,busy=false,flight,readAt=0;
+  function read(){
+    if(!flight||Date.now()-readAt>=30000){
+      readAt=Date.now();flight=fetch('selective-forward.json?ts='+readAt,{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('三盘回执不可用');return r.json()}).catch(e=>{flight=null;throw e});
+    }
+    return flight;
+  }
   async function refresh(){
     const el=document.getElementById('threeData');if(!el||busy||Date.now()-last<30000)return;
-    busy=true;try{const res=await fetch('selective-forward.json?ts='+Date.now(),{cache:'no-store'});if(!res.ok)throw Error();el.innerHTML=html(await res.json());last=Date.now()}
+    busy=true;try{el.innerHTML=html(await read());last=Date.now()}
     catch{el.textContent='未能读取三盘正式回执；请刷新重试。未将缺数当作空仓或零收益。'}finally{busy=false}
   }
-  window.SelectiveForward={refresh,html};
+  window.SelectiveForward={refresh,html,read};
 })();

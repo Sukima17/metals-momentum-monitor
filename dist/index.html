@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="trade-chart.css?v=compact-open-1">
   <link rel="stylesheet" href="allocation-review.css?v=plan-compare-1">
   <link rel="stylesheet" href="selective-forward.css?v=1">
+  <link rel="stylesheet" href="book-inspector.css?v=1">
   <script>
     function openStyleBookmark() {
       if (location.hash === '#styleMaps') location.replace('style-switching.html' + location.search);
@@ -122,8 +123,13 @@
 
     <section class="panel paper-panel" id="paper">
       <div class="section-head"><div><p class="eyebrow">FORWARD PAPER TRADING</p><h2>模拟盘持仓与变化</h2></div><div class="paper-actions"><span id="paperTime" class="scope-note">等待首次记账</span><a class="report-link" href="paper-history.json" download>下载全部头寸历史</a></div></div>
-      <section id="selectiveForward" class="three-books" aria-labelledby="threeTitle"><h3 id="threeTitle">三个择优盘 · 同期比较</h3><div id="threeData" aria-live="polite">正在读取正式账本…</div></section>
-      <div class="paper-tabs"><button class="paper-tab active" data-paper-tab="individual">逐品种进攻盘</button><button class="paper-tab" data-paper-tab="allocation">原择优盘明细</button></div>
+      <section id="selectiveForward" class="three-books" aria-labelledby="threeTitle">
+        <h3 id="threeTitle">三个择优盘 · 同期收益比较</h3>
+        <div id="bookRange"><div class="bi-controls"><label>比较时长 <select id="biPeriod"><option value="all">共同起点以来</option><option value="7">近 7 天</option><option value="30">近 30 天</option><option value="90">近 90 天</option><option value="custom">自选日期</option></select></label><label hidden>开始 <input id="biFrom" type="date"></label><label hidden>结束 <input id="biTo" type="date"></label></div><div id="biRangeResult" aria-live="polite">正在读取收盘权益…</div></div>
+        <details><summary>共同起点以来的回撤、换手与原盘历史总收益</summary><div id="threeData" aria-live="polite">正在读取正式账本…</div></details>
+      </section>
+      <div class="paper-tabs bi-tabs"><button class="paper-tab" data-paper-tab="individual">逐品种进攻盘</button><button class="paper-tab active" data-paper-tab="allocation">原择优盘明细</button><button class="paper-tab" data-paper-tab="overview_method_v1">总览适配盘明细</button><button class="paper-tab" data-paper-tab="overview_four_v1">四法共识盘明细</button></div>
+      <p class="bi-note">择优盘按主连模拟，不是交易所成交回报。现行规则用已冻结目标和该品种下一交易日的日 K 开盘价记账，含夜盘品种不一定是早上 9 点；手续费每侧万 1.2，每侧另扣 1 跳模拟滑点，不在所示开盘价上重复加减。缺对应日 K 不借用其他日期。实际委托的成交价及滑点不能由日 K 保证。</p>
       <div id="paperFreshness" aria-live="polite"></div>
       <section id="paperReturns" aria-labelledby="paperReturnsTitle" class="rd-solo">
         <h3 id="paperReturnsTitle" class="subsection-title">账户区间收益</h3>
@@ -134,7 +140,8 @@
       </section>
       <p class="panel-note"><a class="report-link" href="recovery/continuous-20261209/">查看 12/8 → 12/9 主连模拟恢复报告与逐笔明细 →</a> 历史回放与当前账户日期分开显示；不开具分月实盘成交记录。</p>
       <p class="panel-note" id="paperAccountingNote" hidden></p>
-      <div id="individualPaperPanel" class="paper-tab-panel">
+      <div id="bookStrip"><div id="paperScope" class="paper-scope"></div><div id="biCards" class="bi-cards" aria-label="选择择优盘"></div><nav class="bi-jumps" aria-label="本盘明细"><button type="button" data-book-jump="0">当前配置</button><button type="button" data-book-jump="1">下期调仓</button><button type="button" data-book-jump="2">按日期查成交 ↓</button></nav></div>
+      <div id="individualPaperPanel" class="paper-tab-panel" hidden>
         <div id="individualPaperSummary" class="paper-cards"></div>
         <p id="individualPaperMethod" class="panel-note"></p>
         <div class="margin-explainer"><b>资金口径</b><span>名义敞口 = 价格 × 合约乘数 × 手数</span><span>模拟保证金 = 名义敞口 × 模拟保证金率</span><span>止损风险 = 距止损点数 × 合约乘数 × 手数</span><small>保证金率为模拟假设。当前正式账为主连模拟；已封存的分月账不再更新。</small></div>
@@ -145,9 +152,9 @@
         <div id="homeSoloScroll" class="table-scroll reader-scroll" tabindex="0" role="region" aria-label="逐品种模拟盘历史记录"><table class="paper-history-table"><thead><tr><th>确认日</th><th>方向 / 手数</th><th>盯市价</th><th>当日盈亏</th><th>当日收益率</th><th>历史累计盈亏</th><th>累计收益率</th><th>事件</th></tr></thead><tbody id="rdHistory"></tbody></table></div></section>
         <details class="ar-rules"><summary>逐品种移仓记录</summary><div id="individualRollLog"></div></details>
       </div>
-      <div id="allocationPaperPanel" class="paper-tab-panel" hidden>
-        <div id="paperScope" class="paper-scope"></div>
-        <div id="paperCards" class="paper-cards"></div>
+      <div id="allocationPaperPanel" class="paper-tab-panel">
+        <h3 id="biOriginalConfig" class="subsection-title">候选品种当前配置（含空仓）</h3>
+        <div class="table-scroll"><table class="position-table allocation-position-table"><thead><tr><th>品种</th><th>当前 / 下期操作</th><th>当前手数</th><th>止损状态</th><th>止损日期</th><th>持仓浮盈亏</th><th>归因历史盈亏</th><th>保证金占用</th><th>名义敞口</th><th>波动 / 趋势</th><th>入场 / 最新</th><th>操作依据</th></tr></thead><tbody id="paperPositionRows"></tbody></table></div>
         <section id="allocationReview" class="ar-panel" aria-labelledby="allocationReviewTitle">
           <h3 id="allocationReviewTitle">组合交易逻辑与持仓复盘</h3>
           <p class="ar-intro">组合选方向看三票，配手数看保证金预算。加仓没有预设突破价：确认日生成目标，下期按开盘参考价模拟成交；止损线不是保证成交价。</p>
@@ -159,16 +166,13 @@
           </details>
           <h4>当前持仓与下期调仓</h4><p class="ar-note" id="arWeightTime"></p><p class="ar-note">当前权重按盯市保证金 ÷ 当前权益；下期权重按冻结目标保证金 ÷ 定仓时权益。两者均取正，方向由手数标明。下期不是已成交持仓。</p>
           <div class="table-scroll ar-compare"><table class="ar-weights"><thead><tr><th scope="col">品种</th><th scope="col">当前持仓 · 权重</th><th scope="col">下期目标 · 权重</th><th scope="col">计划操作与依据</th></tr></thead><tbody id="arWeights"></tbody></table></div>
-          <h4>组合候选品种试算</h4><p class="ar-note">按本次行情和原组合权益择优；试算不覆盖上方已冻结的目标，不代表新增成交。最多同时持有6个品种。</p>
-          <div class="table-scroll"><table class="position-table"><thead><tr><th>品种</th><th>当前手数</th><th>冻结下期</th><th>本次试算</th><th>试算保证金权重</th><th>依据</th></tr></thead><tbody id="arTrial"></tbody></table></div>
+          <details class="ar-rules"><summary>按日期查成交与收盘实持</summary><div id="biOriginalDay"></div></details>
           <div class="ar-select"><label>复盘品种 <select id="arSymbol"></select></label><span id="arArchiveStatus" role="status"></span><button type="button" id="arRetry" hidden>重读账本</button></div>
           <div class="ar-pair"><div><h4>实际持仓变化 <small>多为正，空为负 · 手</small></h4><div id="arChart"></div></div><div><h4>当前持仓与下期计划</h4><div id="arPlan"></div></div></div>
           <div class="ar-select"><h4>逐笔模拟成交</h4><label>筛选 <select id="arKind"><option value="all">全部交易</option><option value="add">只看加仓</option><option value="stop">只看止损退出</option></select></label></div>
           <p class="ar-note">点开一笔成交，可查看当时的三票、目标权重、增减手数与止损依据。旧记录未留存的字段明确标注，不用今天的数据倒推。</p><div id="arTrades" class="ar-scroll"></div>
           <h4>该品种止损线变更与触发</h4><div id="arStops" class="ar-scroll"></div>
         </section>
-        <h3 class="subsection-title">候选品种当前配置（含空仓）</h3>
-        <div class="table-scroll"><table class="position-table allocation-position-table"><thead><tr><th>品种</th><th>当前 / 下期操作</th><th>当前手数</th><th>止损状态</th><th>止损日期</th><th>持仓浮盈亏</th><th>归因历史盈亏</th><th>保证金占用</th><th>名义敞口</th><th>波动 / 趋势</th><th>入场 / 最新</th><th>操作依据</th></tr></thead><tbody id="paperPositionRows"></tbody></table></div>
         <h3 class="subsection-title">组合权益与历史收益</h3>
         <div id="allocationEquitySpark" class="spark-wrap allocation-equity-spark"></div>
         <div class="reader-tablebar"><span>择优组合权益历史 · 表内上下滑动</span><button type="button" data-expand="equityScroll" aria-controls="equityScroll" aria-expanded="false">展开全表</button></div>
@@ -178,6 +182,7 @@
         <div id="paperChangeLog" class="change-log"></div><p id="paperNote" class="panel-note"></p>
         <details class="ar-rules"><summary>组合移仓记录</summary><div id="portfolioRollLog"></div></details>
       </div>
+      <div id="biChildPanel" class="paper-tab-panel" hidden><div id="biChildCurrent"></div><details class="ar-rules"><summary>按日期查成交与收盘实持</summary><div id="biChildDay"></div></details></div>
     </section>
 
     <section class="panel market-panel" id="market">
@@ -193,7 +198,7 @@
   </main>
   <div id="toast" class="toast" role="status"></div>
   <script src="research-links.js?v=1"></script>
-  <script src="allocation-review.js?v=confirmed-target1"></script>
+  <script src="allocation-review.js?v=freeze-audit1"></script>
   <script src="price-feed.js?v=1"></script>
   <script src="trade-levels.js?v=price1"></script>
   <script src="method-observation.js?v=20261207"></script>
@@ -201,7 +206,8 @@
   <script src="reader-scroll.js?v=overview1"></script>
   <script src="paper-health.js?v=target-coverage1"></script>
   <script src="paper-returns.js?v=1"></script>
-  <script src="selective-forward.js?v=1"></script>
-  <script src="app.js?v=three-books1"></script>
+  <script src="selective-forward.js?v=details1"></script>
+  <script src="book-inspector.js?v=freeze-audit1"></script>
+  <script src="app.js?v=three-details1"></script>
 </body>
 </html>

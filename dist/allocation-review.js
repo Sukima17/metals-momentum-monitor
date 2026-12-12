@@ -107,11 +107,7 @@ const allocationReview=(function createAllocationReview(){
   }
   function renderWeights(p){
     const map=new Map(p.positions.map(r=>[r.symbol,r]));
-    el("arWeightTime").textContent=`账本估值 ${p.updated_at||"时间待核"} · 合计占权益 ${pc(p.strategies?.[0]?.gross_margin_usage_pct)}`;
-    el("arTrial").innerHTML=p.scope.map(s=>{
-      const r=map.get(s.symbol)||{};
-      return `<tr data-symbol="${text(s.symbol)}"><th>${ResearchLinks.link(s,s.name,state.data.assets)}</th><td>${lots(r.signed_lots)}</td><td>${r.frozen_plan?lots(r.next_target_lots):"目标未冻结"}</td><td>${lots(r.trial_target_lots)}</td><td>${pc(r.trial_margin_pct)}</td><td>${text(r.trial_reason)}</td></tr>`;
-    }).join("");
+    el("arWeightTime").textContent=BookInspector.freezeStamp(p)+` 当前合计保证金占权益 ${pc(p.strategies?.[0]?.gross_margin_usage_pct)}。`;
     el("arWeights").innerHTML=p.scope.map(s=>{
       const r=map.get(s.symbol);
       if(!r)return `<tr><th scope="row">${ResearchLinks.link(s,s.name,state.data.assets)}</th><td colspan="3">行情或持仓记录缺失</td></tr>`;
@@ -119,7 +115,7 @@ const allocationReview=(function createAllocationReview(){
       const pair=(period,qty,w)=>`<td class="ar-pair-cell"><small class="ar-period">${period}</small><strong class="${qty>0?"up":qty<0?"down":""}">${lots(qty)}</strong> <span>${pc(w)}</span></td>`;
       return `<tr data-symbol="${text(s.symbol)}"><th scope="row">${ResearchLinks.link(s,s.name,state.data.assets)}<small>${text(s.symbol)}</small></th>
         ${pair("当前",r.signed_lots,r.margin_usage_pct)}${pair("下期",why.label==="待核"?null:r.next_target_lots,why.label==="待核"?null:r.next_budget_pct)}
-        <td class="ar-change ${why.tone==="stop"?"ar-stop":""}"><b>${text(why.label)}</b> <strong>${text(why.headline)}</strong>${why.detail?`<small>${text(why.detail)}</small>`:""}</td></tr>`;
+        <td class="ar-change ${why.tone==="stop"?"ar-stop":""}"><b>${text(why.label)}</b> <strong>${text(BookInspector.frozenWhy('allocation',r))}</strong>${why.detail||why.headline?`<details><summary>定仓与预算依据</summary><small>${text(why.headline)} · ${text(why.detail||'无更多记录')}</small></details>`:""}</td></tr>`;
     }).join("");
   }
   function chart(events){
@@ -164,7 +160,7 @@ const allocationReview=(function createAllocationReview(){
     return `<details class="ar-event"><summary>${text(fillDate(r))}${r.execution_date?" 执行":" 记账"} · ${kind} · ${lots(from(r))} → ${lots(to(r))} · ${priceBasis} ${n(r.price)}</summary>
       <p><b>信号日 ${text(r.signal_date)}：</b>${text(r.allocation_reason||"原始原因未留存")}。${text(voteText(r.strategy_votes))}；风险调整趋势 ${n(r.risk_adjusted_trend)}，噪音比 ${n(r.noise_ratio)}。</p>
       <p>${kind==="加仓"?`原仓 ${Math.abs(from(r))} 手，增加到 ${Math.abs(to(r))} 手，同向补 ${Math.abs(to(r))-Math.abs(from(r))} 手。`:""}账本目标权重 ${pc(r.target_weight_pct)}（带方向，按当时版本）。${kind==="止损退出"?"止损指令优先，退出手数不由常规定仓评分决定。":text(budgetText(r.sizing_basis))} ${kind==="止损退出"?"":text(comparison||priorText)}</p>
-      <p>成交前止损线 ${n(r.stop_before_fill)}；成交后止损线 ${after}。${trigger?`触发日 ${text(trigger.date)}，确认收盘 ${n(trigger.confirmed_close)} ${trigger.side>0?"≤":"≥"} 止损线 ${n(trigger.stop_price)}，退出记账价 ${n(r.price)}。`:""}</p></details>`;
+      <p>开盘核价：${text(BookInspector.auditPrice(r,state.data.assets))}。</p><p>成交前止损线 ${n(r.stop_before_fill)}；成交后止损线 ${after}。${trigger?`触发日 ${text(trigger.date)}，确认收盘 ${n(trigger.confirmed_close)} ${trigger.side>0?"≤":"≥"} 止损线 ${n(trigger.stop_price)}，退出记账价 ${n(r.price)}。`:""}</p></details>`;
   }
   function show(p){
     const symbol=el("arSymbol").value, r=p.positions.find(x=>x.symbol===symbol);selected=symbol;
@@ -189,9 +185,7 @@ const allocationReview=(function createAllocationReview(){
   async function load(p){
     const id=++request;archive=null;error="";version=p.updated_at;show(p);
     try{
-      const url=new URL(p.history_url||"paper-history.json",location.href);url.searchParams.set("v",p.updated_at);
-      const response=await fetch(url,{cache:"no-store"});if(!response.ok)throw Error("archive unavailable");
-      const d=await response.json();if(d.updated_at!==p.updated_at||!Array.isArray(d.position_changes)||d.mode!==p.mode)throw Error("archive mismatch");
+      const d=await BookInspector.archive(p);
       if(id!==request)return;archive=d;
     }catch(ex){if(id!==request)return;error=String(ex)}
     show(p);
