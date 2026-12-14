@@ -80,6 +80,8 @@ def issue_key(doc):
     return hashlib.sha256(json.dumps(stable,sort_keys=True).encode()).hexdigest()
 
 def quality_state(doc,previous,now):
+    if (doc.get('oi_attempt_slot')=='retry' and doc.get('oi_attempt_day')==doc.get('expected')
+        and (doc.get('research',{}).get('source_gaps') or {}).get('品种总持仓')):return 'incident'
     if doc.get('freeze_complete') is False:return 'incident'
     if doc.get('research',{}).get('research_complete') is False:return 'incident'
     if (doc.get('intent')=='research-only' and doc.get('research',{}).get('research_complete') is True
@@ -95,6 +97,8 @@ def quality_state(doc,previous,now):
 
 def announce(doc,state):
     reasons=list(doc.get('missing') or [])
+    if doc.get('oi_attempt_slot')=='retry' and (roots:=(doc.get('research',{}).get('source_gaps') or {}).get('品种总持仓')):
+        reasons.append('晚间补缺后总持仓仍缺：'+','.join(roots))
     if doc.get('freeze_complete') is False:reasons.append('下一交易日的组合或逐品种目标尚未全部冻结')
     if doc.get('missing_book_days'):reasons+=['缺账交易日 '+','.join(doc['missing_book_days'])]
     for slot,roots in (doc.get('opening_missing') or {}).items():reasons+=[slot+'缺开盘凭据 '+','.join(roots)]
@@ -220,7 +224,6 @@ def main():
         from site_health import audit
         doc['research']=audit(site,expected)
         doc['oi_attempt_day']=os.environ.get('OI_CHECKPOINT_DAY','')
-        from refresh_cadence import oi_slot
         doc['oi_attempt_slot']=os.environ.get('OI_CHECKPOINT_SLOT','') if doc['oi_attempt_day'] else ''
         doc['intent']=os.environ.get('REFRESH_INTENT') or 'auto'
         if not doc['research']['research_complete']:

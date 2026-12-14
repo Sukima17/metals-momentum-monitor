@@ -4,6 +4,7 @@ from refresh_control import TZ
 from refresh_cadence import quote_session, oi_slot
 from tools.refresh_watchdog import quote_decision,close_decision
 from intraday_prices import combine
+from refresh_control import quality_state
 
 def ts(s):return datetime.fromisoformat(s).replace(tzinfo=TZ)
 class Health(unittest.TestCase):
@@ -39,3 +40,6 @@ class Health(unittest.TestCase):
         d=ts('2026-12-14 10:08');run={'created_at':d.isoformat(),'id':123,'status':'completed','conclusion':'success'}
         for pub,expected in [('123','已发布，行情源报价仍旧'),('122','任务已结束，公网尚未见对应发布')]:
             self.assertEqual(quote_decision(d,['CU0'],{},[run],{},pub)['reason'],expected)
+    def test_final_oi_gap_does_not_turn_green(self):
+        d='2026-12-14';r=dict(expected=d,close_complete=True,oi_attempt_day=d,oi_attempt_slot='retry',research={'source_gaps':{'品种总持仓':['nickel']}})
+        self.assertEqual(quality_state(r,'',ts(d+' 20:42')),'incident')
