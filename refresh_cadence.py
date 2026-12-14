@@ -20,3 +20,25 @@ def quote_window(now):
 
 def oi_day(now):
     return now.date().isoformat() if trading(now.date()) and now.strftime('%H:%M')>=OI_TIME else ''
+
+def oi_slot(now):
+    if not oi_day(now):return ''
+    return 'retry' if now.strftime('%H:%M')>='20:20' else 'primary'
+
+def quote_session(now,symbol):
+    """Start of this instrument's current session, Shanghai time; None during recess."""
+    if not quote_window(now):return None
+    hm=now.strftime('%H:%M')
+    if '09:00'<=hm<='15:00':
+        h,m=(13,30) if hm>='13:30' else (10,30) if hm>='10:30' else (9,0)
+        return now.replace(hour=h,minute=m,second=0,microsecond=0)
+    root=symbol.removesuffix('0')
+    if root in ('AU','AG'):end='02:30'
+    elif root in ('CU','AL','AO','ZN','PB','NI','SN','SS'):end='01:00'
+    elif root in ('I','J','JM','RB','HC'):
+        if hm>'23:00' or hm<'21:00':return None
+        end=''
+    else:return None
+    if hm<'21:00' and (not end or hm>end):return None
+    start=now if hm>='21:00' else now-timedelta(days=1)
+    return start.replace(hour=21,minute=0,second=0,microsecond=0)

@@ -457,33 +457,42 @@ def cached_position_changes(asset_id: str, as_of: str) -> dict[str, Any] | None:
 
 
 def daily_position_sample(asset, day, now):
-    """At most one source round per instrument and close. Price/manual refreshes reuse it."""
-    from refresh_cadence import oi_day
+    """One confirmed sample per instrument/day; at most one later retry for a missing sample."""
+    from refresh_cadence import oi_day,oi_slot
     key=asset['symbol']
     cached=cached_position_changes(asset['id'],day) or recovered_weighted_oi(asset['id'],key,day,now)
-    if cached:return dict(cached,cache_status='confirmed_daily_reuse')
+    if valid_daily_oi(cached,day):return dict(cached,cache_status='confirmed_daily_reuse')
     folder=STATE_DIR/'raw'/'daily-oi'/day
     result=folder/(key+'.json')
-    if result.is_file():return json.loads(result.read_bytes())
+    if result.is_file():
+        rec=json.loads(result.read_bytes())
+        if valid_daily_oi(rec,day):return rec
     missing=dict(day=None,week=None,month=None,mode='unavailable',as_of=None,contract_count=None,
                  coverage_pct=None,constituents=[],method='本交易日品种总持仓待发布或未核齐；不以主连持仓代替')
     if oi_day(now)!=day or (os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('DAILY_OI_CLAIM')!=day):
         return missing
     folder.mkdir(parents=True,exist_ok=True)
     try:
-        with (folder/(key+'.attempt')).open('x') as f:f.write(now.isoformat())
+        with (folder/(key+'.attempt-'+oi_slot(now))).open('x') as f:f.write(now.isoformat())
     except FileExistsError:return missing
     try:
         rec=fetch_eastmoney_weighted_oi(key,now)
-        if rec.get('as_of')!=day:raise ValueError('加权源日期不符')
+        if not valid_daily_oi(rec,day):raise ValueError('加权源日期或变化未核齐')
     except Exception as first:
         try:
             rec=aggregate_open_interest_changes(key,now)
-            if rec.get('as_of')!=day or rec.get('failures') or any(x.get('as_of')!=day for x in rec['constituents']):
+            if not valid_daily_oi(rec,day):
                 raise ValueError('分月总持仓未核齐')
         except Exception as second:rec=dict(missing,error=f'{first}; {second}')
-    rec=dict(rec,attempted_at=now.isoformat(timespec='seconds'));atomic_json(result,rec)
+    rec=dict(rec,attempted_at=now.isoformat(timespec='seconds'))
+    if valid_daily_oi(rec,day):atomic_json(result,rec)
     return rec
+
+def valid_daily_oi(rec,day):
+    if not rec or rec.get('as_of')!=day or not all(type(rec.get(k)) in (int,float) and math.isfinite(rec[k]) for k in ('day','week','month')):return False
+    if rec.get('mode')=='weighted_contract':return True
+    rows=rec.get('constituents') or []
+    return bool(rec.get('mode')=='aggregate_all_contracts' and rows and not rec.get('failures') and all(x.get('as_of')==day for x in rows))
 
 
 def recovered_weighted_oi(asset_id, symbol, as_of, now):
@@ -826,6 +835,11 @@ def trend_diagnostics(bars: list[dict[str, Any]], technical: dict[str, Any], oi:
     width = values["boll_upper"] - values["boll_lower"]
     pband = (bars[-1]["close"] - values["boll_lower"]) / width if width > 0 else None
     dates = [b["datetime"][:10] for b in bars[-6:]]
+    return {"date": dates[-1], "ppo": ppo[-1], "ppo_hist": hist, "pband": pband,
+            "momentum": {"name": "PPO 柱（12/26/9）", "value": pace, "alert": fading_up or fading_down,
+                         "note": pace_note, "signal": "neutral"}, **oi_diagnostic(pband, dates, oi)}
+
+def oi_diagnostic(pband, dates, oi):
     source = {"weighted_contract": "品种加权", "aggregate_all_contracts": "挂牌分月汇总"}.get(oi.get("mode"))
     week = oi.get("week")
     aligned = bool(source and oi.get("week_dates") == dates and week is not None and math.isfinite(week))
@@ -842,10 +856,7 @@ def trend_diagnostics(bars: list[dict[str, Any]], technical: dict[str, Any], oi:
     elif not aligned:
         extension = "带内 · 持仓待核"
     return {
-        "date": dates[-1], "ppo": ppo[-1], "ppo_hist": hist, "pband": pband,
         "oi_week_pct": week if aligned else None, "oi_mode": oi.get("mode"),
-        "momentum": {"name": "PPO 柱（12/26/9）", "value": pace, "alert": fading_up or fading_down,
-                     "note": pace_note, "signal": "neutral"},
         "positioning": {"name": "布林 %B 与总持仓", "value": extension, "alert": expanded,
                         "note": f"{pband_text} · {oi_text}", "signal": "neutral"},
     }

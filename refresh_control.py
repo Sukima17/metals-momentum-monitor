@@ -40,7 +40,7 @@ def live_status():
     except (OSError,ValueError): return {}  # First release / inaccessible receipt: do not skip.
 
 def route(now, schedule='', task='auto', proof=None):
-    from refresh_cadence import oi_day
+    from refresh_cadence import oi_day,oi_slot
     work=OPENS.get(schedule,task); day=now.date().isoformat()
     if work in ('open-day','open-night'):
         return dict(month=work,site='no',day=day,partial='no')
@@ -52,7 +52,13 @@ def route(now, schedule='', task='auto', proof=None):
     # A delayed retry after the deadline checks the last expected close, never backfills it.
     gaps=(proof or {}).get('research',{}).get('source_gaps') or {}
     daily_due=(bool(oi_day(now)) and (not proof or proof.get('expected')!=expected or
-               ('品种总持仓' in gaps and proof.get('oi_attempt_day')!=expected)))
+               ('品种总持仓' in gaps and proof.get('oi_attempt_slot')!=oi_slot(now))))
+    only_oi=(daily_due and proof and proof.get('expected')==expected and proof.get('close_complete')
+             and proof.get('freeze_complete') is not False and set(gaps)=={'品种总持仓'})
+    if task=='oi-only' or (retry and only_oi):
+        allowed=bool(oi_slot(now) and proof and proof.get('expected')==expected and proof.get('market_day')==expected
+                     and '品种总持仓' in gaps and proof.get('oi_attempt_slot')!=oi_slot(now))
+        return dict(month='none',site='yes' if allowed else 'no',lane='oi',day=expected,partial='no')
     sealed=(isinstance(proof,dict) and proof.get('schema')==1 and proof.get('expected')==expected
             and proof.get('close_complete') is True and proof.get('freeze_complete') is not False
             and not (set(gaps)-{'品种总持仓'}) and not daily_due
@@ -196,10 +202,11 @@ def main():
             with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as f:
                 print('month=none\nsite=no\npartial=no\nday='+now.date().isoformat(),file=f)
             print('开盘取证已交给独立采集器；云端收盘仍核验凭据');return
-        proof=live_status() if sch not in OPENS and task=='auto' else {}
+        proof=live_status() if sch not in OPENS and task in ('auto','oi-only') else {}
         result=route(now,sch,task,proof);print(result)
-        from refresh_cadence import oi_day
+        from refresh_cadence import oi_day,oi_slot
         result['oi_day']=oi_day(now) if result['site']=='yes' and task!='ledger-preview' else ''
+        result['oi_slot']=oi_slot(now) if result['oi_day'] else ''
         result['previous_issue']=issue_key(proof)
         if result['site']=='no' and result['month']=='none' and proof.get('opening_missing'):
             state=quality_state(proof,result['previous_issue'],now)
@@ -213,6 +220,8 @@ def main():
         from site_health import audit
         doc['research']=audit(site,expected)
         doc['oi_attempt_day']=os.environ.get('OI_CHECKPOINT_DAY','')
+        from refresh_cadence import oi_slot
+        doc['oi_attempt_slot']=os.environ.get('OI_CHECKPOINT_SLOT','') if doc['oi_attempt_day'] else ''
         doc['intent']=os.environ.get('REFRESH_INTENT') or 'auto'
         if not doc['research']['research_complete']:
             doc['missing'].append('研究页面缺确认收盘数据')

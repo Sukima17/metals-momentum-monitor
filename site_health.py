@@ -23,7 +23,8 @@ def audit(site,expected):
     add('技术矩阵与止损参考',ids,per(lambda x:(x.get('risk_levels') or {}).get('source_date') if x.get('technical_methods') and (x.get('timeframes',{}).get('day') or {}).get('confirmed') else None))
     sig=m.get('signal_changes') or {}
     add('信号变化扫描',['扫描'],{'扫描':sig.get('updated_at') if isinstance(sig.get('recent_events'),list) else None},policy='最近扫描',later=True)
-    add('品种总持仓',ids,per(lambda x:(x.get('position_changes') or {}).get('as_of') if (x.get('position_changes') or {}).get('mode') in ('weighted_contract','aggregate_all_contracts') else None),policy='来源覆盖',later=True)
+    from momentum_monitor import valid_daily_oi
+    add('品种总持仓',ids,per(lambda x:expected if valid_daily_oi(x.get('position_changes'),expected) else None),policy='来源覆盖')
     add('近月月差',ids,per(lambda x:(x.get('calendar_spread') or {}).get('as_of') if (x.get('calendar_spread') or {}).get('status')=='ok' else None),policy='来源覆盖',later=True)
     add('异动观察·收盘准备',ids,per(lambda x:(x.get('move_watch') or {}).get('setup_date')),policy='来源覆盖')
     breadth=m.get('market_breadth') or {}

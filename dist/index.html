@@ -51,6 +51,7 @@
       <div class="top-actions"><div class="clock"><span id="marketState" class="state-dot"></span><div><b id="nowClock">--:--:--</b><small id="scanTime">等待数据</small></div></div><button id="refreshButton" class="refresh" title="读取最近一次已经发布的云端快照">读取最新快照 <span id="countdown">05:00</span></button><a id="cloudScanLink" class="refresh cloud-scan" href="https://github.com/Sukima17/metals-momentum-monitor/actions/workflows/pages.yml" target="_blank" rel="noreferrer" title="先登录 GitHub；右上角会出现 Run workflow，点击后通常1–3分钟完成完整扫描与部署">云端立即扫描（需登录）</a></div>
     </header>
 
+    <section id="refreshHealth" aria-label="数据刷新核对" aria-live="polite" style="display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;padding:.75rem 1rem;margin:.5rem 0;background:white;border:1px solid #c6e2fa;border-radius:.65rem;font-size:.86rem">正在核对数据日期…</section>
     <section class="signal-strip" aria-label="信号摘要">
       <div><small>综合做多</small><b id="longCount">—</b></div><div><small>综合做空</small><b id="shortCount">—</b></div><div><small>观察名单</small><b id="watchCount">—</b></div><div><small>数据健康度</small><b id="healthCount">—</b></div>
       <div class="spectrum"><span>空</span><div><i id="spectrumNeedle"></i></div><span>多</span></div>
@@ -199,7 +200,8 @@
   <div id="toast" class="toast" role="status"></div>
   <script src="research-links.js?v=1"></script>
   <script src="allocation-review.js?v=freeze-audit1"></script>
-  <script src="price-feed.js?v=1"></script>
+  <script src="refresh-health.js?v=1"></script>
+  <script src="price-feed.js?v=2"></script>
   <script src="trade-levels.js?v=price1"></script>
   <script src="method-observation.js?v=20261207"></script>
   <script src="overview-ui.js?v=close-replay2"></script>
@@ -208,6 +210,6 @@
   <script src="paper-returns.js?v=1"></script>
   <script src="selective-forward.js?v=details1"></script>
   <script src="book-inspector.js?v=freeze-audit1"></script>
-  <script src="app.js?v=three-details1"></script>
+  <script src="app.js?v=refresh-health1"></script>
 </body>
 </html>

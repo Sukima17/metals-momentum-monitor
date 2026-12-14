@@ -1,0 +1,41 @@
+import unittest
+from datetime import datetime
+from refresh_control import TZ
+from refresh_cadence import quote_session, oi_slot
+from tools.refresh_watchdog import quote_decision,close_decision
+from intraday_prices import combine
+
+def ts(s):return datetime.fromisoformat(s).replace(tzinfo=TZ)
+class Health(unittest.TestCase):
+    def test_product_clock(self):
+        self.assertIsNone(quote_session(ts("2026-12-14 12:00"),"CU0"))
+        self.assertIsNone(quote_session(ts("2026-12-14 22:15"),"LC0"))
+        self.assertIsNone(quote_session(ts("2026-12-12 01:40"),"CU0"))
+        self.assertIsNotNone(quote_session(ts("2026-12-12 01:40"),"AG0"))
+        self.assertIsNone(quote_session(ts("2026-12-13 01:40"),"AG0"))
+    def test_stale_regardless_of_collection_stamp_and_no_double_dispatch(self):
+        now=ts("2026-12-14 10:08")
+        rows={"CU0":{"bar_time":"2026-12-11 15:00:00"},"AL0":{"bar_time":"2026-12-14 10:05:00"}}
+        r=quote_decision(now, list(rows), rows, [], {})
+        self.assertEqual((r["action"],r["missing"]),("dispatch",["CU0"]))
+        self.assertEqual(quote_decision(now,list(rows),rows,[],{r["key"]:now.isoformat()})["action"],"alert")
+        self.assertEqual(quote_decision(now,list(rows),rows,[{"status":"queued"}],{})["action"],"running")
+        self.assertEqual(quote_decision(ts("2026-12-14 10:35"),list(rows),rows,[],{})["action"],"idle")
+    def test_two_oi_slots(self):
+        self.assertEqual([oi_slot(ts("2026-12-14 "+h)) for h in ("17:00","18:23","19:00","20:20")],["","primary","primary","retry"])
+    def test_partial_feed_never_regresses_other_symbols(self):
+        old={'base_snapshot':'a','rows':{'CU0':{'bar_time':'10:15','live_daily':{'date':'old'}},'AL0':{'bar_time':'10:10'}}}
+        new={'base_snapshot':'b','rows':{'CU0':{'bar_time':'10:05'}}}
+        rows=combine(old,new)['rows']
+        self.assertEqual(rows,{'CU0':{'bar_time':'10:15'},'AL0':{'bar_time':'10:10'}})
+    def test_account_gap_never_dispatches_a_book_writer(self):
+        d='2026-12-14';r={'expected':d,'market_day':d,'book_day':'2026-12-11','freeze_complete':False,'research':{'expected':d,'research_complete':True}}
+        c=close_decision(ts(d+' 15:20'),r,False,{})
+        self.assertEqual((c['action'],c['task'],c['accounts']),('fresh','','盯市未齐'))
+        r['research']['source_gaps']={'品种总持仓':['copper']}
+        self.assertEqual(close_decision(ts(d+' 18:35'),r,False,{})['task'],'oi-only')
+        self.assertEqual(close_decision(ts(d+' 20:35'),{},False,{})['action'],'alert')
+    def test_adapter_distinguishes_failed_publication_from_stale_provider(self):
+        d=ts('2026-12-14 10:08');run={'created_at':d.isoformat(),'id':123,'status':'completed','conclusion':'success'}
+        for pub,expected in [('123','已发布，行情源报价仍旧'),('122','任务已结束，公网尚未见对应发布')]:
+            self.assertEqual(quote_decision(d,['CU0'],{},[run],{},pub)['reason'],expected)

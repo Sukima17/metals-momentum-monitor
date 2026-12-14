@@ -1,0 +1,42 @@
+/* Public observations, not browser time, are the evidence for each badge. */
+const RefreshHealth=(()=>{
+  const day=s=>String(s||'').slice(0,10), dateRE=/^\d{4}-\d\d-\d\d$/;
+  function coverage(rows,value){
+    const dates=rows.map(value).filter(s=>dateRE.test(day(s))).map(day).sort(),latest=dates.at(-1);
+    return latest?latest+' · '+dates.filter(d=>d===latest).length+'/'+rows.length:'待核 · 0/'+rows.length;
+  }
+  function items(d){
+    const assets=d.assets||[],p=d.paper_trading||{},solo=p.individual_forced?.accounts||[];
+    const bars=assets.filter(a=>a.price>0&&dateRE.test(day(a.bar_time))).map(a=>a.bar_time).sort(),last=bars.at(-1);
+    const time=s=>Date.parse(String(s).replace(' ','T')+'+08:00');
+    const fresh=last?bars.filter(s=>time(last)-time(s)<=20*60000).length:0;
+    const target=p.freeze_status==='frozen'&&p.frozen_at&&p.next_session?
+      day(p.frozen_at)+' → '+p.next_session+'（非成交）':'未核实当期冻结';
+    return [['最近报价',last?last.slice(0,16)+' · '+fresh+'/'+assets.length+' 在该时点前20分钟内':'待核'],
+      ['确认日 K',coverage(assets,a=>a.daily_date)],['原盘盯市',p.book_day||'待核'],
+      ['逐品种盯市',coverage(solo,a=>a.confirmed_date)],['原盘目标',target],
+      ['品种总持仓',coverage(assets,a=>['weighted_contract','aggregate_all_contracts'].includes(a.position_changes?.mode)?a.position_changes.as_of:null)]];
+  }
+  function render(d){
+    const el=document.getElementById('refreshHealth');if(!el)return;
+    el.replaceChildren(...items(d).map(([label,value])=>{const span=document.createElement('span'),b=document.createElement('strong');
+      b.textContent=label+' ';span.append(b,document.createTextNode(value));return span;}));
+    const extra=document.createElement('span');el.append(extra);
+    window.SelectiveForward?.read().then(x=>{
+      if(!extra.isConnected)return;
+      extra.textContent='两新盘 '+(x.book_day!==d.paper_trading?.book_day?'批次待核':!x.common_start?'待首次共同收盘':
+        (x.comparison_day||'待核')+' · '+['overview_method_v1','overview_four_v1'].map((k,i)=>(i?'四法':'适配')+
+        (x.accounts?.[k]?.plans?.length?'已冻结':'未核实冻结')).join(' / '));
+    }).catch(()=>{extra.textContent='两新盘回执待核';});
+    const audit=document.createElement('span');el.append(audit);
+    fetch('refresh-status.json?t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(r=>{
+      if(!audit.isConnected)return;
+      if(r.snapshot!==d.generated_at){audit.textContent='收盘回执与快照批次不同，待核';return;}
+      const k=r.research?.modules?.['确认日K与品种研究'];
+      audit.textContent='应核 '+r.expected+'：确认日 K '+(k?k.ready+'/'+k.total:'待核')+' · '+
+        (r.book_day===r.expected?'原盘盯市已到':'原盘盯市未到')+' · '+(r.freeze_complete===true?'当期冻结齐全':'当期冻结未核齐');
+    }).catch(()=>{audit.textContent='无法读取收盘回执';});
+  }
+  return {items,render};
+})();
+if(typeof module!=='undefined')module.exports=RefreshHealth;

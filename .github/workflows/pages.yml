@@ -9,7 +9,7 @@ on:
       task:
         description: Refresh now, or collect a contemporaneous opening slot only
         type: choice
-        options: [auto, research-only, ledger-preview, open-day, open-night]
+        options: [auto, research-only, oi-only, ledger-preview, open-day, open-night]
         default: auto
   schedule:
     # Shanghai: first close, conditional retry, daily OI window, last conditional retry.
@@ -37,6 +37,8 @@ jobs:
       month: ${{ steps.plan.outputs.month }}
       day: ${{ steps.plan.outputs.day }}
       oi_day: ${{ steps.plan.outputs.oi_day }}
+      oi_slot: ${{ steps.plan.outputs.oi_slot }}
+      lane: ${{ steps.plan.outputs.lane }}
       partial: ${{ steps.plan.outputs.partial }}
       site: ${{ steps.plan.outputs.site }}
       previous_issue: ${{ steps.plan.outputs.previous_issue }}
@@ -65,7 +67,7 @@ jobs:
     needs: [route, evidence]
     # Publish a labelled stale account with fresh market data, even after failed
     # evidence collection. The failed job stays red; authorisation checks still run.
-    if: ${{ !cancelled() && needs.route.result == 'success' && needs.route.outputs.site == 'yes' }}
+    if: ${{ !cancelled() && needs.route.result == 'success' && needs.route.outputs.site == 'yes' && needs.route.outputs.lane != 'oi' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -97,36 +99,32 @@ jobs:
           if [ -f .month-report/official/active.json ]; then python tools/verify_official.py .month-report/official; else python tools/verify_release_snapshot.py restored; fi
       - name: Test hold-through-gap, intact checkpoints and real close inputs
         run: |
-          python -m unittest -q test_continuous_official test_close_execution test_refresh_integrity test_research_release test_separate_mark test_refresh_cadence test_dual_forward
+          python -m unittest -q test_continuous_official test_close_execution test_refresh_integrity test_research_release test_separate_mark test_refresh_cadence test_dual_forward test_watch_health
+          node test_refresh_header.cjs
           node test_paper_periods.cjs
       - name: Require the unchanged delivery-month archive and protect against a lost continuous checkpoint
         run: |
           test "$(git -C .month-report rev-parse HEAD:official)" = 03ecdb617f1dd7a5b81474dcd5e435e5c3e69344
           test "$(git -C .month-report rev-parse HEAD:report.json)" = 0a1b99eb93e6d56e7c81cc8aab4b044dd7469c88
           python -c "from pathlib import Path; import json; p=Path('state/cloud_latest.json'); assert not p.exists() or json.loads(p.read_bytes()).get('paper_trading',{}).get('phase')!='continuous_main' or Path('.month-report/continuous/head.json').exists()"
-      - name: Look up the daily OI claim (separate from the ledger cache)
-        if: needs.route.outputs.oi_day != '' && github.ref == 'refs/heads/main'
-        id: oi
+      - name: Reuse verified OI rows and bounded per-symbol attempts
+        if: needs.route.outputs.oi_day != ''
         uses: actions/cache/restore@v4
         with:
-          path: .oi-claim
-          key: daily-oi-once-v1-${{ needs.route.outputs.oi_day }}
-          lookup-only: true
-      - name: Prepare daily OI claim
-        if: steps.oi.outcome == 'success' && steps.oi.outputs.cache-hit != 'true'
-        run: echo "${{ needs.route.outputs.oi_day }}" > .oi-claim
-      - name: Reserve the one daily OI batch before contacting providers
-        if: steps.oi.outcome == 'success' && steps.oi.outputs.cache-hit != 'true'
-        id: claim
-        uses: actions/cache/save@v4
-        with:
-          path: .oi-claim
-          key: daily-oi-once-v1-${{ needs.route.outputs.oi_day }}
+          path: state/raw/daily-oi/${{ needs.route.outputs.oi_day }}
+          key: oi-result-v2-${{ needs.route.outputs.oi_day }}-${{ github.run_id }}
+          restore-keys: oi-result-v2-${{ needs.route.outputs.oi_day }}-
       - name: Refresh real market snapshot
         env:
-          DAILY_OI_CLAIM: ${{ steps.claim.outcome == 'success' && needs.route.outputs.oi_day || '' }}
+          DAILY_OI_CLAIM: ${{ needs.route.outputs.oi_day }}
           PAPER_PHASE_DIRECTORY: ${{ github.workspace }}/.month-report/official
         run: python momentum_monitor.py --scan
+      - name: Save sampled OI separately from the ledger
+        if: always() && needs.route.outputs.oi_day != ''
+        uses: actions/cache/save@v4
+        with:
+          path: state/raw/daily-oi/${{ needs.route.outputs.oi_day }}
+          key: oi-result-v2-${{ needs.route.outputs.oi_day }}-${{ github.run_id }}
       - name: Verify portfolio continuity and dashboard coverage
         run: |
           if [ -f .month-report/official/active.json ]; then python tools/verify_official.py .month-report/official dist; else python tools/verify_release_snapshot.py built; fi
@@ -208,7 +206,8 @@ jobs:
       - name: Issue separate market, evidence, and account receipt (no account writes)
         env:
           REFRESH_INTENT: ${{ inputs.task }}
-          OI_CHECKPOINT_DAY: ${{ steps.oi.outcome == 'success' && needs.route.outputs.oi_day || '' }}
+          OI_CHECKPOINT_DAY: ${{ needs.route.outputs.oi_day }}
+          OI_CHECKPOINT_SLOT: ${{ needs.route.outputs.oi_slot }}
           EXPECTED_DAY: ${{ needs.route.outputs.day }}
         run: python refresh_control.py receipt dist .month-report "$EXPECTED_DAY"
       - name: Verify the approved main-continuous historical replay remains intact
@@ -220,9 +219,44 @@ jobs:
         with:
           path: dist
 
+  oi-overlay:
+    needs: route
+    if: needs.route.outputs.lane == 'oi' && needs.route.outputs.site == 'yes'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Restore the exact published site
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash tools/restore_verified_pages.sh
+      - uses: actions/cache/restore@v4
+        with:
+          path: state/raw/daily-oi/${{ needs.route.outputs.oi_day }}
+          key: oi-result-v2-${{ needs.route.outputs.oi_day }}-${{ github.run_id }}
+          restore-keys: oi-result-v2-${{ needs.route.outputs.oi_day }}-
+      - name: Only fill missing confirmed OI observations
+        env:
+          DAILY_OI_CLAIM: ${{ needs.route.outputs.oi_day }}
+        run: python3 tools/oi_overlay.py site
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: state/raw/daily-oi/${{ needs.route.outputs.oi_day }}
+          key: oi-result-v2-${{ needs.route.outputs.oi_day }}-${{ github.run_id }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
   deploy:
-    needs: [route, build-and-upload]
-    if: ${{ !cancelled() && needs.build-and-upload.result == 'success' && github.ref == 'refs/heads/main' && inputs.task != 'ledger-preview' }}
+    needs: [route, build-and-upload, oi-overlay]
+    if: ${{ !cancelled() && (needs.build-and-upload.result == 'success' || needs.oi-overlay.result == 'success') && github.ref == 'refs/heads/main' && inputs.task != 'ledger-preview' }}
     runs-on: ubuntu-latest
     outputs:
       quality: ${{ steps.receipt.outputs.quality }}

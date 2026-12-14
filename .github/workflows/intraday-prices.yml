@@ -1,6 +1,11 @@
 name: Intraday prices only
 on:
   workflow_dispatch:
+    inputs:
+      symbols:
+        description: Optional comma-separated missing instruments; blank checks the market
+        required: false
+        type: string
   schedule:
     - cron: "*/15 1-3,5-6,13-18 * * 1-5"
     - cron: "0 7 * * 1-5"
@@ -21,4 +26,5 @@ jobs:
       - name: Update only the independent quote file (never deploy Pages or access accounts)
         env:
           GH_TOKEN: ${{ github.token }}
+          QUOTE_SYMBOLS: ${{ inputs.symbols }}
         run: python3 intraday_prices.py --publish ${{ github.event_name == 'workflow_dispatch' && '--manual' || '' }}

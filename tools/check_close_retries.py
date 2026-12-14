@@ -12,7 +12,7 @@ def classify(now,runs):
     late=[];seen=[]
     for cron in sorted(CLOSE_SLOTS,key=lambda c:tuple(map(int,(c.split()[1],c.split()[0])))):
         minute,hour=map(int,cron.split()[:2]);due=now.replace(hour=hour+8,minute=minute,second=0,microsecond=0)
-        if now<due+timedelta(minutes=30):continue
+        if now<due+timedelta(minutes=14 if cron=='6 7 * * 1-5' else 30):continue
         label=due.strftime('%H:%M')
         candidates=[r for r in runs if r['event']=='schedule' and r['display_title']==f'定时刷新 [{cron}]'
                     and due-timedelta(minutes=1)<=datetime.fromisoformat(r['created_at'])<=now]

@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime,timedelta
 from urllib.request import Request,urlopen
 from refresh_control import BASE,TZ,trading
-from refresh_cadence import quote_window
+from refresh_cadence import quote_window,quote_session
 from allocation_clock import session_next,positive
 from market_universe import fetch_market_breadth
 from momentum_monitor import fetch_sina_minute_bars,daily_four_factor,load_config
@@ -48,26 +48,50 @@ def build(now):
     with urlopen(Request(BASE+'latest.json?price_base='+str(int(now.timestamp())),headers={'Cache-Control':'no-cache'}),timeout=20) as res:
         source=json.load(res)
     cfg=load_config();prev={a['symbol']:a for a in source['assets']}
+    wanted=set(filter(None,os.environ.get('QUOTE_SYMBOLS','').split(',')))
+    if wanted-set(prev):raise ValueError('未知品种')
+    assets=[a for a in cfg['assets'] if not wanted or a['symbol'] in wanted]
+    if quote_window(now):
+        assets=[a for a in assets if quote_session(now,a['symbol']) or now.strftime('%H:%M') in ('15:01','15:02','15:03')]
     def one(a):
         try:return a['symbol'],bar_quote(a,prev[a['symbol']],cfg,now,fetch_sina_minute_bars)
         except (OSError,ValueError,KeyError,TypeError) as e:
             print('::warning::缺少5分钟报价',a['symbol'],str(e)[:140]);return a['symbol'],None
     with ThreadPoolExecutor(max_workers=4) as pool:
-        batch=pool.submit(fetch_market_breadth,now)
-        rows={s:q for s,q in pool.map(one,cfg['assets']) if q}
-        try:breadth=batch.result()
+        batch=None if wanted else pool.submit(fetch_market_breadth,now)
+        rows={s:q for s,q in pool.map(one,assets) if q}
+        try:breadth=batch.result() if batch else None
         except (OSError,ValueError):breadth=None
     if not rows and not (breadth or {}).get('valid'):raise ValueError('源无有效价格，不覆盖上一批')
-    return dict(schema=1,observed_at=now.isoformat(timespec='seconds'),run=os.environ.get('GITHUB_RUN_ID'),
-                base_snapshot=source['generated_at'],rows=rows,breadth=breadth)
+    stale=[]
+    for a in assets:
+        s=a['symbol'];start=quote_session(now,s)
+        if not start or now-start<timedelta(minutes=20):continue
+        ts=rows.get(s,{}).get('bar_time')
+        if not ts or datetime.fromisoformat(ts).replace(tzinfo=TZ)<max(start,now-timedelta(minutes=20)):stale.append(s)
+    if stale:print('::warning::任务已启动，但以下在市品种缺少20分钟内的实际报价：'+','.join(stale))
+    return dict(schema=1,observed_at=now.isoformat(timespec='seconds'),run=os.environ.get('GITHUB_RUN_ID'),checked_symbols=[a['symbol'] for a in assets],
+                stale_active_symbols=stale,base_snapshot=source['generated_at'],rows=rows,breadth=breadth)
+
+def combine(previous,data):
+    rows=dict(previous.get('rows') or {})
+    for s,q in data['rows'].items():
+        if q['bar_time']>=rows.get(s,{}).get('bar_time',''):rows[s]=q
+    # A carried live_daily must never be attached to a different base snapshot.
+    if previous.get('base_snapshot')!=data['base_snapshot']:
+        rows={s:({k:v for k,v in q.items() if k!='live_daily'} if q is not data['rows'].get(s) else q) for s,q in rows.items()}
+    return dict(data,rows=rows,latest_bar=max((q['bar_time'] for q in rows.values()),default=None),
+                breadth=data.get('breadth') or previous.get('breadth'))
 
 def publish(data):
     # Write a single file on the dedicated quote ref using optimistic SHA matching.
     repo=os.environ['GITHUB_REPOSITORY'];path=f'repos/{repo}/contents/quotes.json'
-    query=subprocess.run(['gh','api',path+'?ref='+REF,'--jq','.sha'],capture_output=True,text=True)
-    if query.returncode and 'HTTP 404' not in query.stderr:raise RuntimeError(query.stderr)
+    query=subprocess.run(['gh','api',path+'?ref='+REF],capture_output=True)
+    if query.returncode and b'HTTP 404' not in query.stderr:raise RuntimeError(query.stderr)
+    obj=json.loads(query.stdout) if not query.returncode else {}
+    data=combine(json.loads(base64.b64decode(obj['content'])) if obj else {},data)
     body=dict(branch=REF,message='Refresh observed prices only',content=base64.b64encode(json.dumps(data,ensure_ascii=False,allow_nan=False,separators=(',',':')).encode()).decode())
-    if not query.returncode:body['sha']=query.stdout.strip()
+    if obj:body['sha']=obj['sha']
     subprocess.run(['gh','api','-X','PUT',path,'--input','-','--silent'],input=json.dumps(body).encode(),check=True)
 
 if __name__=='__main__':
