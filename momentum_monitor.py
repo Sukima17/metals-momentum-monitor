@@ -3408,6 +3408,10 @@ def analyze_asset(asset: dict[str, Any], config: dict[str, Any], generated_at: d
             except (KeyError,TypeError,ValueError,ArithmeticError) as exc:
                 result["allocation_close_inputs"] = None
                 result["allocation_input_error"] = str(exc)  # retain dated K for existing plans
+        else:
+            # Research only. The book's for_freeze() cannot consume this field.
+            try:result["research_close_inputs"]=build_close_packet(result,daily,hourly,config)
+            except (KeyError,TypeError,ValueError,ArithmeticError) as exc:result["research_input_error"]=str(exc)
         result["operation_view"] = build_operation_research_view(result)
         return result
     except Exception as exc:

@@ -44,7 +44,8 @@ jobs:
         if: inputs.task == 'refresh-header'
         run: |
           node test_refresh_header.cjs
-          cp dist/{index.html,app.js,price-feed.js,refresh-health.js} site/
+          node test_decision_dates.cjs
+          cp dist/{index.html,app.js,price-feed.js,refresh-health.js,decision-dates.js,overview-ui.js} site/
       - name: Validate research coverage; protect everything outside the two pages
         if: inputs.task != 'refresh-header'
         env:

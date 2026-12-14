@@ -4,7 +4,7 @@ import math
 from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
-from close_packet import for_freeze
+from close_packet import for_freeze,checked_packet
 from momentum_monitor import DIST, STATE_DIR, atomic_json, build_operation_research_view
 def read_script(path):
     text = path.read_text(encoding="utf-8-sig")
@@ -17,6 +17,8 @@ PREFIX = "window.styleModelCloses="
 
 def confirmed_view(a, day, generated):
     packet = for_freeze(a, day)
+    research_only=packet is None and bool(a.get('research_close_inputs'))
+    if research_only:packet=checked_packet(a,day,a['research_close_inputs'])
     if packet:
         model = dict(packet)
         selected = model["strategy_selection"].get("selected")
@@ -25,7 +27,7 @@ def confirmed_view(a, day, generated):
                           if m["key"] == selected["key"] and m.get("signal_asof") == day)
             model["strategy_selection"] = {"selected": {**selected, "latest_target": target}}
         contemporaneous=(generated.date().isoformat()==day and time(15,5)<=generated.time()<time(21))
-        return build_operation_research_view(model), ("15:00 冻结输入" if contemporaneous else "按15:00截止数据事后复算（仅研究，非事前冻结单）")
+        return build_operation_research_view(model), ("15:00 冻结输入" if contemporaneous and not research_only else "按15:00截止数据复算（仅研究，非事前冻结单）")
     live = a.get("live_daily") or {}
     if (generated.date().isoformat() == day and time(15,5) <= generated.time() < time(21)
             and a.get("bar_time") == day+" 15:00:00" and live.get("confirmed_date") == day

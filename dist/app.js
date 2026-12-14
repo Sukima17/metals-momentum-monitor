@@ -84,15 +84,16 @@ function loadOpportunityArchive(){
   }).catch(()=>{}).finally(()=>{archiveRequest=null});
 }
 function renderOpportunities(){
-  const data=state.data,book=data.paper_trading,e=escapeHtml;
+  const data=state.data,book=data.paper_trading,e=escapeHtml,want=DecisionDates.expected(),marked=!!want&&book?.book_day===want;
   const rows=data.assets.map(a=>({a,p:TradeLevels.plan(a,data),own:book?.individual_forced?.accounts?.find(x=>x.asset_id===a.id),combo:book?.positions?.find(x=>x.asset_id===a.id)}));
   if(rows.some(r=>r.own?.carry_unmapped))loadOpportunityArchive();
   const visible=rows.filter(r=>state.opportunityFilter==="all"||state.opportunityFilter===r.p.status);
-  document.querySelector("#opportunityTime").textContent="择优组合实持 "+rows.filter(r=>r.p.status==="held").length+" 个 · 账本 "+(book?.updated_at||"待核");
+  const due=DecisionDates.next(want), plans=(book?.positions||[]).filter(r=>DecisionDates.target(r.frozen_plan,book,want)!==null);
+  document.querySelector("#opportunityTime").textContent="应核 "+(want||"待核")+" · 实际账日 "+(book?.book_day||"待核")+" · "+(marked?"择优组合实持 "+rows.filter(r=>r.p.status==="held").length+" 个":"本日持仓待核")+" · "+(due||"下期")+"："+(plans.length?plans.length+" 个已冻结目标（非成交）":Date.now()>=DecisionDates.cutoff(want)?"未按时冻结，不补单":"尚无可核验冻结目标");
   document.querySelector("#opportunityCount").textContent="显示 "+visible.length+" / "+rows.length+" 个品种";
   const sign=n=>n>0?'多':'空',integer=Number.isInteger,positive=n=>Number.isFinite(n)&&n>0;
   document.querySelector("#opportunityCards").innerHTML=visible.map(({a,p,own,combo})=>{
-    const q=own?.signed_lots,t=own?.frozen_plan?.target_lots,c=combo?.signed_lots,n=combo?.frozen_plan?.target_lots;
+    const q=marked&&own?.confirmed_date===want?own.signed_lots:null,t=integer(q)?DecisionDates.target(own?.frozen_plan,book,want):null,c=marked?combo?.signed_lots:null,n=DecisionDates.target(combo?.frozen_plan,book,want);
     const dir=integer(t)?(!t?'拟空仓':'做'+sign(t))+(t*q<0?' · 拟反手':q===0&&t?' · 待开':''):integer(q)&&q?'持'+sign(q)+' · 未冻结':'下期未冻结';
     let status=p.status==='outside'?'池外':p.status==='unknown'||!integer(c)?'待核':c===0?'空仓':'持'+sign(c);
     if(['held','flat'].includes(p.status)&&integer(n)&&n!==c)status+=' · 拟'+(!n?'平仓':!c?'开'+sign(n):c*n<0?'翻'+sign(n):(Math.abs(n)>Math.abs(c)?'加':'减')+sign(n));

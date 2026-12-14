@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict'), d=require('./dist/decision-dates.js');
+const want=d.expected(new Date('2026-12-14T17:13:00+08:00'));
+assert.equal(want,'2026-12-14');
+assert.equal(d.expected(new Date('2026-12-14T10:13:00+08:00')),'2026-12-11');
+assert.equal(d.expected(new Date('2026-12-13T22:13:00+08:00')),'2026-12-11');
+const a={daily_date:'2026-12-14',daily_candles:[{date:'2026-12-14',close:10}],daily_close:10};
+assert.equal(d.researchOK(a,{date:'2026-12-11',action:'顺势做多'},want),false);
+assert.equal(d.researchOK(a,{date:want,action:'观察偏空'},want),true);
+const f={signal_date:'2026-12-11',execution_date:want,target_lots:3,recorded_at:'2026-12-11T17:00:00+08:00'};
+const book={book_day:want,next_session:'2026-12-15',frozen_at:f.recorded_at,freeze_status:'frozen'};
+assert.equal(d.target(f,book,want),null);
+const ok={...f,signal_date:want,execution_date:'2026-12-15',recorded_at:'2026-12-14T16:01:00+08:00',target_lots:0};
+assert.equal(d.target(ok,{...book,frozen_at:ok.recorded_at},want),0);
+assert.equal(d.target({...ok,recorded_at:'2026-12-14T21:01:00+08:00'},{...book,frozen_at:'2026-12-14T21:01:00+08:00'},want),null);

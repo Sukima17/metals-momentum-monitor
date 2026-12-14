@@ -119,6 +119,7 @@ jobs:
         run: |
           python -m unittest -q test_continuous_official test_close_execution test_refresh_integrity test_research_release test_separate_mark test_refresh_cadence test_dual_forward test_watch_health test_close_clock
           node test_refresh_header.cjs
+          node test_decision_dates.cjs
           node test_paper_periods.cjs
       - name: Require the unchanged delivery-month archive and protect against a lost continuous checkpoint
         run: |
@@ -134,7 +135,8 @@ jobs:
           restore-keys: oi-result-v2-${{ needs.route.outputs.oi_day }}-
       - name: Refresh real market snapshot
         env:
-          DAILY_OI_CLAIM: ${{ needs.route.outputs.oi_day }}
+          # Only the OI-only lane may call the slower OI providers. Reuse verified rows here.
+          DAILY_OI_CLAIM: ''
           PAPER_PHASE_DIRECTORY: ${{ github.workspace }}/.month-report/official
         run: python momentum_monitor.py --scan
       - name: Save sampled OI separately from the ledger
@@ -224,8 +226,8 @@ jobs:
       - name: Issue separate market, evidence, and account receipt (no account writes)
         env:
           REFRESH_INTENT: ${{ inputs.task }}
-          OI_CHECKPOINT_DAY: ${{ needs.route.outputs.oi_day }}
-          OI_CHECKPOINT_SLOT: ${{ needs.route.outputs.oi_slot }}
+          OI_CHECKPOINT_DAY: ''
+          OI_CHECKPOINT_SLOT: ''
           EXPECTED_DAY: ${{ needs.route.outputs.day }}
         run: python refresh_control.py receipt dist .month-report "$EXPECTED_DAY"
       - name: Verify the approved main-continuous historical replay remains intact

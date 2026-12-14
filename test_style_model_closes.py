@@ -10,6 +10,16 @@ VIEW = {"action": "观察偏空", "entry_ready": False, "entry_blocks": {"techni
 
 
 class StyleModelCloses(unittest.TestCase):
+    def test_research_only_close_packet_can_supply_night_review_not_a_frozen_order(self):
+        from close_packet import for_freeze
+        a=dict(self.asset, daily_open=89900, daily_candles=[dict(date=DAY,open=89900,close=90000,low=89800,high=90100)])
+        a['research_close_inputs']=dict(symbol='CU0',asof=DAY,hour_asof=DAY+' 15:00:00',price=90000,signal='neutral',
+            risk_levels={'source_date':DAY},factor_dates={k:DAY for k in ('technical','method','trend','volatility','stops')},
+            strategy_selection={'selected':None},strategy_comparison=[],trend_quality={},volatility_control={},calendar_spread={})
+        self.assertIsNone(for_freeze(a,DAY))
+        view,source=confirmed_view(a,DAY,datetime.fromisoformat(DAY+'T22:50:00+08:00'))
+        self.assertIsNotNone(view)
+        self.assertIn('仅研究',source)
     def setUp(self):
         self.asset = {"id": "copper", "symbol": "CU0", "daily_date": DAY, "daily_close": 90000,
                       "bar_time": DAY+" 15:00:00", "operation_view": VIEW,

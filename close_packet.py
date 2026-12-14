@@ -52,7 +52,9 @@ def build(asset,daily,hourly,config):
                 strategy_selection={'selected':dict(sel) if sel else None},strategy_comparison=method,
                 calendar_spread={}) # non-voting live spread is not close evidence
 def for_freeze(asset,day):
-    pkt=asset.get('allocation_close_inputs') or {}
+    return checked_packet(asset,day,asset.get('allocation_close_inputs') or {})
+
+def checked_packet(asset,day,pkt):
     b=exact_bar(asset,day)
     if (not b or pkt.get('symbol')!=asset['symbol'] or pkt.get('asof')!=day
         or asset.get('daily_date','')[:10]!=day or pkt.get('hour_asof')!=day+' 15:00:00'
