@@ -9,7 +9,7 @@
     const row=(s,entries)=>'<tr><th scope="row">'+esc(s)+'</th>'+entries.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>';
     const metric=(field,fmt)=>acc.map(a=>fmt(a.metrics?.[field]));
     const base=acc.map((a,i)=>a.metrics?num(a.metrics.opening_equity/10000,4):i?'1,000.0000':'待起算');
-    return '<p>主连模拟 · 人民币 · 正式账本收盘 '+esc(x.book_day)+'。'+(act?'同期区间：'+esc(x.common_start)+' 收盘至 '+esc(x.comparison_day)+' 收盘。':'共同起点待确认：最早 '+esc(x.earliest_signal_day)+' 收盘起算；两新盘最早可执行交易日 '+esc(x.earliest_execution_day)+'。尚未生成新盘订单。')+'</p>'+
+    return '<p>主连模拟 · 人民币 · 正式账本收盘 '+esc(x.book_day)+'。'+(act?'同期区间：'+esc(x.common_start)+' 收盘至 '+esc(x.comparison_day)+' 收盘。':'截至本账日未共同起算，首次执行日尚未确定；两盘首次完整按时冻结后，才可在下一交易时段执行。')+'</p>'+
       (err?'<p class="three-warn">新盘待核：'+esc(x.warning)+'。缺失项不按零计算。</p>':'')+
       '<div class="three-scroll"><table><thead><tr><th>账户 / 指标</th>'+names.map(n=>'<th scope="col">'+n+'</th>').join('')+'</tr></thead><tbody>'+
       row('同期起始权益（万元）',base)+row('当前权益（万元）',acc.map(a=>Number.isFinite(a.current_equity)?num(a.current_equity/10000,4):'—'))+

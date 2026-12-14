@@ -5,7 +5,7 @@ on:
       task:
         description: Normal research overlay, or update only the verified dashboard shell
         type: choice
-        options: [research, refresh-header]
+        options: [research, refresh-header, portfolio-details]
         default: research
       day:
         description: Reviewed domestic close in this release (blank = refresh foreign only)
@@ -46,8 +46,21 @@ jobs:
           node test_refresh_header.cjs
           node test_decision_dates.cjs
           cp dist/{index.html,asset.html,data-health.html,app.js,price-feed.js,refresh-health.js,decision-dates.js,overview-ui.js} site/
+      - name: Publish reviewed portfolio details without touching any data files
+        if: inputs.task == 'portfolio-details'
+        run: |
+          set -euo pipefail
+          node test_book_inspector.cjs
+          node test_plan_change.cjs
+          files=(index.html app.js allocation-review.js book-inspector.css book-inspector.js selective-forward.js)
+          cd site
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/portfolio-baseline.sha256"
+          cd ..
+          for f in "${files[@]}"; do cp "dist/$f" "site/$f"; done
+          awk '$2 !~ /^\.\/(index\.html|app\.js|allocation-review\.js|book-inspector\.css|book-inspector\.js|selective-forward\.js)$/' "$RUNNER_TEMP/portfolio-baseline.sha256" > "$RUNNER_TEMP/portfolio-protected.sha256"
+          (cd site && sha256sum --quiet -c "$RUNNER_TEMP/portfolio-protected.sha256")
       - name: Validate research coverage; protect everything outside the two pages
-        if: inputs.task != 'refresh-header'
+        if: inputs.task != 'refresh-header' && inputs.task != 'portfolio-details'
         env:
           DAY: ${{ inputs.day }}
         run: |

@@ -51,7 +51,7 @@ const BookInspector=(()=>{
     }
     return {start,end,rows};
   }
-  let selected='allocation',h,m,problem='正在读取正式回执与完整账本…',onOriginal,request=0,lastToken='',lastH,cache;
+  let selected='allocation',h,m,problem='正在读取正式回执与完整账本…',renderAccount,request=0,lastToken='',lastH,cache;
   const selection=new Map();
   function archive(p){
     const key=[p.book_day,p.updated_at,p.frozen_at,p.history_count].join('|');
@@ -104,13 +104,17 @@ const BookInspector=(()=>{
     if(!m){el.textContent=problem;return}
     el.innerHTML=keys.map((k,i)=>{
       const a=receipt(m,k),pos=a.positions,unknown=!book(h,k)&&!waiting(k);
-      const old=k===keys[0]?h.strategies?.[0]:null;
+      const old=k===keys[0]?h.strategies?.[0]:null,b=book(h,k);
+      const sum=field=>waiting(k)?0:b?.positions?.length===h.scope.length&&b.positions.every(r=>Number.isFinite(r[field]))?b.positions.reduce((v,r)=>v+r[field],0):null;
+      const margin=sum('margin_usage_pct'),expo=sum('notional_exposure_pct'),used=sum('margin_occupied_cny');
+      const cash=Number.isFinite(a.current_equity)&&Number.isFinite(used)?a.current_equity-used:null;
       return '<button type="button" class="bi-card" data-book="'+k+'" aria-pressed="'+(k===selected)+'"><b>'+names[i]+'</b><strong>¥'+num(a.current_equity)+'</strong><span>'+esc(rules[i])+'</span><span>'+
         esc(unknown?'持仓待核':waiting(k)?'开户空仓 · 尚未盯市':pos.length+' 个实持 · '+pos.filter(r=>r.lots>0).length+' 多 / '+pos.filter(r=>r.lots<0).length+' 空')+'</span><small>'+
-        esc(old?'历史收益 '+pct(m.legacy_return_pct)+' · 保证金 '+num(old.gross_margin_usage_pct,1)+'%':a.plans.length?a.plans.length+' 个已冻结目标':'尚无冻结目标')+'</small>'+
-        (old?'<small>名义敞口 '+num(old.gross_exposure_pct,1)+'% · 可用资金 ¥'+num(old.cash_buffer_cny,0)+'</small>':'')+'</button>';
+        esc((old?'历史收益 '+pct(m.legacy_return_pct):a.metrics?'起算以来 '+pct(a.metrics.return_pct):'收益未起算')+' · 保证金 '+pct(old?.gross_margin_usage_pct??margin))+'</small>'+
+        '<small>名义敞口 '+pct(old?.gross_exposure_pct??expo)+' · 可用资金 ¥'+num(old?.cash_buffer_cny??cash,0)+'</small><small>'+
+        esc(a.plans.length?a.plans.length+' 个冻结目标（非成交）':'无已核实冻结目标')+'</small></button>';
     }).join('');
-    el.querySelectorAll('button').forEach(b=>b.onclick=()=>{choose(b.dataset.book);if(selected===keys[0])onOriginal()});
+    el.querySelectorAll('button').forEach(b=>b.onclick=()=>{choose(b.dataset.book)});
   }
   function frozenWhy(k,r){
     const f=r?.frozen_plan;if(!f||!Number.isInteger(f.target_lots))return '目标未冻结';
@@ -146,21 +150,35 @@ const BookInspector=(()=>{
     if(bs?.length!==1||!(bs[0].open>0))return '未取得当日主连开盘价';
     return bs[0].open===r.price?'与当日主连开盘一致':'与当日主连开盘 '+num(bs[0].open)+' 不符（保留原账）';
   }
-  function child(k){
-    const body=byId('biChildCurrent'),b=book(h,k),sc=h?.scope||[],fresh=waiting(k),rows=b?.positions||[];
-    if(!h||(!b&&!fresh)){body.textContent=problem||'此账户持仓与冻结回执待核。';return}
-    const ordered=sc.map(s=>({s,r:rows.find(r=>r.symbol===s.symbol)}));
-    body.innerHTML='<h3>'+names[keys.indexOf(k)]+' · 候选品种当前配置（含空仓）</h3>'+
-      note(fresh?'开户资金 1,000 万元，13 个品种均为空仓。这是开户状态，不是历史成交。':'确认收盘 '+b.book_day+'；以下只列该账户实际持仓。')+
-      table(['品种','已成交持仓','保证金占权益','持仓浮盈亏（元）','开仓价','收盘止损线'],ordered.map(({s,r})=>[s.name,lots(fresh?0:r?.signed_lots),fresh?'0.0%':Number.isFinite(r?.margin_usage_pct)?num(r.margin_usage_pct,1)+'%':'—',r?.signed_lots?num(r.unrealized_cny):'—',r?.signed_lots?num(r.entry_price):'—',r?.signed_lots?num(r.stop_price):'—']))+
-      '<h3 id="biChildPlans">当前持仓与下期调仓</h3>'+
-      (!rows.some(r=>r.frozen_plan)?note(fresh?'尚未冻结目标。最早 '+m.earliest_signal_day+' 收盘冻结，最早 '+m.earliest_execution_day+' 执行；不补历史成交。':'未见冻结目标，不等于计划清仓。'):
-      note(freezeStamp(b))+table(['品种','实际持仓 → 冻结目标','计划动作','冻结依据'],ordered.map(({s,r})=>{
-        const f=r?.frozen_plan,delta=f?Math.abs(f.target_lots-r.signed_lots):0;return [s.name,lots(r?.signed_lots)+' → '+(f?lots(f.target_lots):'未冻结'),f?action(r.signed_lots,f.target_lots)+(delta?' '+delta+' 手':''):'—',frozenWhy(k,r)];
-      })));
+  // Only the candidate universe is shared. All position, plan, sizing and history fields belong to this wallet.
+  function accountView(k,h,m){
+    const b=book(h,k),a=receipt(m,k),start=!b&&k!==keys[0]&&m.status==='awaiting_common_close';
+    const review=(!b&&!start)||(k!==keys[0]&&m.status==='review');
+    const stamp=b?.frozen_at||null,dt=b?.book_day||m.book_day;
+    const state=review?'review':start?'opening':'active';
+    const view={...b,key:k,accountName:names[keys.indexOf(k)],viewState:state,scope:h.scope,
+      freeze_status:review?'review':b?.freeze_status||(stamp?'frozen':'no_frozen_target'),
+      frozen_at:stamp,book_day:dt,next_session:b?.next_session||DecisionDates.next(dt),
+      initial_cash:a.principal,accountEquity:a.current_equity,
+      position_changes:b?.position_changes||[],recent_changes:b?.position_changes||[],history_count:b?.history_count||0,
+      daily_history:b?.daily_history||[],accountRule:rules[keys.indexOf(k)]};
+    const late=h.book_day===dt&&h.freeze_status==='no_frozen_target'&&Date.parse(h.mark_recorded_at)>=DecisionDates.cutoff(dt);
+    view.planNote=review?'账户回执待核，不推算手数或预算。':start?'两新盘未共同起算：需同日原盘按时冻结，并且两套方法均取得完整同日凭据。'+(late?'本日盯市已过冻结窗口。':'')+'开户空仓，不补历史交易。':
+      late?'本日盯市已过冻结窗口；下一交易时段沿用原仓，不发调仓指令。':
+      stamp?'本品种缺可核验的同日冻结单，不使用试算数。':'未见按时冻结的目标；下一交易时段无可执行调仓。';
+    const by=new Map((b?.positions||[]).map(x=>[x.symbol,x]));
+    view.positions=h.scope.flatMap(s=>{
+      let r=by.get(s.symbol);if(!r&&!start)return [];
+      r=r||{symbol:s.symbol,asset:s.name,asset_id:s.id,signed_lots:0,lots:0,side:0,margin_usage_pct:0,margin_occupied_cny:0,notional_cny:0};
+      const f=r.frozen_plan,n=review?null:DecisionDates.target(f,view,dt),ok=Number.isInteger(n);
+      return [{...r,planUnverified:Boolean(f&&!ok),frozen_plan:ok?f:null,next_target_lots:ok?n:null,next_signal_date:ok?f.signal_date:null,
+        next_budget_pct:ok&&Number.isFinite(f.target_weight)?Math.abs(f.target_weight)*100:null,
+        next_action_reason:ok?f.reason:null,next_sizing_basis:ok?f.sizing_basis:null,stop_exit_scheduled:ok&&r.stop_exit_scheduled===true}];
+    });
+    return view;
   }
   function dayPanel(k){
-    const el=byId(k===keys[0]?'biOriginalDay':'biChildDay'),b=book(h,k);
+    const el=byId('biOriginalDay'),b=book(h,k);
     el.innerHTML='';
     if(!b){el.innerHTML+=note(waiting(k)?'尚无首个盯市日，没有成交记录。':problem||'本账户账本待核。');return}
     const dates=b.daily_history.map(r=>r.date).filter(day).sort().reverse();
@@ -183,14 +201,16 @@ const BookInspector=(()=>{
     byId('individualPaperPanel').hidden=!solo;byId('paperReturns').hidden=!solo;
     // The legacy freshness strip only covers the incumbent and the 20 individual accounts.
     byId('paperFreshness').hidden=!solo&&!orig;
-    byId('bookStrip').hidden=solo;byId('allocationPaperPanel').hidden=!orig;byId('biChildPanel').hidden=solo||orig;
-    if(!solo){cards();if(!orig)child(k);dayPanel(k)}
+    byId('bookStrip').hidden=solo;const panel=byId('allocationPaperPanel');panel.hidden=solo||!h||!m;
+    if(!solo){cards();if(h&&m){const view=accountView(k,h,m);panel.dataset.account=k;renderAccount(view);dayPanel(k);
+      byId('paperTime').textContent=view.accountName+' · '+(view.viewState==='opening'?'开户待共同起算':view.viewState==='review'?'账期或冻结回执待核':'正式盯市 '+view.book_day);
+    }}else if(h){byId('paperTime').textContent='逐品种进攻盘 · 账本确认日 '+h.book_day}
   }
-  function bind(p,orig){
-    onOriginal=orig;
-    document.querySelectorAll('.paper-tab').forEach(b=>b.onclick=()=>{choose(b.dataset.paperTab);if(selected===keys[0])onOriginal()});
+  function bind(p,render){
+    renderAccount=render;
+    document.querySelectorAll('.paper-tab').forEach(b=>b.onclick=()=>{choose(b.dataset.paperTab)});
     document.querySelectorAll('[data-book-jump]').forEach(b=>b.onclick=()=>{
-      const id=(selected===keys[0]?['biOriginalConfig','arWeightTime','biOriginalDay']:['biChildCurrent','biChildPlans','biChildDay'])[Number(b.dataset.bookJump)];
+      const id=['biOriginalConfig','arWeightTime','biOriginalDay'][Number(b.dataset.bookJump)];
       const target=byId(id);if(target?.parentElement.tagName==='DETAILS')target.parentElement.open=true;target?.scrollIntoView({block:'start'});
     });
     ['biPeriod','biFrom','biTo'].forEach(id=>byId(id).onchange=period);
@@ -204,6 +224,6 @@ const BookInspector=(()=>{
       h=hist;m=manifest;problem='';choose(selected);period();
     }).catch(()=>{if(seq===request){h=m=null;cache=null;problem='回执与账本不全或非同一版本，请重新读取快照。';choose(selected);period()}});
   }
-  return {bind,archive,daily,compare,validPair,keys,action,frozenWhy,freezeStamp,auditPrice};
+  return {bind,accountView,archive,daily,compare,validPair,keys,action,frozenWhy,freezeStamp,auditPrice};
 })();
 if(typeof module!=='undefined')module.exports=BookInspector;

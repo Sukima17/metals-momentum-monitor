@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="trade-chart.css?v=compact-open-1">
   <link rel="stylesheet" href="allocation-review.css?v=plan-compare-1">
   <link rel="stylesheet" href="selective-forward.css?v=1">
-  <link rel="stylesheet" href="book-inspector.css?v=1">
+  <link rel="stylesheet" href="book-inspector.css?v=account-detail2">
   <script>
     function openStyleBookmark() {
       if (location.hash === '#styleMaps') location.replace('style-switching.html' + location.search);
@@ -158,14 +158,14 @@
         <div class="table-scroll"><table class="position-table allocation-position-table"><thead><tr><th>品种</th><th>当前 / 下期操作</th><th>当前手数</th><th>止损状态</th><th>止损日期</th><th>持仓浮盈亏</th><th>归因历史盈亏</th><th>保证金占用</th><th>名义敞口</th><th>波动 / 趋势</th><th>入场 / 最新</th><th>操作依据</th></tr></thead><tbody id="paperPositionRows"></tbody></table></div>
         <section id="allocationReview" class="ar-panel" aria-labelledby="allocationReviewTitle">
           <h3 id="allocationReviewTitle">组合交易逻辑与持仓复盘</h3>
-          <p class="ar-intro">组合选方向看三票，配手数看保证金预算。加仓没有预设突破价：确认日生成目标，下期按开盘参考价模拟成交；止损线不是保证成交价。</p>
+          <p class="ar-intro"><b id="arAccountRule"></b> 配手数看保证金预算。加仓没有预设突破价：确认日生成目标，下期按开盘参考价模拟成交；止损线不是保证成交价。</p>
           <details class="ar-rules"><summary>选品种、定手数、加仓和止损的具体规则</summary>
-            <p><b>方向：</b>适配方法、综合技术、20日风险调整趋势中至少两票同向才可入选。三票同向系数 1.00；两票同向、另一票中性为 0.80；另一票反向为 0.55。这是配置系数，不是胜率。与操作总结的开仓条件不同。</p>
+            <p id="arDirectionRule"></p>
             <p><b>配置：</b>评分按一致程度、趋势强度、短期噪音、波动缩放及20日波动率共同计算，仅在方向确定后择优，最多6个。总保证金预算45%、单品种不超过12%、净多空预算差与单板块预算均限制在30%；离散取整及限制会留下现金，行情变化也会令实际占用偏离预算。</p>
             <p><b>手数：</b>目标手数 = 向下取整（组合权益 × 该品种预算比例 ÷ 每手保证金），每手保证金 = 定仓参考价 × 乘数 × 模拟保证金率。同向目标绝对手数高于原持仓才加仓，少于则减仓；收盘信号不等于已成交。</p>
             <p><b>退出：</b>多头候选线为确认收盘价 − 2×ATR14，空头为收盘价 + 2×ATR14。持仓中多头线只升、空头线只降。盘中触线仅预警；收盘确认越线才安排下期开盘退出，跳空可能越过止损线。手续费每侧万1.2，另计每侧1跳滑点成本。</p>
           </details>
-          <h4>当前持仓与下期调仓</h4><p class="ar-note" id="arWeightTime"></p><p class="ar-note">当前权重按盯市保证金 ÷ 当前权益；下期权重按冻结目标保证金 ÷ 定仓时权益。两者均取正，方向由手数标明。下期不是已成交持仓。</p>
+          <h4>当前持仓与下期调仓</h4><p class="ar-note"><b>预算规则（不是已下单金额）：</b>最多 6 个品种，总保证金预算 45%，单品种不超过 12%，净方向和单板块各不超过 30%。预算比例 × 定仓权益 ÷ 每手保证金，向下取整；只有按时冻结的手数才可执行。</p><p class="ar-note" id="arWeightTime"></p><p class="ar-note">当前权重按盯市保证金 ÷ 当前权益；下期权重按冻结目标保证金 ÷ 定仓时权益。两者均取正，方向由手数标明。下期不是已成交持仓。</p>
           <div class="table-scroll ar-compare"><table class="ar-weights"><thead><tr><th scope="col">品种</th><th scope="col">当前持仓 · 权重</th><th scope="col">下期目标 · 权重</th><th scope="col">计划操作与依据</th></tr></thead><tbody id="arWeights"></tbody></table></div>
           <details class="ar-rules"><summary>按日期查成交与收盘实持</summary><div id="biOriginalDay"></div></details>
           <div class="ar-select"><label>复盘品种 <select id="arSymbol"></select></label><span id="arArchiveStatus" role="status"></span><button type="button" id="arRetry" hidden>重读账本</button></div>
@@ -183,7 +183,6 @@
         <div id="paperChangeLog" class="change-log"></div><p id="paperNote" class="panel-note"></p>
         <details class="ar-rules"><summary>组合移仓记录</summary><div id="portfolioRollLog"></div></details>
       </div>
-      <div id="biChildPanel" class="paper-tab-panel" hidden><div id="biChildCurrent"></div><details class="ar-rules"><summary>按日期查成交与收盘实持</summary><div id="biChildDay"></div></details></div>
     </section>
 
     <section class="panel market-panel" id="market">
@@ -199,7 +198,7 @@
   </main>
   <div id="toast" class="toast" role="status"></div>
   <script src="research-links.js?v=1"></script>
-  <script src="allocation-review.js?v=freeze-audit1"></script>
+  <script src="allocation-review.js?v=account-detail2"></script>
   <script src="decision-dates.js?v=2"></script>
   <script src="refresh-health.js?v=3"></script>
   <script src="price-feed.js?v=4"></script>
@@ -209,8 +208,8 @@
   <script src="reader-scroll.js?v=overview1"></script>
   <script src="paper-health.js?v=target-coverage1"></script>
   <script src="paper-returns.js?v=1"></script>
-  <script src="selective-forward.js?v=details1"></script>
-  <script src="book-inspector.js?v=freeze-audit1"></script>
-  <script src="app.js?v=confirmed-day4"></script>
+  <script src="selective-forward.js?v=account-detail2"></script>
+  <script src="book-inspector.js?v=account-detail2"></script>
+  <script src="app.js?v=account-detail2"></script>
 </body>
 </html>

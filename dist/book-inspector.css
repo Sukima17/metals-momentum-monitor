@@ -1,4 +1,12 @@
 #paper [hidden]{display:none!important}
+#arWeights .bi-basis{display:block;margin-top:.32rem;color:#30526b;line-height:1.5}
+@media(max-width:680px){
+  #allocationReview .ar-compare table.ar-weights{min-width:0;width:100%}
+  #allocationReview .ar-weights thead{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+  #arWeights{display:block}#arWeights tr{display:grid;grid-template-columns:1fr 1fr;margin:.5rem 0;border:1px solid #cde2f3;border-radius:8px}
+  #arWeights th,#arWeights .ar-change{grid-column:1/-1}#arWeights td,#arWeights th{white-space:normal;min-width:0;text-align:left}
+  #arWeights .ar-pair-cell::before{display:block;font-size:.78rem;color:#426788;content:'当前持仓'}#arWeights .ar-pair-cell:nth-child(3)::before{content:'下期目标'}
+}
 .bi-tabs,.bi-controls{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 .bi-controls{margin:.65rem 0}.bi-controls input,.bi-controls select,#biOriginalDay select,#biChildDay select{max-width:100%;font:inherit;color:#183f5e;border:1px solid #b3d4ed;border-radius:.45rem;background:#fff;padding:.32rem .45rem}
 .bi-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem;margin:.7rem 0 1rem}

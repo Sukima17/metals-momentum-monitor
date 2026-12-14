@@ -1,5 +1,5 @@
 const allocationReview=(function createAllocationReview(){
-  let version="",archive=null,error="",selected="",request=0,openingLink=true;
+  let archive=null,error="",selected="";
   const el=id=>document.getElementById(id);
   const number=n=>typeof n==="number"&&Number.isFinite(n);
   const n=(v,d=2)=>number(v)?fmt(v,d):"未记录";
@@ -105,17 +105,34 @@ const allocationReview=(function createAllocationReview(){
     else if(!evidence.length)evidence.push("仅能确认目标变化，未识别出单一原因");
     return out(action,headline,evidence.join("；")+"。");
   }
+  function visibleBasis(p,r){
+    const f=r.frozen_plan,prev=r.executed_plan;
+    const historic=prev&&number(r.signed_lots)&&prev.target_lots===r.signed_lots&&prev.signal_date<prev.execution_date&&prev.execution_date<=p.book_day;
+    if(!f){
+      const current=historic?'现仓上次定仓（'+prev.signal_date+' 信号 → '+prev.execution_date+' 执行）：'+(prev.reason||'原因未留存').replaceAll('置信度','配置系数')+'。'+budgetText(prev.sizing_basis):
+        p.viewState==='opening'?'尚无首次定仓。':'现仓历史定仓依据未留全，不按今天行情倒推。';
+      if(r.planUnverified)return {action:'冻结单待核',reason:'记录未通过同日、执行日或冻结时间核验，不采信试算手数。',budget:'下期预算待核。'+current};
+      return {action:p.viewState==='review'?'待核':p.viewState==='opening'?'尚未起算':'无调仓指令',
+        reason:p.viewState==='opening'?'开户空仓；尚无首次冻结单。':p.planNote,budget:'下期预算未冻结。'+current};
+    }
+    const why=planChange(p,r,state.data.assets.find(a=>a.symbol===r.symbol));
+    const explanation=BookInspector.frozenWhy(p.key,r);
+    const extra=p.key==='allocation'&&why.detail&&!r.stop_exit_scheduled?why.detail:(f.reason||'');
+    return {action:why.label,reason:explanation+(extra&&extra!==explanation?'；'+extra:''),
+      budget:f.sizing_basis?budgetText(f.sizing_basis):f.target_lots===0?'冻结目标 0 手，不占目标保证金。':'该次预算明细未留存，不推算。'};
+  }
   function renderWeights(p){
     const map=new Map(p.positions.map(r=>[r.symbol,r]));
-    el("arWeightTime").textContent=BookInspector.freezeStamp(p)+` 当前合计保证金占权益 ${pc(p.strategies?.[0]?.gross_margin_usage_pct)}。`;
+    const totals=p.positions.map(r=>r.margin_usage_pct),gross=p.positions.length===p.scope.length&&totals.every(number)?pc(totals.reduce((a,b)=>a+b,0)):'待核';
+    el("arWeightTime").textContent=(p.positions.some(r=>r.frozen_plan)?BookInspector.freezeStamp(p):p.planNote)+' 目标交易日：'+(p.next_session||'待核')+'。当前保证金占权益 '+gross+'。';
     el("arWeights").innerHTML=p.scope.map(s=>{
       const r=map.get(s.symbol);
-      if(!r)return `<tr><th scope="row">${ResearchLinks.link(s,s.name,state.data.assets)}</th><td colspan="3">行情或持仓记录缺失</td></tr>`;
-      const why=planChange(p,r,state.data.assets.find(a=>a.symbol===r.symbol));
-      const pair=(period,qty,w)=>`<td class="ar-pair-cell"><small class="ar-period">${period}</small><strong class="${qty>0?"up":qty<0?"down":""}">${lots(qty)}</strong> <span>${pc(w)}</span></td>`;
-      return `<tr data-symbol="${text(s.symbol)}"><th scope="row">${ResearchLinks.link(s,s.name,state.data.assets)}<small>${text(s.symbol)}</small></th>
-        ${pair("当前",r.signed_lots,r.margin_usage_pct)}${pair("下期",why.label==="待核"?null:r.next_target_lots,why.label==="待核"?null:r.next_budget_pct)}
-        <td class="ar-change ${why.tone==="stop"?"ar-stop":""}"><b>${text(why.label)}</b> <strong>${text(BookInspector.frozenWhy('allocation',r))}</strong>${why.detail||why.headline?`<details><summary>定仓与预算依据</summary><small>${text(why.headline)} · ${text(why.detail||'无更多记录')}</small></details>`:""}</td></tr>`;
+      if(!r)return '<tr data-symbol="'+text(s.symbol)+'"><th>'+text(s.name)+'</th><td>待核</td><td>目标待核</td><td>没有该品种的已核实记录；不推算预算。</td></tr>';
+      const b=visibleBasis(p,r),f=r.frozen_plan;
+      return '<tr data-symbol="'+text(s.symbol)+'"><th scope="row">'+ResearchLinks.link(s,s.name,state.data.assets)+'<small>'+text(s.symbol)+'</small></th>'+
+        '<td class="ar-pair-cell"><strong>'+text(lots(r.signed_lots))+'</strong><small>保证金 '+pc(r.margin_usage_pct)+'</small></td>'+
+        '<td class="ar-pair-cell"><strong>'+(f?text(lots(f.target_lots)):r.planUnverified||p.viewState==='review'?'待核':'未冻结')+'</strong><small>'+(f?'目标权重 '+pc(r.next_budget_pct):'无可执行手数')+'</small></td>'+
+        '<td class="ar-change"><b>'+text(b.action)+'</b> '+text(b.reason)+'<small class="bi-basis"><strong>定仓与预算依据：</strong>'+text(b.budget)+'</small></td></tr>';
     }).join("");
   }
   function chart(events){
@@ -141,8 +158,9 @@ const allocationReview=(function createAllocationReview(){
     function inspect(e){const rect=svg.getBoundingClientRect();show(Math.round((((e.clientX-rect.left)/rect.width)*400-29)/361*(pts.length-1)))}
     svg.onpointermove=inspect;svg.onpointerdown=inspect;svg.onkeydown=e=>{if(["ArrowLeft","ArrowRight","Home","End"].includes(e.key)){e.preventDefault();show(e.key==="Home"?0:e.key==="End"?pts.length-1:index+(e.key==="ArrowLeft"?-1:1))}};show(index);
   }
-  function renderPlan(r){
+  function renderPlan(r,p){
     if(!r){el("arPlan").textContent="当期无该品种持仓快照。";return}
+    if(!r.frozen_plan){const b=visibleBasis(p,r);el("arPlan").innerHTML='<p><b>现仓 '+text(lots(r.signed_lots))+' ｜ '+(r.planUnverified||p.viewState==='review'?'下期待核':'下期未冻结')+'</b></p><p>'+text(b.reason)+'</p><p>'+text(b.budget)+'</p><p>有效止损：'+(r.side?n(r.stop_price):'空仓，无持仓止损')+'</p>';return}
     el("arPlan").innerHTML=`<p><b>现仓 ${lots(r.signed_lots)} → 下期 ${lots(r.next_target_lots)}</b> · 信号日 ${text(r.next_signal_date)}</p>
       <p>盯市价 ${n(r.current_price)} · ${text(r.bar_time)}；当前保证金占组合权益 ${pc(r.margin_usage_pct)}。</p>
       <p>${text(r.next_action_reason||"下期原因未留存")}。${r.next_target_lots!==r.signed_lots?"计划成交价：待下次执行，不是当前报价。":"目标不变，无待成交差额。"}</p>
@@ -158,13 +176,13 @@ const allocationReview=(function createAllocationReview(){
     const comparison=prev&&cur?`与上期已执行方案对照：预算占权益 ${pc(prev.budget_pct)} → ${pc(cur.budget_pct)}；每手保证金 ${money(prev.margin_per_lot)} → ${money(cur.margin_per_lot)}；组合权益 ${money(prev.equity)} → ${money(cur.equity)}。`:"";
     const priorText=prior&&number(prior.risk_adjusted_trend)&&number(r.risk_adjusted_trend)?`与上一笔成交所存信号相比：风险调整趋势 ${n(prior.risk_adjusted_trend)} → ${n(r.risk_adjusted_trend)}，噪音比 ${n(prior.noise_ratio)} → ${n(r.noise_ratio)}。这是两次观测，不是单因素归因。`:"";
     return `<details class="ar-event"><summary>${text(fillDate(r))}${r.execution_date?" 执行":" 记账"} · ${kind} · ${lots(from(r))} → ${lots(to(r))} · ${priceBasis} ${n(r.price)}</summary>
-      <p><b>信号日 ${text(r.signal_date)}：</b>${text(r.allocation_reason||"原始原因未留存")}。${text(voteText(r.strategy_votes))}；风险调整趋势 ${n(r.risk_adjusted_trend)}，噪音比 ${n(r.noise_ratio)}。</p>
+      <p><b>信号日 ${text(r.signal_date)}：</b>${text(r.allocation_reason||"原始原因未留存")}。${text(r.strategy_votes?.model?(r.strategy_votes.label||"该盘方法依据未留存"):voteText(r.strategy_votes))}；风险调整趋势 ${n(r.risk_adjusted_trend)}，噪音比 ${n(r.noise_ratio)}。</p>
       <p>${kind==="加仓"?`原仓 ${Math.abs(from(r))} 手，增加到 ${Math.abs(to(r))} 手，同向补 ${Math.abs(to(r))-Math.abs(from(r))} 手。`:""}账本目标权重 ${pc(r.target_weight_pct)}（带方向，按当时版本）。${kind==="止损退出"?"止损指令优先，退出手数不由常规定仓评分决定。":text(budgetText(r.sizing_basis))} ${kind==="止损退出"?"":text(comparison||priorText)}</p>
       <p>开盘核价：${text(BookInspector.auditPrice(r,state.data.assets))}。</p><p>成交前止损线 ${n(r.stop_before_fill)}；成交后止损线 ${after}。${trigger?`触发日 ${text(trigger.date)}，确认收盘 ${n(trigger.confirmed_close)} ${trigger.side>0?"≤":"≥"} 止损线 ${n(trigger.stop_price)}，退出记账价 ${n(r.price)}。`:""}</p></details>`;
   }
   function show(p){
     const symbol=el("arSymbol").value, r=p.positions.find(x=>x.symbol===symbol);selected=symbol;
-    renderPlan(r);
+    renderPlan(r,p);
     if(r){const total=p.strategies?.[0]?.margin_occupied_cny;const note=document.createElement("p");note.className="ar-note";note.textContent="占组合已用保证金的份额："+(number(total)&&total>0&&number(r.margin_occupied_cny)?pc(r.margin_occupied_cny/total*100):"—")+"（与占权益权重不同）。";el("arPlan").append(note)}
     const trades=(archive?.position_changes||p.recent_changes||[]).filter(t=>t.symbol===symbol).slice().sort((a,b)=>String(a.time).localeCompare(String(b.time)));
     const stops=(archive?.stop_events||p.stop_events||[]).filter(s=>s.symbol===symbol);
@@ -182,26 +200,19 @@ const allocationReview=(function createAllocationReview(){
     el("arArchiveStatus").textContent=archive?`完整留存账本 · ${archive.position_changes.length} 笔组合交易`:(error?"完整账本暂不可用":"正在读取完整账本")+" · 暂列最近 "+(p.recent_changes||[]).length+" 笔组合交易";
     el("arRetry").hidden=!error;
   }
-  async function load(p){
-    const id=++request;archive=null;error="";version=p.updated_at;show(p);
-    try{
-      const d=await BookInspector.archive(p);
-      if(id!==request)return;archive=d;
-    }catch(ex){if(id!==request)return;error=String(ex)}
-    show(p);
-  }
   function render(p){
     if(!p?.scope||!p.positions)return;
+    archive=p;error=''; // already validated by BookInspector; no second fetch or original-account fallback
     p={...p,scope:inAssetOrder(p.scope),positions:inAssetOrder(p.positions)};
+    el('arAccountRule').textContent=p.accountName+'：'+p.accountRule+'。';
+    el('arDirectionRule').textContent=p.key==='allocation'?'方向：适配、技术、风险趋势至少两票同向。三票同向系数 1.00；两票同向而另一票中性为 0.80、反向为 0.55。配置系数不是胜率。':
+      p.key==='overview_method_v1'?'方向：操作总览通过门槛的适配方法；不把风险调整趋势再当适配方法。':'方向：四个方法至少三票同向才给方向，否则中性。';
     renderWeights(p);const select=el("arSymbol");
-    select.innerHTML=p.scope.map(s=>`<option value="${text(s.symbol)}">${text(s.name)} · ${text(s.symbol)}</option>`).join("");
+    select.innerHTML=p.scope.map(s=>'<option value="'+text(s.symbol)+'">'+text(s.name)+' · '+text(s.symbol)+'</option>').join('');
     if(p.scope.some(s=>s.symbol===selected))select.value=selected;
-    select.onchange=()=>show(p);el("arKind").onchange=()=>show(p);el("arRetry").onclick=()=>load(p);
-    if(version!==p.updated_at)load(p);else show(p);
+    select.onchange=()=>show(p);el("arKind").onchange=()=>show(p);el("arRetry").hidden=true;show(p);
+    if(p.viewState==='review')el('arArchiveStatus').textContent='此盘回执待核；不推算成交或历史。';
+    if(p.viewState==='opening')el('arArchiveStatus').textContent='开户空仓，尚无本盘成交或每日盯市。';
   }
-  function sync(p){
-    if(openingLink){openingLink=false;if(location.hash==="#allocationReview"){document.querySelector('[data-paper-tab="allocation"]').click();el("allocationReview").scrollIntoView();return}}
-    if(!el("allocationPaperPanel").hidden)render(p);
-  }
-  return {render,sync,planChange};
+  return {render,planChange};
 })();

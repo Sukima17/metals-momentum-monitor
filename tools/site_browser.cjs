@@ -23,6 +23,7 @@ const cfg=require('../config.json'),base=process.env.AUDIT_URL||'https://sukima1
     if(actual?.status!=='missing')await p.waitForFunction(s=>document.querySelector('#assetAsOf')?.innerText.includes(s),actual.daily_date);
    }else if(path.startsWith('index.html')){
     await p.waitForFunction(n=>document.querySelectorAll('#operationRows [data-asset]').length>=n&&document.querySelector('#opportunityCards')?.children.length>=n,cfg.assets.length);
+    if(path.includes('mobile')){const [h,v]=await Promise.all([get('paper-history.json'),get('selective-forward.json')]);await require('./site_book_tabs.cjs').checkTabs(p,h,v);}
    }else if(path==='data-health.html'){
     await p.waitForFunction(n=>document.querySelectorAll('#rows tr').length===n,Object.keys(r.modules).length);
    }else{

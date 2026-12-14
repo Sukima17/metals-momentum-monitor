@@ -17,3 +17,34 @@ const bars=[{symbol:'CU0',daily_candles:[{date:dt,open:100}]}],t={symbol:'CU0',t
 assert.match(auditPrice(t,bars),/不符/);assert.match(auditPrice({...t,price:100},bars),/一致/);
 assert.match(auditPrice({...t,execution_date:null},bars),/未留执行日/);assert.match(auditPrice(t,[]),/未取得/);
 console.log('Frozen rationale and price provenance verified.');
+
+// The three panels must not read a sibling's positions or promote a trial into a plan.
+global.DecisionDates=require('./dist/decision-dates.js');
+const {accountView}=require('./dist/book-inspector.js');
+const stamp='2026-12-11T17:46:59+08:00',due='2026-12-14',sym='CU0';
+const receipt={current_equity:10000000,principal:10000000,positions:[],plans:[]};
+const manifest={book_day:dt,status:'active',accounts:{original:receipt,[keys[1]]:receipt,[keys[2]]:receipt}};
+function wallet(held,target,key){
+  return {book_day:dt,next_session:due,frozen_at:stamp,freeze_status:'frozen',positions:[{
+    symbol:sym,signed_lots:held,frozen_plan:{signal_date:dt,execution_date:due,target_lots:target,
+      recorded_at:stamp,target_weight:0,votes:{model:key,day:dt}},next_target_lots:999}]};
+}
+const hist={...wallet(-7,0,keys[0]),scope:[{name:'铜',symbol:sym}],selective_challengers:{
+  [keys[1]]:wallet(3,6,keys[1]),[keys[2]]:wallet(-2,-4,keys[2])}};
+for(const [i,held,n] of [[0,-7,0],[1,3,6],[2,-2,-4]]){
+  const v=accountView(keys[i],hist,manifest).positions[0];
+  assert.deepEqual([v.signed_lots,v.next_target_lots],[held,n]);
+}
+const broken=structuredClone(hist);
+broken.positions[0].frozen_plan.recorded_at='2026-12-11T22:54:45+08:00';
+const bad=accountView(keys[0],broken,manifest).positions[0];
+assert.equal(bad.next_target_lots,null);
+assert.equal(bad.planUnverified,true);
+broken.positions[0].frozen_plan=null;
+const absent=accountView(keys[0],broken,manifest).positions[0];
+assert.equal(absent.next_target_lots,null);
+assert.equal(absent.planUnverified,false);
+const unopened=accountView(keys[2],{...hist,selective_challengers:{}},{...manifest,status:'awaiting_common_close'});
+assert.equal(unopened.viewState,'opening');
+assert.deepEqual([unopened.positions[0].signed_lots,unopened.positions[0].next_target_lots,unopened.daily_history.length],[0,null,0]);
+console.log('Same wallet checks: frozen zero, missing, invalid timestamp, independent sizing and opening cash.');
