@@ -55,7 +55,38 @@ def pace(now):
     for i in range(92):
         t=now+timedelta(minutes=i)
         if quote_session(t,'AG0') or (trading(t.date()) and '15:00'<=t.strftime('%H:%M')<'21:00'):return '12m'
+        if 1<=t.weekday()<=5 and t.strftime('%H:%M') in ('00:35','06:35','07:35','08:35'):return '12m'
     return '90m'
+
+def foreign_due(now,observations):
+    from cta_tracker import market_registry,closed_through,ZoneInfo
+    missing=[]
+    for a in market_registry():
+        k=a['symbol']
+        if a['basis']=='主连' or k not in observations:continue
+        here=now.astimezone(ZoneInfo(a['zone']))
+        minutes=here.hour*60+here.minute-(18*60 if a['zone']=='America/New_York' else 0)
+        if not 30<=minutes<155:continue
+        due=closed_through(a,now)
+        if due.weekday()<5 and (observations[k].get('latest') or '')<due.isoformat():missing.append(k)
+    return missing
+
+def foreign_tick(now):
+    from tools.refresh_watchdog import json_url
+    from refresh_control import BASE
+    # Only check during the exchange-local observation window. Do not poll weeklies intraday.
+    all_rows={a:{} for a in ('CAD','HG','FEF')}
+    if not foreign_due(now,all_rows):return
+    seen=json_url(BASE+'site-audit.json')['foreign']
+    missing=foreign_due(now,seen)
+    if not missing:return
+    rs=runs('research-pages.yml')
+    if cooling(rs,now,40):return
+    recent=[r for r in rs if (t:=parse(r.get('created_at'))) and now-t<timedelta(hours=2)]
+    if len(recent)>=2:
+        print('::warning::海外来源仍缺（不补造价格）：'+','.join(missing));return
+    if any(v.get('status')!='completed' for v in runs('pages.yml')):return
+    print('仅补各自收盘已到的海外研究批次',missing);emit('research-pages.yml','-f','task=research')
 
 def tick(now):
     cfg=json.loads((ROOT/'config.json').read_bytes());syms=[a['symbol'] for a in cfg['assets']]
@@ -86,4 +117,5 @@ def tick(now):
 if __name__=='__main__':
     now=datetime.now(TZ)
     if sys.argv[1:] == ['pace']:print(pace(now))
+    elif sys.argv[1:] == ['foreign']:foreign_tick(now)
     else:tick(now)

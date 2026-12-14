@@ -41,6 +41,8 @@ jobs:
           echo "pace=$(python3 tools/close_clock.py pace)" >> "$GITHUB_OUTPUT"
       - name: Reconcile published receipts with the expected trading day
         run: python3 tools/close_clock.py
+      - name: Check overseas batches only after their local publishing windows
+        run: python3 tools/close_clock.py foreign
       - name: Arm the next cloud tick even after a provider failure
         if: ${{ !cancelled() && steps.timer.outcome == 'success' }}
         env:
