@@ -33,6 +33,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  ensure-clock:
+    if: github.event_name == 'schedule' && vars.MARKET_CLOCK_PAUSED != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Re-arm only if the cloud timer has stopped
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          active=$(gh api "repos/$GH_REPO/actions/workflows/market-clock.yml/runs?branch=main&per_page=15" --jq '[.workflow_runs[] | select(.status!="completed")] | length')
+          if [[ "$active" == 0 ]]; then gh workflow run market-clock.yml --repo "$GH_REPO" --ref main -f pace=start; fi
   route:
     runs-on: ubuntu-latest
     permissions:

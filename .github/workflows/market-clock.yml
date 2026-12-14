@@ -8,8 +8,6 @@ on:
         description: Bootstrap or continue the server-side timer
         options: [start, 12m, 90m]
         default: start
-  schedule:
-    - cron: '58 6 * * 1-5'
 concurrency:
   group: market-close-clock-main
   cancel-in-progress: false
