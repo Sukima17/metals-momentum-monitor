@@ -223,6 +223,13 @@ def main():
         doc=status(site,Path(sys.argv[3]),expected,os.environ['GITHUB_RUN_ID'])
         from site_health import audit
         doc['research']=audit(site,expected)
+        from tools.decision_receipt import coverage
+        doc['decision_pages']=coverage(read(site/'latest.json'),read(site/'paper-history.json'),read(site/'overview-close.json'),expected,read(Path(__file__).with_name('config.json')))
+        for k,name in [('overview_missing','操作总览'),('opportunity_missing','交易机会')]:
+            bad=doc['decision_pages'][k]
+            if bad:
+                doc['missing'].append(name+'缺同日凭据：'+','.join(bad))
+                doc['close_complete']=False
         doc['oi_attempt_day']=os.environ.get('OI_CHECKPOINT_DAY','')
         doc['oi_attempt_slot']=os.environ.get('OI_CHECKPOINT_SLOT','') if doc['oi_attempt_day'] else ''
         doc['intent']=os.environ.get('REFRESH_INTENT') or 'auto'

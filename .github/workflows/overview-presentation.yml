@@ -87,6 +87,8 @@ jobs:
           (cd site && sha256sum -c --quiet "$RUNNER_TEMP/unchanged.sha256")
           echo "Unchanged artifact files: $(wc -l < "$RUNNER_TEMP/unchanged.sha256"); only index.html, $script, reader.css overlaid." | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/configure-pages@v5
+      - name: Audit every published page and dated source
+        run: python3 tools/site_inventory.py site
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
@@ -100,3 +102,12 @@ jobs:
       - run: sleep 60
       - id: deployment
         uses: actions/deploy-pages@v4
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify actual public pages, inputs and downloads
+        run: python3 tools/site_inventory.py public
+      - name: Smoke-test every public route in Chrome (read-only)
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser-audit" --no-audit --no-fund --ignore-scripts playwright-core@1.57.0
+          NODE_PATH="$RUNNER_TEMP/browser-audit/node_modules" BROWSER_BIN="$(which google-chrome)" node tools/site_browser.cjs

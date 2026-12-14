@@ -75,6 +75,9 @@ def main():
     path=a.state or Path(os.environ.get('LOCALAPPDATA',str(Path.home()/'.cache')))/'metals-momentum-monitor'/'watchdog.json'
     with book_lock(path):
         state=json.loads(path.read_bytes()) if path.exists() else {}
+        # The server-side clock is the repair owner; desktop is a read-only safety net while it is armed.
+        if a.repair and any(r.get('status')!='completed' for r in runs('market-clock.yml')):
+            print('云端接力已布防，本机本轮只核验');a.repair=False
         if price:
             feed=json_url('https://raw.githubusercontent.com/'+REPO+'/codex/intraday-prices/quotes.json')
             # A newer verified site snapshot may already have the required prices.

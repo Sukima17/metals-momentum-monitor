@@ -117,7 +117,7 @@ jobs:
           if [ -f .month-report/official/active.json ]; then python tools/verify_official.py .month-report/official; else python tools/verify_release_snapshot.py restored; fi
       - name: Test hold-through-gap, intact checkpoints and real close inputs
         run: |
-          python -m unittest -q test_continuous_official test_close_execution test_refresh_integrity test_research_release test_separate_mark test_refresh_cadence test_dual_forward test_watch_health test_close_clock
+          python -m unittest -q test_continuous_official test_close_execution test_refresh_integrity test_research_release test_separate_mark test_refresh_cadence test_dual_forward test_watch_health test_close_clock test_decision_receipt test_site_inventory test_style_model_closes
           node test_refresh_header.cjs
           node test_decision_dates.cjs
           node test_paper_periods.cjs
@@ -148,6 +148,34 @@ jobs:
       - name: Verify portfolio continuity and dashboard coverage
         run: |
           if [ -f .month-report/official/active.json ]; then python tools/verify_official.py .month-report/official dist; else python tools/verify_release_snapshot.py built; fi
+      - name: Open the reviewed main-series warmup before any paper freeze
+        continue-on-error: true  # Missing signals must not suppress close marks or existing solo accounts.
+        env:
+          OVERVIEW_WARMUP_KEY: ${{ secrets.OVERVIEW_WARMUP_KEY_V1 }}
+        run: node tools/overview_warmup.cjs open
+      - name: Resume continuous simulation and reconcile the sealed accounts
+        env:
+          MONTH_SHADOW_EVIDENCE: ${{ github.workspace }}/.month-report/evidence
+          MONTH_VAULT_KEY: ${{ secrets.MONTH_SHADOW_VAULT_V1 }}
+        run: |
+          python month_cloud.py verify .month-report
+          cp .month-report/report.json dist/month-shadow-data.json
+          if [[ "${{ inputs.task }}" == "research-only" ]]; then
+            python continuous_official.py .month-report dist --read-only
+            test -z "$(git -C .month-report status --porcelain --untracked-files=all -- continuous official)"
+          else
+            python continuous_official.py .month-report dist
+          fi
+      - name: Persist only the new continuous checkpoint, without overwriting concurrent work
+        if: github.ref == 'refs/heads/main' && inputs.task != 'research-only' && inputs.task != 'ledger-preview'
+        working-directory: .month-report
+        run: |
+          git diff --exit-code -- official report.json vault
+          git add -f -- continuous
+          if ! git diff --cached --quiet; then
+            git -c user.name=github-actions -c user.email=actions@users.noreply.github.com commit -m "Seal verified continuous paper close $GITHUB_RUN_ID"
+            git push origin HEAD:refs/heads/codex/month-shadow-data
+          fi
       - name: Refresh close-based CTA estimates
         run: python cta_tracker.py
       - name: Determine CTA weekly refresh date
@@ -177,34 +205,6 @@ jobs:
         run: python cta_preview.py --offline
       - name: Update style changes and model decisions from the confirmed CTA close
         run: python style_dashboard.py
-      - name: Open the reviewed main-series warmup before any paper freeze
-        continue-on-error: true  # Missing signals must not suppress close marks or existing solo accounts.
-        env:
-          OVERVIEW_WARMUP_KEY: ${{ secrets.OVERVIEW_WARMUP_KEY_V1 }}
-        run: node tools/overview_warmup.cjs open
-      - name: Resume continuous simulation and reconcile the sealed accounts
-        env:
-          MONTH_SHADOW_EVIDENCE: ${{ github.workspace }}/.month-report/evidence
-          MONTH_VAULT_KEY: ${{ secrets.MONTH_SHADOW_VAULT_V1 }}
-        run: |
-          python month_cloud.py verify .month-report
-          cp .month-report/report.json dist/month-shadow-data.json
-          if [[ "${{ inputs.task }}" == "research-only" ]]; then
-            python continuous_official.py .month-report dist --read-only
-            test -z "$(git -C .month-report status --porcelain --untracked-files=all -- continuous official)"
-          else
-            python continuous_official.py .month-report dist
-          fi
-      - name: Persist only the new continuous checkpoint, without overwriting concurrent work
-        if: github.ref == 'refs/heads/main' && inputs.task != 'research-only' && inputs.task != 'ledger-preview'
-        working-directory: .month-report
-        run: |
-          git diff --exit-code -- official report.json vault
-          git add -f -- continuous
-          if ! git diff --cached --quiet; then
-            git -c user.name=github-actions -c user.email=actions@users.noreply.github.com commit -m "Seal verified continuous paper close $GITHUB_RUN_ID"
-            git push origin HEAD:refs/heads/codex/month-shadow-data
-          fi
       - name: Preserve latest cloud snapshot
         run: mkdir -p state && cp dist/latest.json state/cloud_latest.json
       - name: Save paper-trading ledger
@@ -235,6 +235,8 @@ jobs:
           python tools/verify_recovery_release.py dist
           python tools/verify_three.py dist
       - uses: actions/configure-pages@v5
+      - name: Audit every published page and dated source
+        run: python3 tools/site_inventory.py dist
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
@@ -271,6 +273,8 @@ jobs:
         with:
           path: state/raw/daily-oi/${{ needs.route.outputs.oi_day }}
           key: oi-result-v2-${{ needs.route.outputs.oi_day }}-${{ github.run_id }}
+      - name: Audit every published page and dated source
+        run: python3 tools/site_inventory.py site
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
@@ -300,6 +304,16 @@ jobs:
           PREVIOUS_ISSUE: ${{ needs.route.outputs.previous_issue }}
           EXPECTED_DAY: ${{ needs.route.outputs.day }}
         run: python3 refresh_control.py verify-live
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify actual public pages, inputs and downloads
+        run: python3 tools/site_inventory.py public
+      - name: Smoke-test every public route in Chrome (read-only)
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser-audit" --no-audit --no-fund --ignore-scripts playwright-core@1.57.0
+          NODE_PATH="$RUNNER_TEMP/browser-audit/node_modules" BROWSER_BIN="$(which google-chrome)" node tools/site_browser.cjs
 
   data-quality:
     name: Check market and paper data quality

@@ -22,7 +22,9 @@ def decide(now,r,source_ready):
     timely=freeze_timely(day,session_next(day),now,[{'exchange':'SHFE'}])
     if not mark or (timely and r.get('freeze_complete') is not True):
         return 'auto' if source_ready else 'await-source'
-    if not research:return 'research-only' if source_ready else 'await-source'
+    pages=r.get('decision_pages') or {}
+    if not research or pages.get('overview_missing') or pages.get('opportunity_missing'):
+        return 'research-only' if source_ready else 'await-source'
     slot=oi_slot(now)
     if slot and gap.get('品种总持仓') and r.get('oi_attempt_slot')!=slot:return 'oi-only'
     return 'sealed' if r.get('freeze_complete') is True else 'marked-deadline-passed'

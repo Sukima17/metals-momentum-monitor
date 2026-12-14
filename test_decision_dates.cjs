@@ -1,4 +1,8 @@
 const assert=require('node:assert/strict'), d=require('./dist/decision-dates.js');
+assert.equal(d.watch('LC0',new Date('2026-12-14T22:35:00+08:00')),false);
+assert.equal(d.watch('CU0',new Date('2026-12-14T22:35:00+08:00')),true);
+assert.equal(d.watch('CU0',new Date('2026-12-14T12:05:00+08:00')),false);
+assert.equal(d.watch('AG0',new Date('2026-12-12T01:50:00+08:00')),true);
 const want=d.expected(new Date('2026-12-14T17:13:00+08:00'));
 assert.equal(want,'2026-12-14');
 assert.equal(d.expected(new Date('2026-12-14T10:13:00+08:00')),'2026-12-11');
