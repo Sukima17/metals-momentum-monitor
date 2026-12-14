@@ -50,6 +50,14 @@ def emit(workflow,*args):
 def cooling(rs,now,minutes):
     return any(r.get('status')!='completed' or ((t:=parse(r.get('updated_at'))) and now-t<timedelta(minutes=minutes)) for r in rs)
 
+def breadth_due(b,now):
+    if not isinstance(b,dict):return True
+    s=b.get('last_quote') or ''
+    try:
+        datepart,hm=s.split(' ');t=datetime.fromisoformat(datepart+'T'+(hm[:2]+':'+hm[2:4]+':'+hm[4:] if len(hm)==6 else hm)).replace(tzinfo=TZ)
+    except (ValueError,TypeError):return True
+    return now-t>timedelta(minutes=16) or t>now+timedelta(minutes=2)
+
 def pace(now):
     # Never take a long break that would cross a trading session or domestic close.
     for i in range(92):
@@ -112,7 +120,9 @@ def tick(now):
     feed=json.loads(base64.b64decode(obj['content']))
     q=quote_decision(now,syms,feed['rows'],rs,{},feed.get('run'))
     print('在市行情',q)
-    if q['action']=='dispatch':emit('intraday-prices.yml','-f','symbols='+','.join(q['missing']))
+    if breadth_due(feed.get('breadth'),now):
+        print('全市场报价批次已旧；走独立行情通道，不扫账本与总持仓。');emit('intraday-prices.yml')
+    elif q['action']=='dispatch':emit('intraday-prices.yml','-f','symbols='+','.join(q['missing']))
 
 if __name__=='__main__':
     now=datetime.now(TZ)
