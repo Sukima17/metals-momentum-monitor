@@ -1,0 +1,87 @@
+"""Cloud heartbeat; the existing official workflow is still the only account writer."""
+import base64,json,os,subprocess,sys
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime,timedelta
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+from refresh_control import TZ,trading,live_status
+from allocation_clock import session_next,freeze_timely,positive
+from refresh_cadence import oi_slot,quote_session
+from tools.refresh_watchdog import REPO,parse,runs,quote_decision
+
+def decide(now,r,source_ready):
+    day=now.date().isoformat()
+    if not trading(now.date()) or now.strftime('%H:%M')<'15:05':return 'idle'
+    if not r:return 'unverified'
+    h=r.get('research') or {};mods=h.get('modules') or {};gap=h.get('source_gaps') or {}
+    same=r.get('expected')==day
+    book=mods.get('择优组合＋逐品种账户') or {}
+    mark=same and r.get('book_day')==day and not book.get('missing')
+    research=same and h.get('research_complete') is True and r.get('market_day')==day
+    timely=freeze_timely(day,session_next(day),now,[{'exchange':'SHFE'}])
+    if not mark or (timely and r.get('freeze_complete') is not True):
+        return 'auto' if source_ready else 'await-source'
+    if not research:return 'research-only' if source_ready else 'await-source'
+    slot=oi_slot(now)
+    if slot and gap.get('品种总持仓') and r.get('oi_attempt_slot')!=slot:return 'oi-only'
+    return 'sealed' if r.get('freeze_complete') is True else 'marked-deadline-passed'
+
+def ready(cfg,now):
+    from momentum_monitor import fetch_sina_daily_bars
+    day=now.date().isoformat()
+    def one(a):
+        try:
+            bars=[r for r in fetch_sina_daily_bars(a['symbol'],now,1) if r['datetime']==day]
+            return len(bars)==1 and all(positive(bars[0].get(k)) for k in ('open','high','low','close','settle'))
+        except (OSError,TypeError,ValueError,KeyError):return False
+    # Do not hit all vendors while the ordinary domestic daily series has not appeared.
+    assets=cfg['assets']
+    if not one(assets[0]):print('等待首个品种正式日线（不运行完整模型）');return False
+    with ThreadPoolExecutor(max_workers=4) as pool:status=[True,*pool.map(one,assets[1:])]
+    print('当日开收结算校验',sum(status),'/',len(status),'缺：',[a['symbol'] for a,ok in zip(assets,status) if not ok])
+    return all(status)
+
+def emit(workflow,*args):
+    subprocess.run(['gh','workflow','run',workflow,'-R',REPO,'--ref','main',*args],check=True)
+
+def cooling(rs,now,minutes):
+    return any(r.get('status')!='completed' or ((t:=parse(r.get('updated_at'))) and now-t<timedelta(minutes=minutes)) for r in rs)
+
+def pace(now):
+    # Never take a long break that would cross a trading session or domestic close.
+    for i in range(92):
+        t=now+timedelta(minutes=i)
+        if quote_session(t,'AG0') or (trading(t.date()) and '15:00'<=t.strftime('%H:%M')<'21:00'):return '12m'
+    return '90m'
+
+def tick(now):
+    cfg=json.loads((ROOT/'config.json').read_bytes());syms=[a['symbol'] for a in cfg['assets']]
+    if trading(now.date()) and now.strftime('%H:%M')>='15:05':
+        rs=runs('pages.yml')
+        if not cooling(rs,now,9):
+            r=live_status(); action=decide(now,r,True)
+            if action in ('auto','research-only') and not (r.get('market_day')==now.date().isoformat() and
+                    (r.get('research',{}).get('modules',{}).get('确认日K与品种研究') or {}).get('ready')==len(syms)):
+                action=decide(now,r,ready(cfg,now))
+            # Persistent build/validation errors: back off instead of retrying every clock tick.
+            attempts=[v for v in rs if v.get('display_title')=='云端收盘接力：'+action and
+                      (t:=parse(v.get('created_at'))) and now-t<timedelta(hours=1)]
+            print('收盘',action,'正式账日',r.get('book_day'),'冻结',r.get('freeze_complete'),flush=True)
+            if action in ('auto','research-only','oi-only') and len(attempts)<3:
+                emit('pages.yml','-f','task='+action,'-f','from_clock=true')
+            if action=='unverified':raise RuntimeError('公网回执校验未通过；不调账户任务')
+    if not any((s:=quote_session(now,k)) and now-s>=timedelta(minutes=20) for k in syms):return
+    rs=runs('intraday-prices.yml')
+    if cooling(rs,now,7):return
+    # Read the branch blob itself, bypassing a stale raw CDN response.
+    obj=json.loads(subprocess.check_output(['gh','api',f'repos/{REPO}/contents/quotes.json?ref=codex/intraday-prices']))
+    feed=json.loads(base64.b64decode(obj['content']))
+    q=quote_decision(now,syms,feed['rows'],rs,{},feed.get('run'))
+    print('在市行情',q)
+    if q['action']=='dispatch':emit('intraday-prices.yml','-f','symbols='+','.join(q['missing']))
+
+if __name__=='__main__':
+    now=datetime.now(TZ)
+    if sys.argv[1:] == ['pace']:print(pace(now))
+    else:tick(now)

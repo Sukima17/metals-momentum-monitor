@@ -1,0 +1,50 @@
+name: Autonomous market close clock
+run-name: Market clock · ${{ inputs.pace || 'kick' }}
+on:
+  workflow_dispatch:
+    inputs:
+      pace:
+        type: choice
+        description: Bootstrap or continue the server-side timer
+        options: [start, 12m, 90m]
+        default: start
+  schedule:
+    - cron: '58 6 * * 1-5'
+concurrency:
+  group: market-close-clock-main
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: write
+jobs:
+  tick:
+    if: github.ref == 'refs/heads/main' && vars.MARKET_CLOCK_PAUSED != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: ${{ inputs.pace == '90m' && 'market-clock-90m' || inputs.pace == '12m' && 'market-clock-12m' || 'market-clock-start' }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify bounded timer and select next delay
+        id: timer
+        env:
+          PACE: ${{ inputs.pace }}
+        run: |
+          set -euo pipefail
+          if [[ "$PACE" == 12m || "$PACE" == 90m ]]; then
+            started=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+            waited=$(( $(date +%s) - $(date -d "$started" +%s) ))
+            (( waited + 15 >= ${PACE%m} * 60 )) || { echo '::error::Environment timer missing or bypassed. Stop relay.'; exit 1; }
+          fi
+          echo "pace=$(python3 tools/close_clock.py pace)" >> "$GITHUB_OUTPUT"
+      - name: Reconcile published receipts with the expected trading day
+        run: python3 tools/close_clock.py
+      - name: Arm the next cloud tick even after a provider failure
+        if: ${{ !cancelled() && steps.timer.outcome == 'success' }}
+        env:
+          NEXT: ${{ steps.timer.outputs.pace }}
+        run: gh workflow run market-clock.yml --repo "$GH_REPO" --ref main -f "pace=$NEXT"

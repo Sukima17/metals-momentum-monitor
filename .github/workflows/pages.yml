@@ -1,11 +1,15 @@
 name: Refresh and deploy momentum dashboard
-run-name: ${{ github.event_name == 'schedule' && format('定时刷新 [{0}]', github.event.schedule) || inputs.task == 'research-only' && '只读研究补刷' || 'Refresh and deploy momentum dashboard' }}
+run-name: ${{ github.event_name == 'schedule' && format('定时刷新 [{0}]', github.event.schedule) || inputs.from_clock && format('云端收盘接力：{0}', inputs.task) || inputs.task == 'research-only' && '只读研究补刷' || 'Refresh and deploy momentum dashboard' }}
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
     inputs:
+      from_clock:
+        description: Tag an automatic retry for rate limiting (no effect on account rules)
+        type: boolean
+        default: false
       task:
         description: Refresh now, or collect a contemporaneous opening slot only
         type: choice
@@ -99,7 +103,7 @@ jobs:
           if [ -f .month-report/official/active.json ]; then python tools/verify_official.py .month-report/official; else python tools/verify_release_snapshot.py restored; fi
       - name: Test hold-through-gap, intact checkpoints and real close inputs
         run: |
-          python -m unittest -q test_continuous_official test_close_execution test_refresh_integrity test_research_release test_separate_mark test_refresh_cadence test_dual_forward test_watch_health
+          python -m unittest -q test_continuous_official test_close_execution test_refresh_integrity test_research_release test_separate_mark test_refresh_cadence test_dual_forward test_watch_health test_close_clock
           node test_refresh_header.cjs
           node test_paper_periods.cjs
       - name: Require the unchanged delivery-month archive and protect against a lost continuous checkpoint
