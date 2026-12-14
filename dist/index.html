@@ -128,6 +128,18 @@
         <h3 id="threeTitle">三个择优盘 · 同期收益比较</h3>
         <div id="bookRange"><div class="bi-controls"><label>比较时长 <select id="biPeriod"><option value="all">共同起点以来</option><option value="7">近 7 天</option><option value="30">近 30 天</option><option value="90">近 90 天</option><option value="custom">自选日期</option></select></label><label hidden>开始 <input id="biFrom" type="date"></label><label hidden>结束 <input id="biTo" type="date"></label></div><div id="biRangeResult" aria-live="polite">正在读取收盘权益…</div></div>
         <details><summary>共同起点以来的回撤、换手与原盘历史总收益</summary><div id="threeData" aria-live="polite">正在读取正式账本…</div></details>
+        <details id="night-replay-20261214"><summary>12 月 14 日夜盘开仓回放（事后假设，不计入三盘收益）</summary>
+          <p class="bi-note">这不是冻结回执或持仓记录。两个新盘各以 1,000 万元、零手试算。方向和手数只取 14 日 15:00 的确认收盘输入，研究快照在 22:59:48 生成，晚于夜盘开盘；下表仅回答“假如按夜盘开盘价建仓”。</p>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="两新盘夜盘假设开仓"><table><thead><tr><th>品种</th><th>主连开盘参考价</th><th>总览适配盘</th><th>四法共识盘</th></tr></thead><tbody>
+            <tr><th>沪铜 CU0</th><td>90,910 元/吨</td><td>开空 12 手</td><td>开空 16 手</td></tr>
+            <tr><th>沪铝 AL0</th><td>18,740 元/吨</td><td>开空 51 手</td><td>开空 81 手</td></tr>
+            <tr><th>沪锌 ZN0</th><td>23,050 元/吨</td><td>开空 54 手</td><td>开空 72 手</td></tr>
+            <tr><th>碳酸锂 LC0</th><td>无夜盘</td><td>试算空 23 手，夜盘不成交</td><td>0 手</td></tr>
+            <tr><th>铂金 PT0</th><td>无夜盘</td><td>试算空 8 手，夜盘不成交</td><td>0 手</td></tr>
+          </tbody></table></div>
+          <p class="bi-note">其余 8 个品种两盘目标均为 0。只计表内三笔假设开仓成本（手续费每侧万 1.2、每侧 1 跳）：总览适配盘 5,199.82 元，四法共识盘 7,404.26 元。不扣正式权益，不自动生成日盘指令。</p>
+          <p class="bi-note">核价口径：新浪主连行情 2026-12-15 交易日的开盘字段，与同源合约表 open 字段交叉核对；这是 14 日夜盘所属交易日的开盘参考，不是经纪成交回报，也不是第一根分钟 K 的开盘价。<a href="https://www.shfe.com.cn/services/calenderandholidays/tradinghours/">上期所交易时间</a></p>
+        </details>
       </section>
       <div class="paper-tabs bi-tabs"><button class="paper-tab" data-paper-tab="individual">逐品种进攻盘</button><button class="paper-tab active" data-paper-tab="allocation">原择优盘明细</button><button class="paper-tab" data-paper-tab="overview_method_v1">总览适配盘明细</button><button class="paper-tab" data-paper-tab="overview_four_v1">四法共识盘明细</button></div>
       <p class="bi-note">择优盘按主连模拟，不是交易所成交回报。现行规则用已冻结目标和该品种下一交易日的日 K 开盘价记账，含夜盘品种不一定是早上 9 点；手续费每侧万 1.2，每侧另扣 1 跳模拟滑点，不在所示开盘价上重复加减。缺对应日 K 不借用其他日期。实际委托的成交价及滑点不能由日 K 保证。</p>
