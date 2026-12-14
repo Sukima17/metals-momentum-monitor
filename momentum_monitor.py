@@ -489,6 +489,7 @@ def daily_position_sample(asset, day, now):
     return rec
 
 def valid_daily_oi(rec,day):
+    if not isinstance(day,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',day):return False
     if not rec or rec.get('as_of')!=day or not all(type(rec.get(k)) in (int,float) and math.isfinite(rec[k]) for k in ('day','week','month')):return False
     if rec.get('mode')=='weighted_contract':return True
     rows=rec.get('constituents') or []
@@ -3441,6 +3442,16 @@ def scan_once() -> dict[str, Any]:
                 market_breadth = {"status": "error", "error": str(exc), "source": "新浪财经国内期货实时行情"}
         order = {asset["id"]: index for index, asset in enumerate(config["assets"])}
         results.sort(key=lambda item: order[item["id"]])
+        # Display only: retain the last verified OI date without feeding yesterday's number
+        # into today's capital structure, trend calculation, or account.
+        try:previous_oi={a['id']:a for a in json.loads(LATEST_PATH.read_bytes())['assets']}
+        except (OSError,ValueError,KeyError):previous_oi={}
+        for a in results:
+            prev=previous_oi.get(a['id'],{});dates=[prev.get('last_confirmed_oi_day') or '']
+            for v in (prev,a):
+                oi=v.get('position_changes') or {}
+                if valid_daily_oi(oi,oi.get('as_of')):dates.append(oi['as_of'])
+            a['last_confirmed_oi_day']=max(dates) or None
         counts = {key: sum(item.get("signal") == key for item in results) for key in ("long", "short", "watch_long", "watch_short", "neutral", "missing")}
         bucket_keys = ("trend_long", "warn_long", "trend_short", "warn_short", "divergence")
         capital_flow_summary = {

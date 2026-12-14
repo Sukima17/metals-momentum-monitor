@@ -15,7 +15,7 @@ const RefreshHealth=(()=>{
     return [['最近报价',last?last.slice(0,16)+' · '+fresh+'/'+assets.length+' 在该时点前20分钟内':'待核'],
       ['确认日 K',coverage(assets,a=>a.daily_date)],['原盘盯市',p.book_day||'待核'],
       ['逐品种盯市',coverage(solo,a=>a.confirmed_date)],['原盘目标',target],
-      ['品种总持仓',coverage(assets,a=>['weighted_contract','aggregate_all_contracts'].includes(a.position_changes?.mode)?a.position_changes.as_of:null)]];
+      ['最近确认总持仓',coverage(assets,a=>a.last_confirmed_oi_day||(['weighted_contract','aggregate_all_contracts'].includes(a.position_changes?.mode)?a.position_changes.as_of:null))]];
   }
   function render(d){
     const el=document.getElementById('refreshHealth');if(!el)return;
@@ -37,6 +37,11 @@ const RefreshHealth=(()=>{
         (r.book_day===r.expected?'原盘盯市已到':'原盘盯市未到')+' · '+(r.freeze_complete===true?'当期冻结齐全':'当期冻结未核齐');
     }).catch(()=>{audit.textContent='无法读取收盘回执';});
   }
-  return {items,render};
+  function scanLine(d,el){
+    const time=new Date(d.generated_at);
+    el.textContent='模型扫描 '+time.toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})+'（北京时间）';
+    el.classList.toggle('stale',Date.now()-time.getTime()>36*3600000);
+  }
+  return {items,render,scanLine};
 })();
 if(typeof module!=='undefined')module.exports=RefreshHealth;

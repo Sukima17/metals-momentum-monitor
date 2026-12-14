@@ -12,6 +12,7 @@ def apply_sample(a,rec):
     if not m.valid_daily_oi(rec,d):raise ValueError('未确认的持仓数据')
     old=a.get('position_changes') or {}
     a['position_changes']=dict(rec)
+    a['last_confirmed_oi_day']=d
     if 'continuous_proxy' in old:a['position_changes']['continuous_proxy']=old['continuous_proxy']
     a['capital_bucket']=m.capital_bucket(a['returns']['month'],rec['week'])
     diag=a['trend_diagnostics']
