@@ -2460,9 +2460,13 @@ def _capped_allocation_weights(raw_scores: dict[str, float], cap: float, gross_t
 
 
 def build_allocation_targets(
-    results: list[dict[str, Any]], performance_report: dict[str, Any], config: dict[str, Any], equity: float
+    results: list[dict[str, Any]], performance_report: dict[str, Any], config: dict[str, Any], equity: float,
+    *, signal_day: str = ""
 ) -> list[dict[str, Any]]:
     """Construct a transparent time-series allocation; cross-sectional rank never sets direction."""
+    start = config.get("paper_vol_budget_from_close")
+    # Version by signal close, never by scan time or the execution date of a pending order.
+    post_cap = bool(start and signal_day and signal_day >= start)
     paper_ids = set(config.get("paper_asset_ids", []))
     assets = [item for item in results if item.get("price") and item["id"] in paper_ids]
     raw_scores: dict[str, float] = {}
@@ -2534,8 +2538,16 @@ def build_allocation_targets(
             diagnostics[asset_id]["direction"] = 0
             diagnostics[asset_id]["reason"] += f"；价值评分未进入前{max_active}，组合空仓"
     raw_scores = {key: value if key in selected_ids else 0.0 for key, value in raw_scores.items()}
+    # Keep the approved shortlist. Remove the multiplier from relative sizing only,
+    # so it is applied exactly once to each name's absolute capped budget.
+    allocation_scores = raw_scores
+    if post_cap:
+        allocation_scores = {
+            k: score / diagnostics[k]["volatility_multiplier"] if score > 0 else 0.0
+            for k, score in raw_scores.items()
+        }
     weights = _capped_allocation_weights(
-        raw_scores, float(config.get("paper_max_margin_per_asset", 0.12)), float(config.get("paper_target_margin_usage", 0.45))
+        allocation_scores, float(config.get("paper_max_margin_per_asset", 0.12)), float(config.get("paper_target_margin_usage", 0.45))
     )
     max_net = float(config.get("paper_max_net_margin", 0.30))
     signed = {asset_id: diagnostics[asset_id]["direction"] * weight for asset_id, weight in weights.items()}
@@ -2557,6 +2569,21 @@ def build_allocation_targets(
             scale = max_sector / exposure
             for key in members:
                 signed[key] *= scale
+    if post_cap:
+        before_cut = signed.copy()
+        for k, w in before_cut.items():
+            factor = diagnostics[k]["volatility_multiplier"]
+            if not 0 <= factor <= 1:
+                raise ValueError(f"Invalid volatility multiplier: {k}")
+            signed[k] = w * factor
+        # Cutting the smaller side of a spread can increase the net. Only
+        # scale DOWN the excess side: all unused budget is held in cash.
+        net = sum(signed.values())
+        if abs(net) > max_net:
+            excess = [k for k, w in signed.items() if net * w > 0]
+            scale = max(0., 1 - (abs(net) - max_net) / sum(abs(signed[k]) for k in excess))
+            for k in excess:
+                signed[k] *= scale
     targets = []
     for asset in assets:
         weight = signed.get(asset["id"], 0.0)
@@ -2565,7 +2592,7 @@ def build_allocation_targets(
         contract_notional = price * multiplier
         margin_rate = simulation_margin_rate(asset)
         margin_per_contract = contract_notional * margin_rate
-        reference_lots = math.floor(abs(weight) * equity / margin_per_contract) if margin_per_contract > 0 else 0
+        reference_lots = math.floor(abs(weight) * equity / margin_per_contract + (1e-10 if post_cap else 0)) if margin_per_contract > 0 else 0
         signed_lots = reference_lots if weight > 0 else -reference_lots if weight < 0 else 0
         actual_notional = abs(signed_lots) * contract_notional
         actual_margin = actual_notional * margin_rate
@@ -2576,6 +2603,8 @@ def build_allocation_targets(
             "target_notional": actual_notional,
             "target_margin": actual_margin,
             "sizing_basis": {
+                **({"sizing_policy":"post_cap_v1", "pre_vol_budget_pct":abs(before_cut[asset["id"]])*100}
+                   if post_cap else {}),
                 "equity": equity, "reference_price": price, "margin_per_lot": margin_per_contract,
                 "budget_pct": abs(weight) * 100, "score": raw_scores[asset["id"]],
                 "vol_multiplier": diagnostics[asset["id"]]["volatility_multiplier"],
@@ -2812,7 +2841,7 @@ def _update_selective_locked(results,generated_at,config,performance_report):
             del pending_targets[symbol]
         marked_equity = max(1.0, marked_equity + execution_adjustment)
     portfolio["equity"] = max(1.0, marked_equity - costs)
-    targets = build_allocation_targets(valid, performance_report, config, portfolio["equity"])
+    targets = build_allocation_targets(valid, performance_report, config, portfolio["equity"], signal_day=confirmed_date)
     inputs = [for_freeze(a,confirmed_date) for a in valid]
     complete_pool = not config.get('_defer_selective_targets') and len(valid)==len(paper_ids) and {a['id'] for a in valid}==paper_ids and all(inputs)
     if config.get("_selective_model"):
@@ -2822,7 +2851,7 @@ def _update_selective_locked(results,generated_at,config,performance_report):
     if (not config.get("_no_new_targets") and complete_pool and due_next and confirmed_date > (portfolio.get("last_signal_date") or "")
             and not (pending_targets.keys()-carry_stops.keys())
             and freeze_timely(confirmed_date,due_next,generated_at,valid)):
-        frozen_rows = build_allocation_targets(inputs,performance_report,config,portfolio["equity"])
+        frozen_rows = build_allocation_targets(inputs,performance_report,config,portfolio["equity"],signal_day=confirmed_date)
         portfolio["pending_targets"] = {
             row["asset"]["symbol"]: {
                 "target_lots": int(row["target_lots"]), "target_weight": row["target_weight"],

@@ -4,6 +4,40 @@ from dual_forward import allowed,method_proof,four_proof,HOME,FOUR
 import momentum_monitor as m
 
 class DualPolicy(unittest.TestCase):
+    def test_volatility_cuts_the_final_budget_only_from_the_authorized_close(self):
+        cfg=m.load_config()
+        for model in (None,HOME,FOUR):
+            def decide(day,k):
+                a=next(a for a in cfg['assets'] if a['symbol']=='CU0')
+                asset=dict(a,price=20000,signal='short',trend_quality={'risk_adjusted_trend':-.7,'noise_ratio':.25,'volatility_20d_pct':4},
+                    volatility_control={'position_multiplier':k},_forward_readings={model:dict(day=day,label='收盘',side=-1)})
+                return m.build_allocation_targets([asset],{},dict(cfg,_selective_model=model),10000000,signal_day=day)[0]
+            old=decide('2026-12-15',.35)
+            cut=decide('2026-12-16',.35)
+            self.assertEqual(old['target_lots'],-92)
+            self.assertEqual(cut['target_lots'],-32)
+            self.assertAlmostEqual(cut['sizing_basis']['budget_pct'],4.2)
+            self.assertEqual(old['sizing_basis']['score'],cut['sizing_basis']['score'])
+            self.assertNotIn('sizing_policy',old['sizing_basis'])
+            self.assertEqual(decide('2026-12-16',1)['target_lots'],-92)
+            self.assertEqual(decide('2026-12-16',0)['target_lots'],0)
+
+    def test_post_cut_net_is_rechecked_without_refilling_cash(self):
+        cfg=dict(m.load_config(),_selective_model=HOME,paper_max_sector_margin=.45,paper_max_net_margin=.25)
+        assets=[]
+        for i,symbol in enumerate(('CU0','AL0','ZN0','NI0')):
+            a=next(a for a in cfg['assets'] if a['symbol']==symbol)
+            side=-1 if i else 1
+            assets.append(dict(a,price=20000,signal='short' if i else 'long',
+                trend_quality={'risk_adjusted_trend':.7*side,'noise_ratio':.25,'volatility_20d_pct':4},
+                volatility_control={'position_multiplier':1 if i else .35},
+                _forward_readings={HOME:dict(day='2026-12-16',label='收盘',side=side)}))
+        rows=m.build_allocation_targets(assets,{},cfg,10000000,signal_day='2026-12-16')
+        budgets=[r['sizing_basis']['budget_pct'] for r in rows]
+        self.assertAlmostEqual(budgets[0],11.25*.35)
+        self.assertAlmostEqual(sum(budgets[1:])-budgets[0],25)
+        self.assertLess(sum(budgets),45)
+
     def test_common_close_excludes_legacy_fills_and_tracks_turnover_and_peak(self):
         from dual_forward import summary
         cfg={'assets':[{'symbol':'CU0','multiplier':5}]}

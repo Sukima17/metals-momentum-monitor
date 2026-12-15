@@ -134,6 +134,7 @@
       <div class="paper-tabs bi-tabs"><button class="paper-tab" data-paper-tab="individual">逐品种进攻盘</button><button class="paper-tab active" data-paper-tab="allocation">原择优盘明细</button><button class="paper-tab" data-paper-tab="overview_method_v1">总览适配盘明细</button><button class="paper-tab" data-paper-tab="overview_four_v1">四法共识盘明细</button></div>
       <p class="bi-note">择优盘按主连模拟，不是交易所成交回报。现行规则用已冻结目标和该品种下一交易日的日 K 开盘价记账，含夜盘品种不一定是早上 9 点；手续费每侧万 1.2，每侧另扣 1 跳模拟滑点，不在所示开盘价上重复加减。缺对应日 K 不借用其他日期。实际委托的成交价及滑点不能由日 K 保证。</p>
       <div id="paperFreshness" aria-live="polite"></div>
+      <p id="volBudgetRule" class="bi-note">三择优盘 · 自 2026-12-16 收盘起：入选排名沿用原规则，先按不含波动缩放系数的分数分配预算，再对限额后的预算按波动降仓。节余留作现金，净敞口超限只缩减偏重一侧。12 月 15 日已冻结目标不变。仅限模拟，20% 实盘回撤淘汰线不变。</p>
       <section id="paperReturns" aria-labelledby="paperReturnsTitle" class="rd-solo">
         <h3 id="paperReturnsTitle" class="subsection-title">账户区间收益</h3>
         <label>时间段 <select aria-label="收益时间段"><option value="1">最近账本日</option><option value="7">近 7 天</option><option value="30" selected>近 30 天</option><option value="90">近 90 天</option><option value="month">本月</option><option value="year">今年</option><option value="all">全部记录</option><option value="custom">自定义</option></select></label>
@@ -163,7 +164,7 @@
           <p class="ar-intro"><b id="arAccountRule"></b> 配手数看保证金预算。加仓没有预设突破价：确认日生成目标，下期按开盘参考价模拟成交；止损线不是保证成交价。</p>
           <details class="ar-rules"><summary>选品种、定手数、加仓和止损的具体规则</summary>
             <p id="arDirectionRule"></p>
-            <p><b>配置：</b>评分按一致程度、趋势强度、短期噪音、波动缩放及20日波动率共同计算，仅在方向确定后择优，最多6个。总保证金预算45%、单品种不超过12%、净多空预算差与单板块预算均限制在30%；离散取整及限制会留下现金，行情变化也会令实际占用偏离预算。</p>
+            <p><b>配置：</b>方向确定后按评分择优，最多6个。仅原盘保留评分末项除以20日波动率，总览适配盘和四法共识盘不含该末项。总保证金预算45%、单品种不超过12%、净多空预算差与单板块预算均限制在30%；离散取整及限制会留下现金，行情变化也会令实际占用偏离预算。</p>
             <p><b>手数：</b>目标手数 = 向下取整（组合权益 × 该品种预算比例 ÷ 每手保证金），每手保证金 = 定仓参考价 × 乘数 × 模拟保证金率。同向目标绝对手数高于原持仓才加仓，少于则减仓；收盘信号不等于已成交。</p>
             <p><b>退出：</b>多头候选线为确认收盘价 − 2×ATR14，空头为收盘价 + 2×ATR14。持仓中多头线只升、空头线只降。盘中触线仅预警；收盘确认越线才安排下期开盘退出，跳空可能越过止损线。手续费每侧万1.2，另计每侧1跳滑点成本。</p>
           </details>
@@ -200,7 +201,7 @@
   </main>
   <div id="toast" class="toast" role="status"></div>
   <script src="research-links.js?v=1"></script>
-  <script src="allocation-review.js?v=opening-balance1"></script>
+  <script src="allocation-review.js?v=vol-budget1"></script>
   <script src="decision-dates.js?v=4"></script>
   <script src="refresh-health.js?v=5"></script>
   <script src="price-feed.js?v=5"></script>

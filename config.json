@@ -19,6 +19,7 @@
   "slippage_ticks_per_side": 1,
   "initial_paper_cash": 10000000,
   "trio_forward_approved_at": "2026-12-12T00:29:25+08:00",
+  "paper_vol_budget_from_close": "2026-12-16",
   "individual_paper_initial_cash": 1000000,
   "individual_risk_budget_per_trade": 0.04,
   "individual_target_margin_usage": 0.55,

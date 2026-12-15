@@ -20,6 +20,10 @@ const allocationReview=(function createAllocationReview(){
   }
   const voteText=v=>!v||Array.isArray(v)?"未留存三项分票":Object.entries({method:"适配",technical:"技术",trend:"趋势"}).map(([k,name])=>`${name}${v[k]===1?"偏多":v[k]===-1?"偏空":v[k]===0?"中性":"待核"}`).join(" / ");
   function budgetText(b){
+    if(b?.sizing_policy==="post_cap_v1"){
+      const net=b.budget_pct+1e-7<b.pre_vol_budget_pct*b.vol_multiplier?"，再按净敞口限制缩减":"";
+      return `限额后预算 ${pc(b.pre_vol_budget_pct)} × 波动系数 ${n(b.vol_multiplier)}${net} → 最终预算 ${pc(b.budget_pct)}。按权益 ${money(b.equity)} × 最终预算 ÷ 每手保证金 ${money(b.margin_per_lot)} 向下取整。定仓参考价 ${n(b.reference_price)}；入选评分 ${n(b.score)}。`;
+    }
     return b?`预算占权益 ${pc(b.budget_pct)} × 权益 ${money(b.equity)} ÷ 每手保证金 ${money(b.margin_per_lot)}，手数向下取整。定仓参考价 ${n(b.reference_price)}；波动缩放 ×${n(b.vol_multiplier)}，配置评分 ${n(b.score)}。`:"该次定仓的权益、预算及每手保证金未留存，无法再拆解手数变化。";
   }
   // Compare the executed and frozen decisions, never current mark-to-market signals.
