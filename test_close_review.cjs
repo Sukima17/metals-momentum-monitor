@@ -1,0 +1,28 @@
+const assert = require('node:assert/strict');
+global.window={};
+global.DecisionDates=require('./dist/decision-dates.js');
+require('./dist/close-review.js');
+require('./dist/review-edition.js');
+const {digest,quality}=window.CloseReview,ed=window.CloseEdition;
+assert.equal(Object.keys(ed.rows).length,20);
+assert.equal(Object.values(ed.rows).filter(x=>x.vwap).length,17);
+assert.equal(Object.values(ed.rows).filter(x=>x.week).length,16);
+assert.equal(Object.values(ed.rows).filter(x=>x.avwap).length,9);
+assert.equal(ed.rows.JM0.active,'JM2705');
+assert(ed.rows.JM0.raw<0&&ed.rows.JM0.adj>0);
+const d=ed.day, f={signal_date:d,execution_date:'2026-12-16',recorded_at:d+'T16:00:00+08:00',target_lots:-2};
+const p={symbol:'CU0',signed_lots:1,frozen_plan:f};
+const data={assets:[{symbol:'CU0',daily_date:d,daily_close:90000,tick:10,multiplier:5}],
+  paper_trading:{book_day:d,phase:'continuous_main',positions:[p],freeze_status:'frozen',next_session:f.execution_date,frozen_at:f.recorded_at}};
+const before=JSON.stringify(data);
+assert.equal(digest(data,d).lots,3);
+assert.equal(digest(data,d).amounts[0],312);
+assert.equal(JSON.stringify(data),before);
+assert.equal(digest(data,'2026-12-16'),null);
+data.paper_trading.freeze_status='waiting';
+assert.equal(digest(data,d).total,0);
+const k=Array.from({length:21},(_,i)=>({date:'2026-11-'+String(i+1).padStart(2,'0'),open:i+30,low:i+29,high:i+32,close:i+31}));
+const row={daily_candles:k,daily_close:51,daily_date:k.at(-1).date};
+assert.equal(quality(row).eff,1);
+assert.equal(quality({...row,daily_close:10}),null);
+console.log('Dated observations, plan costs and read-only checks passed');

@@ -21,6 +21,7 @@
     window.addEventListener('hashchange', openStyleBookmark);
   </script>
   <link rel="stylesheet" href="reader.css?v=dated-close1">
+  <link rel="stylesheet" href="close-review.css?v=1">
 </head>
 <body>
   <aside class="rail">
@@ -66,7 +67,9 @@
       <div class="rd-tools">
       <label>结论 <select id="rdAction"><option>全部</option><option>顺势做多</option><option>顺势做空</option><option>观察偏多</option><option>观察偏空</option><option>观望</option><option>待核</option></select></label>
       <label>品种 <select id="rdAsset"></select></label><label>观察取数 <select id="rdLane"><option value="main">主连</option><option value="month">分月衔接</option></select></label></div>
-      <p id="operationCount" aria-live="polite"></p><div id="operationRows"></div>
+      <p id="operationCount" aria-live="polite"></p>
+      <details id="closeReview"></details>
+      <div id="operationRows"></div>
       <details class="audit-guide"><summary>研究结论怎么读？</summary><p>唯一方向来自当日确认收盘的达标适配方法，剔除重复的20日风险调整趋势，保留其余方法原排名。无合格方法或方法给零均为观望，原因分开列示。</p><p>“顺势”表示方法与日线四因子同向，风险趋势支持，且仓位可用；否则列“观察偏多／偏空”。四因子是触发信号，不是第二张方向票。风险趋势 |Q| ≤ 0.25 为不足；波动百分比是相对基准仓位，不是保证金占比。</p><p>四法趋势共识等票统计：通道共振、布林＋CCI、多速度均线、收益动量各给多／空／中一票。四票齐备，至少三票同为多或空才标多数；缺失不算中性。点「展开四票」可看各法和多数规则自身的近一年适配核验（至少8笔完整往返、扣费收益和 Sharpe 均为正）。只作观察，不影响研究结论、冻结目标或成交。主连取数可能受换月跳空影响；分月衔接缺同日数据时显示待核。模拟盘仍按原规则收盘确认、下一可交易时段用具体分月执行。</p></details>
     <details class="audit-guide"><summary>原版四项核验：规则、阈值与开源出处（历史研究口径）</summary><p>这里是原页面的核验说明，不是新总览的结论算法，也不是正式组合的三取二资金配置规则。</p>
         <p><b>异动观察独立于交易。</b>蓄势看确认日K：20日布林带宽处于此前120日最低20%，且收盘在前20日高低区间内、距边界不足1个ATR14。日内任一侧触及同一分月前收的±5%即记录；盘中读数与确认收盘分开。两项均不参与多空票、开平仓或仓位。</p>
@@ -82,7 +85,7 @@
       <div class="opportunity-toolbar"><div class="filters" role="group" aria-label="筛选交易机会"><button class="opportunity-filter active" data-opportunity-filter="all">全部</button><button class="opportunity-filter" data-opportunity-filter="held">组合实持</button><button class="opportunity-filter" data-opportunity-filter="flat">组合空仓</button><button class="opportunity-filter" data-opportunity-filter="outside">候选池外</button></div><span id="opportunityCount"></span></div>
       <p class="panel-note">进攻盘方向取已冻结计划，价位只属于进攻盘当前实持。择优组合只列状态与拟动作；“拟”不代表已成交。</p>
       <div id="opportunityCards" class="opportunity-cards" aria-live="polite"></div>
-      <p class="panel-note">主连报价不是成交价。止损以收盘确认，下期执行。参考目标为进攻盘入场顺向 1／2 倍 ATR，不自动止盈。承接旧仓使用可核实的旧账价位，不是分月挂单；缺依据显示“—”。实际成交、调仓原因和收益见<a href="#allocationReview">组合账本</a>。</p>
+      <p class="panel-note"><b>主连模拟 · 分月执行未切换。</b>主连报价不是成交价。止损以收盘确认，下期执行。参考目标为进攻盘入场顺向 1／2 倍 ATR，不自动止盈。承接旧仓使用可核实的旧账价位，不是分月挂单；缺依据显示“—”。实际成交、调仓原因和收益见<a href="#allocationReview">组合账本</a>。</p>
     </section>
 
     <section class="panel capital-panel" id="capital">
@@ -202,17 +205,19 @@
   <div id="toast" class="toast" role="status"></div>
   <script src="research-links.js?v=1"></script>
   <script src="allocation-review.js?v=vol-budget1"></script>
-  <script src="decision-dates.js?v=4"></script>
+  <script src="decision-dates.js?v=stop-priority1"></script>
   <script src="refresh-health.js?v=5"></script>
   <script src="price-feed.js?v=5"></script>
   <script src="trade-levels.js?v=price3"></script>
   <script src="method-observation.js?v=20261207"></script>
-  <script src="overview-ui.js?v=confirmed-day4"></script>
+  <script src="review-edition.js?v=20261215"></script>
+  <script src="close-review.js?v=1"></script>
+  <script src="overview-ui.js?v=review1"></script>
   <script src="reader-scroll.js?v=overview1"></script>
-  <script src="paper-health.js?v=target-coverage1"></script>
+  <script src="paper-health.js?v=review1"></script>
   <script src="paper-returns.js?v=1"></script>
   <script src="selective-forward.js?v=opening-balance1"></script>
   <script src="book-inspector.js?v=opening-balance1"></script>
-  <script src="app.js?v=opening-balance1"></script>
+  <script src="app.js?v=stop-priority1"></script>
 </body>
 </html>

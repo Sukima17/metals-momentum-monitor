@@ -43,6 +43,32 @@ const DecisionDates=(()=>{
     const stamp=Date.parse(f.recorded_at);
     return stamp>=Date.parse(day+'T15:05:00+08:00')&&stamp<cutoff(day)?f.target_lots:null;
   }
-  return {holidays,expected,next,cutoff,target,researchOK,researchState,watch};
+  // Read-only projection of the forced book. Never change the sealed sizing or infer a fill.
+  function soloPlan(row,book,day=book?.book_day){
+    const f=row?.frozen_plan, held=row?.signed_lots;
+    const lots=n=>n===0?'空仓':(n>0?'多':'空')+Math.abs(n)+'手';
+    const unknown=(label,note='')=>({target:null,raw:null,action:label,label,note,stop:false});
+    if(!row)return unknown('账本待核');
+    if(!f)return unknown('未冻结');
+    const raw=target(f,book,day);
+    if(raw===null||!Number.isInteger(held)||row.confirmed_date!==day)
+      return unknown('目标待核','冻结记录与账户日期或手数不一致');
+    if(book.phase==='continuous_main'){
+      const events=(row.stop_events||[]).filter(x=>x.date===day&&x.mode==='close_confirmed_pending_exit');
+      if(row.stop_breached||events.length){
+        const event=events[0];
+        if(row.stop_breached!==true||events.length!==1||!held||event.fill_price!=null||
+           event.side!==Math.sign(held)||event.lots!==Math.abs(held))
+          return unknown('止损待核','退出标记与当日止损记录不一致');
+        return {target:0,raw,stop:true,label:'空仓',action:'待平'+lots(held),
+          note:'收盘止损优先'+(raw===0?'':' · 原始试算'+lots(raw)+'不执行')};
+      }
+    }
+    const side=raw>0?'多':'空';
+    const action=!raw?(held?'退出计划':'目标空仓'):!held?'待开'+side:
+      held*raw<0?'拟翻'+side:held===raw?'续持'+side:Math.abs(raw)>Math.abs(held)?'同向加'+side:'同向减'+side;
+    return {target:raw,raw,stop:false,label:lots(raw),action,note:f.stop_exit?'收盘止损退出计划':''};
+  }
+  return {holidays,expected,next,cutoff,target,soloPlan,researchOK,researchState,watch};
 })();
 if(typeof module!=='undefined')module.exports=DecisionDates;

@@ -106,12 +106,9 @@ const OperationReview=(()=>{
     return {box,panel};
   }
 function frozen(p){const f=p?.frozen_plan;if(!p)return '账本待核';return !f?'未冻结':!Number.isInteger(f.target_lots)?'已冻结 · 手数待核':lots(f.target_lots)+(f.stop_exit?' · 收盘止损退出计划':'')}
-function stance(p){
-  const q=p?.signed_lots,t=p?.frozen_plan?.target_lots;
-  if(!Number.isInteger(t))return '下期方向待核';
-  if(t===0)return q?'退出计划':'目标空仓';
-  const side=t>0?'多':'空';if(!Number.isInteger(q))return '计划做'+side;
-  return q===0?'待开'+side:q*t<0?'拟翻'+side:q===t?'续持'+side:Math.abs(t)>Math.abs(q)?'同向加'+side:'同向减'+side;
+function soloSummary(row,book){
+  const plan=DecisionDates.soloPlan(row,book);
+  return [lots(row?.signed_lots),plan.action,plan.target===null?'':plan.label,plan.note].filter(Boolean).join(' ｜ ');
 }
 function auditPanel(a,r){
   const note=market.paper_trading?.book_day===DecisionDates.expected()?'':'历史账本，仅供复核，不代表当前持仓或待执行指令。';
@@ -125,7 +122,7 @@ function auditPanel(a,r){
     '<div class="oldbox"><b>原版研究明细 · 不重算正式方向</b>'+OldEvidence.detail(x)+'</div><h4>② 正式账户：实际、冻结和执行分开</h4>'+
     box('1,000 万择优组合',member(a.id)?lot(p?.signed_lots)+' ｜ 下期：'+frozen(p):'候选池外，不适用')+
     (f?box('冻结计划',dOf(f.signal_date)+' 确认 → '+dOf(f.execution_date)+' 待执行；目标月 '+(f.contract||'待核')+'；'+(f.reason||'原因未记录')+'。出票明细只读冻结记录，不用当日研究票补填。'):'')+
-    box('逐品种进攻盘',lot(indiv?.signed_lots)+' ｜ '+stance(indiv)+' ｜ '+frozen(indiv))+
+    box('逐品种进攻盘',soloSummary(indiv,book))+
     box('旧阶段最近处理计划（封存）',old?dOf(old.signal_date)+' ｜ '+(old.sizing_basis?.method||'方法未留存')+' ｜ '+(old.reason||'原因未记录')+'；不代表新成交或当前冻结目标。':'无对应的可核验记录。')+
     '<p class="snap">影子现任和月末挑战者是留档研究，不是当日换方法。四法趋势共识仅供观察，不参与正式交易。</p></div>';
 }
@@ -149,6 +146,7 @@ function auditPanel(a,r){
     const all=market.assets||[],opts=$('#rdAsset'),saved=opts.value;
     const optionHTML='<option value="">全部品种</option>'+all.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+'</option>').join('');
     if(opts.innerHTML!==optionHTML){opts.innerHTML=optionHTML;opts.value=saved}
+    if(typeof window!=='undefined')window.CloseReview?.render(market,opts.value);
     const open=new Set([...document.querySelectorAll('.rd-row:has(.rd-more[open])')].map(x=>x.dataset.asset));
     const openedVotes=new Set([...document.querySelectorAll('.rd-cons-toggle[aria-expanded=true]')].map(x=>x.dataset.fixed));
     const get=a=>{const r=reading?.rows?.[a.id];return r&&r.date===a.daily_date?r:{error:'缺同批次确认收盘研究数据'}};
