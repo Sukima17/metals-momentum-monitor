@@ -13,21 +13,36 @@
   <script defer src="style-factors.js?v=price-status-1"></script>
   <script defer src="style-model-closes.js?v=style-close-1"></script>
   <script defer src="style-decisions.js?v=close-style-columns-2"></script>
-  <script defer src="style-board.js?v=close-coverage"></script>
+  <script defer src="style-board.js?v=style-tabs-1"></script>
   <script defer src="style-matrices.js?v=price-status-1"></script>
   <script defer src="tail-comparison.js?v=price-status-1"></script>
+  <link rel="stylesheet" href="style-interest.css?v=1">
+  <script defer src="style-interest-data.js?v=1"></script>
+  <script defer src="style-interest.js?v=base7"></script>
+  <link rel="stylesheet" href="style-tabs.css?v=p1">
+  <script defer src="style-tabs.js?v=p1"></script>
 </head>
 <body class="style-page">
   <main>
     <a class="sm-home" href="index.html">← 商品动量模型</a>
     <section class="panel style-panel" id="styleMaps">
       <header class="section-head sb-head"><div><h1>风格切换</h1><p class="sb-subtitle" id="sbDateLine"></p></div>
-        <div class="sm-controls"><label>研究日期<select id="smDate"></select></label></div>
+        <div class="sm-controls"><label id="styleAssetFilter">切换品种<select id="stageAsset"></select></label><label>研究日期<select id="smDate"></select></label></div>
       </header>
-      <nav class="sb-links"><a href="#decisions">收盘判断</a><a href="#stage">品种阶段</a><a href="#tail-comparison">大涨大跌对照</a><a href="#carry-convexity">Carry × 上下行尾部</a><a href="#daily-switches">全品种排序</a><a href="#holding">检查我的持仓</a><a href="#analysis-cards">分析卡</a><a href="#style-guide">指标定义</a></nav>
+      <nav class="sb-links style-tabs" aria-label="风格切换模块">
+        <a href="#decisions">收盘判断</a>
+        <a href="#open-interest">总持仓分布</a>
+        <a href="#stage">品种阶段</a>
+        <a href="#tail-comparison">大涨大跌对照</a>
+        <a href="#carry-convexity">Carry × 尾部</a>
+        <a href="#daily-switches">全品种排序</a>
+        <a href="#holding">检查我的持仓</a>
+        <a href="#analysis-cards">分析卡</a>
+        <a href="#style-guide">指标定义</a>
+      </nav>
       <section id="decisions" aria-labelledby="decisionTitle">
         <div class="sb-toolbar"><div><h2 id="decisionTitle">全品种收盘判断</h2><p id="decisionChanges" class="sb-sign-guide" aria-live="polite"></p><p id="decisionCoverage" class="sb-foot"></p></div></div>
-        <p class="tail-table-key"><b>下行尾部怎么看？</b> 看近期五日大跌超出通常波幅的部分。平均超出幅度达到历史基准的 1.20 倍就标为增强；从线上回到线下，就是原来的“退出增强”。开仓和平仓另看模型条件。<a href="#carry-convexity">看图解 ↓</a></p>
+        <p class="tail-table-key"><b>下行尾部怎么看？</b> 看近期五日大跌超出通常波幅的部分。平均超出幅度达到历史基准的 1.20 倍就标为增强；从线上回到线下，就是原来的“退出增强”。开仓和平仓另看模型条件。<a href="#carry-convexity">查看尾部象限 →</a></p>
         <p id="priceCoverage" class="sb-sign-guide" aria-live="polite"></p>
         <p class="sb-foot">15:00 观测价取自主模型最后一根五分钟 K 线。CTA 确认该交易日日线后，风格页更新趋势和尾部读数。Carry 单独等待近月、次月的有效收盘价。</p>
         <div class="sb-scroll"><table class="decision-table"><thead><tr>
@@ -43,8 +58,7 @@
       <section id="stage" aria-labelledby="stageTitle">
         <div class="stage-heading">
           <h2 id="stageTitle">当前阶段</h2>
-          <div class="sm-controls"><label for="stageAsset">切换品种</label><select id="stageAsset"></select></div>
-          <a id="stageCard" href="#analysis-cards">分析卡 ↓</a>
+          <a id="stageCard" href="#analysis-cards">分析卡 →</a>
         </div>
         <p id="modelSelected" class="stage-watch"></p>
         <div id="stageRoutes" class="stage-routes" aria-live="polite"></div>
@@ -52,7 +66,7 @@
         <p id="stageEvidence" class="stage-evidence"></p>
       </section>
       <section id="tail-comparison" class="sm-card stage-map" aria-labelledby="compTitle">
-        <header><div><h2 id="compTitle">近期大跌还是大涨更突出？</h2><p>从中间往两边看，左边是大跌，右边是大涨。达到虚线（1.20 倍）标为突出。点一侧的柱子或读数，在下图查看该品种对应方向的 Carry 位置。</p></div></header>
+        <header><div><h2 id="compTitle">近期大跌还是大涨更突出？</h2><p>从中间往两边看，左边是大跌，右边是大涨。达到虚线（1.20 倍）标为突出。点柱子或读数，切换到该品种对应方向的 Carry 象限。</p></div></header>
         <p id="compDate" class="tc-asof"></p>
         <table class="tc-table" aria-label="各品种大跌与大涨相对自身历史的倍数"><colgroup><col class="tc-name"><col class="tc-wing"><col class="tc-wing"><col class="tc-result"></colgroup>
           <thead><tr><th scope="col">品种</th><th scope="col">← 大跌（倍）</th><th scope="col">大涨（倍） →</th><th scope="col">收盘解读</th></tr></thead><tbody id="compRows"></tbody>
@@ -69,11 +83,24 @@
           <p><b>横着看月差</b>　近月比次月贵时，卖近月、换入较便宜的次月对多头有利。竖线右侧（含 +75）代表近月升水且月差幅度处于历史较高水平。左侧也包括升水较小的品种；负值表示近月更便宜。</p>
           <p aria-live="polite"><b id="tailHeightTitle"></b><br><span id="tailHeightExample"></span></p>
         </div>
-        <div class="sm-layout"><div><div class="sm-plot" id="smCarry"></div><p class="stage-key">○ 前收盘　● 当日收盘。箭头从前收盘指向当日收盘，粗箭头表示跨过分界线。纵轴回顾已经发生的行情；判断后市方向请看上方的「模型方向」。</p></div><aside class="sm-reading" id="smCarryNote" aria-live="polite"></aside></div>
+        <div class="sm-layout"><div><div class="sm-plot" id="smCarry"></div><p class="stage-key">○ 前收盘　● 当日收盘。箭头从前收盘指向当日收盘，粗箭头表示跨过分界线。纵轴回顾已经发生的行情；判断后市方向请看「收盘判断」中的模型方向。</p></div><aside class="sm-reading" id="smCarryNote" aria-live="polite"></aside></div>
         <div id="smCarryMiss" class="sm-missing"></div>
-        <a class="tc-back" href="#tail-comparison">↑ 返回大涨大跌对照</a>
+        <a class="tc-back" href="#tail-comparison">返回大涨大跌对照 →</a>
         <details class="stage-events"><summary>查看所选翼的当日象限切换</summary><p id="smComparison"></p><div id="smEvents"></div><details id="smCoverage"><summary id="smSwitchCoverage"></summary><div id="smGaps"></div></details></details>
         <p class="stage-source">每期为 5 个交易日，以此前 120 期绝对涨跌幅的中位数作为通常波幅。每期只计所选方向超出的部分，其余记零。近 24 期平均超幅除以前 120 期平均超幅，就是尾部倍数。它描述已经发生的行情。<a href="?styleDate=2026-12-07&amp;id=zinc&amp;wing=down#carry-convexity">用 12 月 7 日沪锌看一次实际变化</a></p>
+      </section>
+      <section id="open-interest" aria-labelledby="oiTitle">
+        <div class="sb-toolbar"><div><h2 id="oiTitle">总持仓分布</h2><p id="oiCoverage" class="sb-foot"></p></div>
+          <div class="oi-controls" lang="en">
+            <label class="oi-check"><input type="checkbox" id="oiNormal"> Normal fit</label>
+            <label>Group<select id="oiGroup"></select></label>
+            <label>Window<select id="oiWindow"><option value="12">1 year</option><option value="6">6 months</option><option value="3">3 months</option></select></label>
+            <label>View<select id="oiView"><option value="bins">Distribution</option><option value="line">Daily history</option></select></label>
+          </div>
+        </div>
+        <div id="oiGrid"></div>
+        <p class="sb-foot"><b>读图方法</b>　灰蓝柱表示每个持仓区间出现的交易日数，虚线标出所选日总持仓。经验分位用不高于当天持仓量的样本占比计算，Z 值使用样本标准差。切到 Daily history 查看逐日总量。持仓量是所有分月合约的合计，每份合约同时对应多空双方，单看总量无法识别 CTA 方向。</p>
+        <p class="sb-foot" id="oiSource"></p>
       </section>
       <section id="daily-switches" aria-labelledby="sbTitle">
         <div class="sb-toolbar"><div><h2 id="sbTitle">全品种风格与去向</h2><p id="sbSummary" class="sm-intro" aria-live="polite"></p></div>
@@ -88,8 +115,9 @@
       </section>
       <section id="holding" class="holding-panel"><div class="sb-toolbar"><h2>检查我的持仓</h2><label>我的持仓 <select id="holdingSide"><option value="1">多单</option><option value="-1">空单</option></select></label></div>
         <p id="holdingRead" aria-live="polite"></p></section>
-      <section id="analysis-cards"><div class="sb-toolbar"><h2>品种分析卡</h2><a href="#daily-switches">回到矩阵 ↑</a></div><div class="sb-cards" id="sbCards"></div></section>
-      <details class="sm-guide" id="style-guide"><summary><strong>四项指标的定义与交易读法</strong></summary>
+      <section id="analysis-cards"><div class="sb-toolbar"><h2>品种分析卡</h2><a href="#daily-switches">查看全品种排序 →</a></div><div class="sb-cards" id="sbCards"></div></section>
+      <section id="style-guide" aria-label="指标定义和方法">
+      <details class="sm-guide" open><summary><strong>四项指标的定义与交易读法</strong></summary>
         <div class="sm-guide-grid">
           <article id="style-carry">
             <h3>Carry <span>持有与展期收益</span></h3>
@@ -124,6 +152,7 @@
         <p>页面门槛用于本模型的风格分类。单翼倍数来自期货历史；期权 Gamma 需要具体合约，净收益核验还需要可成交报价。沪铜品种详情中的方向实验另用事先固定的条件分位数信号。<a href="asset.html?id=copper#copperOptionStudy">查看沪铜期权验证</a></p>
         <p>经济学与交易研究出处　<a href="https://www.nber.org/papers/w19325">Koijen 等《Carry》</a> · <a href="https://www.cmegroup.com/education/courses/option-greeks/options-gamma-the-greeks">CME 期权 Gamma</a> · <a href="https://www.aqr.com/Insights/Research/Journal-Article/Value-and-Momentum-Everywhere">Asness 等《Value and Momentum Everywhere》</a> · <a href="https://fairmodel.econ.yale.edu/ec439/jpde.pdf">Moskowitz 等《Time Series Momentum》</a></p>
       </details>
+      </section>
     </section>
   </main>
 </body>

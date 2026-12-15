@@ -5,7 +5,7 @@ on:
       task:
         description: Normal research overlay, or update only the verified dashboard shell
         type: choice
-        options: [research, refresh-header, portfolio-details, portfolio-risk]
+        options: [research, refresh-header, portfolio-details, portfolio-risk, cta-style-p1]
         default: research
       day:
         description: Reviewed domestic close in this release (blank = refresh foreign only)
@@ -28,6 +28,8 @@ concurrency:
 jobs:
   overlay:
     runs-on: ubuntu-latest
+    outputs:
+      base_release: ${{ steps.views.outputs.base_release }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -66,8 +68,16 @@ jobs:
           node --check dist/portfolio-risk.js
           (cd site && sha256sum latest.json paper-history.json selective-forward.json refresh-status.json overview-close.json) > "$RUNNER_TEMP/before-risk.sha256"
           cp dist/{index.html,portfolio-risk.html,portfolio-risk.css,portfolio-risk.js} site/
+      - name: Add CTA and style views to the current release without changing existing estimates
+        if: inputs.task == 'cta-style-p1'
+        id: views
+        run: |
+          echo "base_release=$(jq -r .release site/site-audit.json)" >> "$GITHUB_OUTPUT"
+          python tools/publish_cta_style.py site
+          node test_cta_lab.cjs
+          python -m unittest test_style_interest
       - name: Validate research coverage; protect everything outside the two pages
-        if: inputs.task != 'refresh-header' && inputs.task != 'portfolio-details' && inputs.task != 'portfolio-risk'
+        if: inputs.task != 'refresh-header' && inputs.task != 'portfolio-details' && inputs.task != 'portfolio-risk' && inputs.task != 'cta-style-p1'
         env:
           DAY: ${{ inputs.day }}
         run: |
@@ -92,6 +102,17 @@ jobs:
       url: ${{ steps.publish.outputs.page_url }}
     steps:
       - run: sleep 60
+      - name: Refuse to supersede a newer main or live release
+        if: inputs.task == 'cta-style-p1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BASE_RELEASE: ${{ needs.overlay.outputs.base_release }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          base=$(gh api "repos/$GH_REPO/pages" --jq .html_url)
+          test "$(curl -fsSL --retry 3 "${base%/}/site-audit.json?guard=$GITHUB_RUN_ID" | jq -r .release)" = "$BASE_RELEASE"
       - id: publish
         uses: actions/deploy-pages@v4
       - uses: actions/checkout@v4

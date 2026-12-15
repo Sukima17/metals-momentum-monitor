@@ -125,7 +125,7 @@ def merged_reports(asset, registry):
     return sorted(by_issue.values(),key=lambda r:r["issue"])
 
 
-def asset_results(asset, reports, peers, seeds, ticks, audit, weekly_rows=()):
+def asset_results(asset, reports, peers, seeds, ticks, audit, weekly_rows=(), projection_seed=None):
     rows=asset["history"]
     days=[r["date"] for r in rows]
     weeks={d:latest_week(weekly_rows,d) for d in days} if weekly_rows else {}
@@ -134,6 +134,10 @@ def asset_results(asset, reports, peers, seeds, ticks, audit, weekly_rows=()):
     state=StrengthState()
     for c in seeds:
         state.advance(c)
+    if projection_seed is not None:
+        # A compact state before the first visible close. Each as-of replay
+        # appends only observations through the selected session.
+        projection_seed.update(logs=list(state._logs), ema=dict(state._ema))
     prior_smooth=None
     previous_day=None
     entries={}
@@ -172,6 +176,9 @@ def asset_results(asset, reports, peers, seeds, ticks, audit, weekly_rows=()):
                       "p":round(value,3),"d":round(dvalue,3) if dvalue is not None else None,
                       "anchor":report["issue"] if anchor else None,"u":triggered[0],"l":triggered[1],
                       "ru":raw_triggers[0],"rl":raw_triggers[1]}
+        if anchor:
+            # Keep the offset before clipping: Net minus raw loses it at the caps.
+            entries[day]["baseOffset"] = anchor[0] - gain * anchor[1]
         if anchor and weeks:
             initial, current = weeks[days[j]], weeks[day]
             shift = overlay(initial, current)
@@ -187,7 +194,7 @@ def asset_results(asset, reports, peers, seeds, ticks, audit, weekly_rows=()):
                 upper, lower = triggered if shift == 0 else scenarios(
                     price, ticks, pos, lambda p: adjusted(continuous_projection(p)))
                 entries[day]["w"] = dict(p=round(pos,3), d=delta, u=upper, l=lower,
-                                         impact=round(pos-value,3), week=current["date"],
+                                         impact=round(pos-value,3), offset=shift, week=current["date"],
                                          available=current["available_from"], startWeek=initial["date"])
         prior_smooth=smooth
     return entries
@@ -253,7 +260,8 @@ def main():
         tick=tick_for(a,config)
         reports=merged_reports(a,registry)
         peer=sorted(calendars[a["exchange"],a["basis"]])
-        assets[a["symbol"]]={"tick":tick,"reports":reports,"rows":asset_results(a,reports,peer,seed.get(a["symbol"],[]),tick,audit,weekly["assets"].get(a["symbol"],()))}
+        initial = {}
+        assets[a["symbol"]]={"start":initial,"tick":tick,"reports":reports,"rows":asset_results(a,reports,peer,seed.get(a["symbol"],[]),tick,audit,weekly["assets"].get(a["symbol"],()),initial)}
     result=dict(priceBuilt=snapshot["built"],step=STEP,span=SPAN,assets=assets,audit=audit,weekly=weekly,subsequent=later_reports(snapshot,assets,audit))
     result["weeklyTrial"]=weekly_audit(audit,weekly)
     save(DIST/"cta-insights-data.js","window.CTA_SNAPSHOT = "+dump(snapshot)+";\nwindow.CTA_RESEARCH = "+dump(result)+";\n")

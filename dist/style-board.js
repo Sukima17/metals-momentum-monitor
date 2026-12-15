@@ -154,7 +154,7 @@
     const detail=el('details','sb-history');detail.append(el('summary','','最近五个收盘间隔的路径与门槛'),
       el('p','',weekPath(day,r.id,dir)),el('p','','下次收盘核对当前值 / 门槛　'+(thresholdReadings(v)||'待补数')));
     const phaseLink=selectFrom(r.id,'stage'), riskLink=selectFrom(r.id,'carry-convexity');
-    riskLink.textContent='同页尾部象限 ↑';
+    riskLink.textContent='查看尾部象限 →';
     const foot=el('footer');foot.append(phaseLink);foot.append(link('Value × Momentum 轨迹 ↗',F.url('asset.html',day,dir,r.id,'styleTrajectory')),
       riskLink);
     box.append(detail,foot); return box;
@@ -322,9 +322,6 @@
     history.replaceState(null,'',address);
     render();
   });
-  const guide=get('style-guide');
-  document.querySelector('a[href="#style-guide"]').onclick=()=>{guide.open=true;};
-  if(location.hash==='#style-guide') guide.open=true;
   render();
   if(location.hash.startsWith('#card-'))document.getElementById(location.hash.slice(1))?.scrollIntoView();
 })();

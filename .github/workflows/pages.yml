@@ -206,6 +206,8 @@ jobs:
         run: python cta_preview.py --offline
       - name: Update style changes and model decisions from the confirmed CTA close
         run: python style_dashboard.py
+      - name: Refresh completed all-month open interest for style research
+        run: python style_interest.py
       - name: Preserve latest cloud snapshot
         run: mkdir -p state && cp dist/latest.json state/cloud_latest.json
       - name: Save paper-trading ledger
@@ -269,6 +271,9 @@ jobs:
         env:
           DAILY_OI_CLAIM: ${{ needs.route.outputs.oi_day }}
         run: python3 tools/oi_overlay.py site
+      - name: Retry missing style open interest in the same close snapshot
+        if: ${{ hashFiles('site/style-interest-data.js') != '' }}
+        run: python3 style_interest.py --site site
       - if: always()
         uses: actions/cache/save@v4
         with:

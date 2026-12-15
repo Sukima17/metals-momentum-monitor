@@ -170,6 +170,7 @@
     $("focusSelect").replaceChildren(...matches.map(i=>new Option(i.name+" · "+i.exchange+" · "+i.symbol,i.symbol)));
     $("focusSelect").disabled=!a;
     if(a)$("focusSelect").value=a.symbol;
+    CtaMap.draw(matches,a,atDate,model,asOf(),id=>{selected=id;signals(u)});
     $("deskCount").textContent=matches.length+" / "+u.length+" markets";
     CtaContributions.draw(a,asOf(),model,mode);
     const r=atDate(a),m=r?.research;
@@ -180,21 +181,26 @@
     $("signalDetail").innerHTML=table(["Horizon","EMA strength","Momentum strength","Horizon score"],labels.map((n,i)=>[n,signed(m.parts[i][0],1),signed(m.parts[i][1],1),signed(m.h[i],1)]))+'<p class="chart-explanation">'+signalPositionReading(a,r,estimate)+'</p>';
     $("signalLevels").innerHTML='<p class="chart-insight">'+insight(a,r,estimate)+'</p>';
   }
-  const descriptions={tracker:"先看各品种仓位，再看哪些收盘价会引发加仓、减仓或转向。",signals:"比较三个期限的连续趋势强度与方向变化。",charts:"按同一日期查看价格、仓位和三个期限的强度。",audit:"用随后五期 Kpler 报告核对新版，并逐笔查看偏差。"};
+  function projections(u){
+    const a=prepareSelection(u);
+    CtaPaths.draw(u,a,atDate,model,asOf(),$("model").value,research,id=>{selected=id;projections(u)});
+  }
+  const descriptions={paths:"选择收盘路径，比较不同涨跌幅下的条件仓位与横盘偏移。",tracker:"先看各品种仓位，再看哪些收盘价会引发加仓、减仓或转向。",signals:"比较三个期限的连续趋势强度与方向变化。",charts:"按同一日期查看价格、仓位和三个期限的强度。",audit:"用随后五期 Kpler 报告核对新版，并逐笔查看偏差。"};
   function render(){
     const u=filtered();$("deskCount").textContent=u.length+" markets";
     if(view==="tracker")board(u);
+    if(view==="paths")projections(u);
     if(view==="signals")signals(u);
     if(view==="charts"){$("gallery").replaceChildren(...u.map(a=>CtaCharts.chart(a,asOf(),$("window").value,$("priceMode").value,$("model").value)));$("chartCount").textContent=u.length+" markets"}
     if(view==="audit")CtaResearch.renderAudit(research.audit,assets,research.subsequent,research.weeklyTrial);
   }
-  const paths={signals:"signals",detail:"signals",chartbook:"charts",validation:"audit",overview:"tracker",focus:"tracker",levels:"tracker"};
+  const paths={projections:"paths",horizonMap:"signals",signals:"signals",detail:"signals",chartbook:"charts",validation:"audit",overview:"tracker",focus:"tracker",levels:"tracker"};
   function openView(){
     const id=location.hash.slice(1)||"overview";if(id!=="method")view=paths[id]||"tracker";
     for(const el of document.querySelectorAll("[data-views]"))el.hidden=!el.dataset.views.split(" ").includes(view);
     for(const link of document.querySelectorAll("[data-tab]")){if(link.dataset.tab===view)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current")}
     $("viewIntro").textContent=descriptions[view];render();
-    if(id==="levels")$("matrix").scrollIntoView();else if(["method","detail","focus"].includes(id))$(id).scrollIntoView();else window.scrollTo(0,0);
+    if(id==="levels")$("matrix").scrollIntoView();else if(["method","detail","focus","horizonMap"].includes(id))$(id).scrollIntoView();else window.scrollTo(0,0);
   }
   for(const id of ["day","model","market","sector","sort","window","priceMode","signalFilter"])$(id).addEventListener("change",render);
   $("focusSelect").onchange=()=>{selected=$("focusSelect").value;signals(filtered())};$("weekAsset").onchange=showWeekly;
