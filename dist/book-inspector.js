@@ -70,6 +70,13 @@ const BookInspector=(()=>{
     return keys.every(k=>{
       const b=book(h,k),a=receipt(m,k);
       if(!a)return false;
+      if(!b&&m.registration&&k!==keys[0]){
+        const w=m.registration.balances?.[k];
+        return !!w&&m.status==='awaiting_common_close'&&!m.common_start&&m.registration.signal_day===h.book_day&&
+          a.as_of===m.registration.trading_day&&w.equity===a.current_equity&&!a.plans.length&&
+          a.positions.length===Object.keys(w.positions).length&&w.change_history.length===a.positions.length&&
+          a.positions.every(p=>w.positions[p.symbol]===p.lots&&w.change_history.some(c=>c.symbol===p.symbol&&c.to_lots===p.lots&&c.initial_balance&&c.price>0));
+      }
       if(!b)return k!==keys[0]&&!m.common_start&&(m.status==='review'||(m.status==='awaiting_common_close'&&a.current_equity===a.principal&&!a.positions.length&&!a.plans.length));
       const last=b.daily_history.at(-1);if(!last||last.date!==m.book_day||last.equity!==a.current_equity)return false;
       const pos=b.positions.filter(r=>r.signed_lots), plans=b.positions.filter(r=>r.frozen_plan);
@@ -77,9 +84,45 @@ const BookInspector=(()=>{
     });
   }
   const waiting=k=>k!==keys[0]&&!book(h,k)&&m?.status==='awaiting_common_close';
+  function openingView(manifest,key){
+    const record=manifest.registration,rows=record?.accounts?.[key];
+    if(!rows||key===keys[0]||manifest.status!=='awaiting_common_close'||manifest.book_day!==record.signal_day)return null;
+    const wallet=record.balances[key],filled=wallet.change_history;
+    const costs=filled.reduce((sum,row)=>sum+row.costs_cny,0),net=wallet.equity;
+    const positions=filled.map(row=>{
+      const signed=wallet.positions[row.symbol],size=Math.abs(signed),notional=size*row.price*row.multiplier,margin=notional*row.margin_rate;
+      return {symbol:row.symbol,asset:row.asset,asset_id:row.asset_id,side:Math.sign(signed),signed_lots:signed,lots:size,
+        book_entry_price:row.price,entry_price:row.price,current_price:row.price,entry_time:row.reference_at,allocation_reason:row.allocation_reason,
+        notional_cny:notional,notional_exposure_pct:notional/net*100,margin_rate_pct:row.margin_rate*100,
+        margin_occupied_cny:margin,margin_usage_pct:margin/net*100,stop_price:row.stop_price,stop_set_date:row.signal_date,
+        stop_distance_pct:(row.stop_price/row.price-1)*100,stop_risk_cny:Math.max(0,row.stop_price-row.price)*row.multiplier*size,
+        stop_status:'初始线 · 待收盘',historical_pnl_cny:-row.costs_cny,history_started_at:record.trading_day,
+        initial_entry:row,unrealized_cny:0,unrealized_pct:0};
+    });
+    return {positions,changes:filled,costs,net};
+  }
+  function initialTable(manifest){
+    const record=manifest?.registration,period=manifest?.initial_period;
+    if(!record&&!period)return '';
+    const portfolio=key=>period?period[key].entries:record.balances[key].change_history;
+    const home=portfolio(keys[1]),four=portfolio(keys[2]);
+    const rows=home.map(entry=>{
+      const other=four.find(row=>row.symbol===entry.symbol);
+      return [entry.asset,entry.fill_basis==='retrospective_open'?'12/14 21:00 夜盘 · 事后补录':'12/15 09:00 日盘 · 事后补录',
+        num(entry.price),
+        lots(entry.target_lots??entry.to_lots),other?lots(other.target_lots??other.to_lots):'空仓'];
+    });
+    const headline=period?'起始段扣费收益（不计入前向）｜'+keys.slice(1).map((key,index)=>names[index+1]+' '+pct(period[key].return_pct)+' · ¥'+num(period[key].pnl)).join('　'):
+      '12 月 15 日模拟起始仓已登记｜夜盘事后补录，日盘以当日开盘价核账。收盘前仅列已核成本，不估算当日收益。';
+    const costs=keys.slice(1).map((key,index)=>names[index+1]+' ¥'+num(portfolio(key).reduce((total,row)=>total+(row.costs_cny||0),0))).join('，');
+    return '<p class="bi-note"><strong>'+esc(headline)+'</strong></p><details'+(period?'':' open')+'><summary>起始仓明细 · 与前向收益分开</summary>'+
+      table(['品种','开盘口径','主连参考价','总览适配盘','四法共识盘'],rows)+note('登记时间 '+(record?.registered_at||period[keys[1]].registered_at)+'。手数来自 12 月 14 日收盘研究快照，非当晚事前冻结单。两新盘各 1,000 万元；已核开仓成本（含一跳滑点）：'+costs+'。')+
+      note('起始段截至 12 月 15 日收盘。此后仓位延续，三盘从该收盘权益起算前向收益、回撤和换手。原盘历史不变。')+'</details>';
+  }
   function period(){
     const p=byId('biPeriod'),f=byId('biFrom'),t=byId('biTo'),out=byId('biRangeResult'),custom=p.value==='custom';
     f.parentElement.hidden=t.parentElement.hidden=!custom;
+    byId('initialBalances').innerHTML=initialTable(m);
     if(!m){out.textContent=problem;return}
     const latest=m.comparison_day||m.book_day;
     if(!custom||!t.value){
@@ -103,14 +146,15 @@ const BookInspector=(()=>{
     const el=byId('biCards');
     if(!m){el.textContent=problem;return}
     el.innerHTML=keys.map((k,i)=>{
-      const a=receipt(m,k),pos=a.positions,unknown=!book(h,k)&&!waiting(k);
+      const a=receipt(m,k),pos=a.positions,unknown=!book(h,k)&&!waiting(k),opening=openingView(m,k);
+      if(opening)return '<button type="button" class="bi-card" data-book="'+k+'" aria-pressed="'+(k===selected)+'"><b>'+names[i]+'</b><strong>¥'+num(opening.net)+'</strong><span>'+esc(rules[i])+'</span><span>起始仓 · 事后补录 '+opening.positions.length+' 空</span><small>本金扣开仓成本 ¥'+num(opening.costs)+'，尚未盯市</small><small>前向收益从 15 日收盘起算</small></button>';
       const old=k===keys[0]?h.strategies?.[0]:null,b=book(h,k);
       const sum=field=>waiting(k)?0:b?.positions?.length===h.scope.length&&b.positions.every(r=>Number.isFinite(r[field]))?b.positions.reduce((v,r)=>v+r[field],0):null;
       const margin=sum('margin_usage_pct'),expo=sum('notional_exposure_pct'),used=sum('margin_occupied_cny');
       const cash=Number.isFinite(a.current_equity)&&Number.isFinite(used)?a.current_equity-used:null;
       return '<button type="button" class="bi-card" data-book="'+k+'" aria-pressed="'+(k===selected)+'"><b>'+names[i]+'</b><strong>¥'+num(a.current_equity)+'</strong><span>'+esc(rules[i])+'</span><span>'+
         esc(unknown?'持仓待核':waiting(k)?'开户空仓 · 尚未盯市':pos.length+' 个实持 · '+pos.filter(r=>r.lots>0).length+' 多 / '+pos.filter(r=>r.lots<0).length+' 空')+'</span><small>'+
-        esc((old?'历史收益 '+pct(m.legacy_return_pct):a.metrics?'起算以来 '+pct(a.metrics.return_pct):'收益未起算')+' · 保证金 '+pct(old?.gross_margin_usage_pct??margin))+'</small>'+
+        esc((old?'历史收益 '+pct(m.legacy_return_pct):a.metrics?'前向收益 '+pct(a.metrics.return_pct):'收益未起算')+' · 保证金 '+pct(old?.gross_margin_usage_pct??margin))+'</small>'+
         '<small>名义敞口 '+pct(old?.gross_exposure_pct??expo)+' · 可用资金 ¥'+num(old?.cash_buffer_cny??cash,0)+'</small><small>'+
         esc(a.plans.length?a.plans.length+' 个冻结目标（非成交）':'无已核实冻结目标')+'</small></button>';
     }).join('');
@@ -145,6 +189,7 @@ const BookInspector=(()=>{
   }
   function auditPrice(r,assets){
     if(!day(r.execution_date))return '未留执行日，不能核对开盘';
+    if(r.initial_balance)return (r.fill_basis==='retrospective_open'?'12/14 夜盘':'12/15 日盘')+'主连开盘 · 事后补录';
     if(r.fill_basis==='contract_open')return '分月开盘参考，非成交回报';
     const bs=(assets||[]).find(a=>a.symbol===r.symbol)?.daily_candles?.filter(b=>b.date===r.execution_date);
     if(bs?.length!==1||!(bs[0].open>0))return '未取得当日主连开盘价';
@@ -166,7 +211,14 @@ const BookInspector=(()=>{
     view.planNote=review?'账户回执待核，不推算手数或预算。':start?'两新盘未共同起算：需同日原盘按时冻结，并且两套方法均取得完整同日凭据。'+(late?'本日盯市已过冻结窗口。':'')+'开户空仓，不补历史交易。':
       late?'本日盯市已过冻结窗口；下一交易时段沿用原仓，不发调仓指令。':
       stamp?'本品种缺可核验的同日冻结单，不使用试算数。':'未见按时冻结的目标；下一交易时段无可执行调仓。';
-    const by=new Map((b?.positions||[]).map(x=>[x.symbol,x]));
+    const opening=start?openingView(m,k):null;
+    if(opening)Object.assign(view,{viewState:'registered',book_day:m.registration.trading_day,
+      accountEquity:opening.net,next_session:DecisionDates.next(m.registration.trading_day),
+      position_changes:opening.changes,recent_changes:opening.changes,history_count:opening.changes.length,
+      planNote:'前向收益未共同起算。15 日模拟起始仓为事后补录，按开盘价列示，尚未盯市。下期调仓等收盘确认。'});
+    if(m.initial_period?.[k])view.accountRule+=' · 账户权益历史含起始段，前向收益另见上方同期比较';
+    view.recent_changes=view.recent_changes.map(r=>r.initial_balance?{...r,action:'模拟起始仓'}:r);
+    const by=new Map((opening?.positions||b?.positions||[]).map(x=>[x.symbol,x]));
     view.positions=h.scope.flatMap(s=>{
       let r=by.get(s.symbol);if(!r&&!start)return [];
       r=r||{symbol:s.symbol,asset:s.name,asset_id:s.id,signed_lots:0,lots:0,side:0,margin_usage_pct:0,margin_occupied_cny:0,notional_cny:0};
@@ -180,6 +232,8 @@ const BookInspector=(()=>{
   function dayPanel(k){
     const el=byId('biOriginalDay'),b=book(h,k);
     el.innerHTML='';
+    const opening=openingView(m,k);
+    if(opening){el.innerHTML=note('2026-12-15 · 起始登记，未出收盘权益。')+table(['品种','记录','手数','开盘价','成本（元）'],opening.changes.map(row=>[row.asset,'事后补录',lots(row.to_lots),num(row.price),num(row.costs_cny)]));return}
     if(!b){el.innerHTML+=note(waiting(k)?'尚无首个盯市日，没有成交记录。':problem||'本账户账本待核。');return}
     const dates=b.daily_history.map(r=>r.date).filter(day).sort().reverse();
     if(!dates.length){el.innerHTML+=note('暂无正式盯市记录。');return}
@@ -203,7 +257,7 @@ const BookInspector=(()=>{
     byId('paperFreshness').hidden=!solo&&!orig;
     byId('bookStrip').hidden=solo;const panel=byId('allocationPaperPanel');panel.hidden=solo||!h||!m;
     if(!solo){cards();if(h&&m){const view=accountView(k,h,m);panel.dataset.account=k;renderAccount(view);dayPanel(k);
-      byId('paperTime').textContent=view.accountName+' · '+(view.viewState==='opening'?'开户待共同起算':view.viewState==='review'?'账期或冻结回执待核':'正式盯市 '+view.book_day);
+      byId('paperTime').textContent=view.accountName+' · '+(view.viewState==='registered'?'12 月 15 日起始登记 · 待收盘':view.viewState==='opening'?'开户待共同起算':view.viewState==='review'?'账期或冻结回执待核':'正式盯市 '+view.book_day);
     }}else if(h){byId('paperTime').textContent='逐品种进攻盘 · 账本确认日 '+h.book_day}
   }
   function bind(p,render){
@@ -224,6 +278,6 @@ const BookInspector=(()=>{
       h=hist;m=manifest;problem='';choose(selected);period();
     }).catch(()=>{if(seq===request){h=m=null;cache=null;problem='回执与账本不全或非同一版本，请重新读取快照。';choose(selected);period()}});
   }
-  return {bind,accountView,archive,daily,compare,validPair,keys,action,frozenWhy,freezeStamp,auditPrice};
+  return {bind,accountView,archive,daily,compare,validPair,keys,action,frozenWhy,freezeStamp,auditPrice,initialTable};
 })();
 if(typeof module!=='undefined')module.exports=BookInspector;

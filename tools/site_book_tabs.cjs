@@ -17,8 +17,10 @@ async function checkTabs(p,ledger,manifest){
     const mark=manifest.accounts[k==='allocation'?'original':k];
     for(const s of ledger.scope){
       const row=trs.locator('xpath=self::tr[@data-symbol="'+s.symbol+'"]'),cells=row.locator('td');
-      const held=mark.positions.find(x=>x.symbol===s.symbol)?.lots||0;
+      const entry=manifest.registration?.accounts?.[k]?.[s.symbol];
+      const held=entry?.price?entry.target_lots:mark.positions.find(x=>x.symbol===s.symbol)?.lots||0;
       assert.match((await cells.nth(0).innerText()).replace(/\s/g,''),new RegExp(held?(held>0?'多':'空')+Math.abs(held)+'手':'空仓'));
+      if(entry)assert.match(await cells.nth(2).innerText(),held?/事后补录/:/待核日盘/);
       assert.match(await cells.nth(2).innerText(),/预算|每手保证金/);
       if(!mark.plans.some(x=>x.symbol===s.symbol))assert.match(await cells.nth(1).innerText(),/未冻结|待核/);
     }

@@ -1,0 +1,285 @@
+{
+  "overview_method_v1": {
+    "CU0": {
+      "target_lots": -12,
+      "target_weight": -0.0709956,
+      "sizing_basis": {
+        "equity": 10000000,
+        "reference_price": 91020.0,
+        "margin_per_lot": 59163.0,
+        "budget_pct": 7.272955795196092,
+        "score": 0.560186566666457,
+        "vol_multiplier": 0.6,
+        "volatility_20d_pct": 10.917046444510984,
+        "conviction": 1.0,
+        "method": "斐波那契0.618通道"
+      },
+      "votes": {
+        "model": "overview_method_v1",
+        "day": "2026-12-14",
+        "side": -1,
+        "key": "fibonacci_0618",
+        "label": "斐波那契0.618通道",
+        "basis": "confirmed_main"
+      },
+      "risk_adjusted_trend": -1.1501683724435792,
+      "noise_ratio": 0.23191283856159162,
+      "stop_basis": {
+        "date": "2026-12-14",
+        "close": 91020.0,
+        "candidate": 96634.28571428571,
+        "atr14": 2807.142857142855
+      },
+      "stop_price": 96634.28571428571,
+      "reason": "模拟起始仓 · 事后补录 · 斐波那契0.618通道"
+    },
+    "AL0": {
+      "target_lots": -51,
+      "target_weight": -0.0625209,
+      "sizing_basis": {
+        "equity": 10000000,
+        "reference_price": 18860.0,
+        "margin_per_lot": 12259.0,
+        "budget_pct": 6.313687715649952,
+        "score": 0.4863006381491108,
+        "vol_multiplier": 0.35,
+        "volatility_20d_pct": 7.531893464341266,
+        "conviction": 1.0,
+        "method": "TSMOM 20/60/120"
+      },
+      "votes": {
+        "model": "overview_method_v1",
+        "day": "2026-12-14",
+        "side": -1,
+        "key": "tsmom_ensemble",
+        "label": "TSMOM 20/60/120",
+        "basis": "confirmed_main"
+      },
+      "risk_adjusted_trend": -1.9592765374016472,
+      "noise_ratio": 0.41012931979807704,
+      "stop_basis": {
+        "date": "2026-12-14",
+        "close": 18860.0,
+        "candidate": 19954.285714285714,
+        "atr14": 547.1428571428569
+      },
+      "stop_price": 19954.285714285714,
+      "reason": "模拟起始仓 · 事后补录 · TSMOM 20/60/120"
+    },
+    "ZN0": {
+      "target_lots": -54,
+      "target_weight": -0.0747792,
+      "sizing_basis": {
+        "equity": 10000000,
+        "reference_price": 23080.0,
+        "margin_per_lot": 13848.0,
+        "budget_pct": 7.495821889768145,
+        "score": 0.5773524337307315,
+        "vol_multiplier": 0.6,
+        "volatility_20d_pct": 5.845092218577361,
+        "conviction": 1.0,
+        "method": "斐波那契0.618通道"
+      },
+      "votes": {
+        "model": "overview_method_v1",
+        "day": "2026-12-14",
+        "side": -1,
+        "key": "fibonacci_0618",
+        "label": "斐波那契0.618通道",
+        "basis": "confirmed_main"
+      },
+      "risk_adjusted_trend": -1.282270612624163,
+      "noise_ratio": 0.33256971413983283,
+      "stop_basis": {
+        "date": "2026-12-14",
+        "close": 23080.0,
+        "candidate": 24000.0,
+        "atr14": 460.0
+      },
+      "stop_price": 24000.0,
+      "reason": "模拟起始仓 · 事后补录 · 斐波那契0.618通道"
+    },
+    "LC0": {
+      "target_lots": -23,
+      "target_weight": -0.02738932,
+      "sizing_basis": {
+        "equity": 10000000,
+        "reference_price": 85060.0,
+        "margin_per_lot": 11908.400000000001,
+        "budget_pct": 2.7826926749363077,
+        "score": 0.21433198544807613,
+        "vol_multiplier": 1.0,
+        "volatility_20d_pct": 12.211193227767255,
+        "conviction": 1.0,
+        "method": "斐波那契0.618通道"
+      },
+      "votes": {
+        "model": "overview_method_v1",
+        "day": "2026-12-14",
+        "side": -1,
+        "key": "fibonacci_0618",
+        "label": "斐波那契0.618通道",
+        "basis": "confirmed_main"
+      },
+      "risk_adjusted_trend": -0.29512331266061187,
+      "noise_ratio": 0.3769447991798133,
+      "stop_basis": {
+        "date": "2026-12-14",
+        "close": 85060.0,
+        "candidate": 92708.57142857143,
+        "atr14": 3824.2857142857174
+      },
+      "stop_price": 92708.57142857143,
+      "reason": "模拟起始仓 · 事后补录 · 斐波那契0.618通道"
+    },
+    "PT0": {
+      "target_lots": -8,
+      "target_weight": -0.055924,
+      "sizing_basis": {
+        "equity": 10000000,
+        "reference_price": 317.75,
+        "margin_per_lot": 69905.0,
+        "budget_pct": 6.1348419244495,
+        "score": 0.47252535715517124,
+        "vol_multiplier": 0.8,
+        "volatility_20d_pct": 15.635883802265882,
+        "conviction": 1.0,
+        "method": "斐波那契0.618通道"
+      },
+      "votes": {
+        "model": "overview_method_v1",
+        "day": "2026-12-14",
+        "side": -1,
+        "key": "fibonacci_0618",
+        "label": "斐波那契0.618通道",
+        "basis": "confirmed_main"
+      },
+      "risk_adjusted_trend": -0.769342288193945,
+      "noise_ratio": 0.30252021660933276,
+      "stop_basis": {
+        "date": "2026-12-14",
+        "close": 317.75,
+        "candidate": 345.5642857142857,
+        "atr14": 13.907142857142844
+      },
+      "stop_price": 345.5642857142857,
+      "reason": "模拟起始仓 · 事后补录 · 斐波那契0.618通道"
+    }
+  },
+  "overview_four_v1": {
+    "CU0": {
+      "target_lots": -16,
+      "target_weight": -0.0946608,
+      "sizing_basis": {
+        "equity": 10000000,
+        "reference_price": 91020.0,
+        "margin_per_lot": 59163.0,
+        "budget_pct": 9.999999999999998,
+        "score": 0.560186566666457,
+        "vol_multiplier": 0.6,
+        "volatility_20d_pct": 10.917046444510984,
+        "conviction": 1.0,
+        "method": "四法：0多/3空/1中"
+      },
+      "votes": {
+        "model": "overview_four_v1",
+        "day": "2026-12-14",
+        "side": -1,
+        "components": [
+          0,
+          -1,
+          -1,
+          -1
+        ],
+        "label": "四法：0多/3空/1中",
+        "basis": "confirmed_main"
+      },
+      "risk_adjusted_trend": -1.1501683724435792,
+      "noise_ratio": 0.23191283856159162,
+      "stop_basis": {
+        "date": "2026-12-14",
+        "close": 91020.0,
+        "candidate": 96634.28571428571,
+        "atr14": 2807.142857142855
+      },
+      "stop_price": 96634.28571428571,
+      "reason": "模拟起始仓 · 事后补录 · 四法：0多/3空/1中"
+    },
+    "AL0": {
+      "target_lots": -81,
+      "target_weight": -0.0992979,
+      "sizing_basis": {
+        "equity": 10000000,
+        "reference_price": 18860.0,
+        "margin_per_lot": 12259.0,
+        "budget_pct": 9.999999999999998,
+        "score": 0.4863006381491108,
+        "vol_multiplier": 0.35,
+        "volatility_20d_pct": 7.531893464341266,
+        "conviction": 1.0,
+        "method": "四法：0多/4空/0中"
+      },
+      "votes": {
+        "model": "overview_four_v1",
+        "day": "2026-12-14",
+        "side": -1,
+        "components": [
+          -1,
+          -1,
+          -1,
+          -1
+        ],
+        "label": "四法：0多/4空/0中",
+        "basis": "confirmed_main"
+      },
+      "risk_adjusted_trend": -1.9592765374016472,
+      "noise_ratio": 0.41012931979807704,
+      "stop_basis": {
+        "date": "2026-12-14",
+        "close": 18860.0,
+        "candidate": 19954.285714285714,
+        "atr14": 547.1428571428569
+      },
+      "stop_price": 19954.285714285714,
+      "reason": "模拟起始仓 · 事后补录 · 四法：0多/4空/0中"
+    },
+    "ZN0": {
+      "target_lots": -72,
+      "target_weight": -0.0997056,
+      "sizing_basis": {
+        "equity": 10000000,
+        "reference_price": 23080.0,
+        "margin_per_lot": 13848.0,
+        "budget_pct": 9.999999999999998,
+        "score": 0.5773524337307315,
+        "vol_multiplier": 0.6,
+        "volatility_20d_pct": 5.845092218577361,
+        "conviction": 1.0,
+        "method": "四法：0多/4空/0中"
+      },
+      "votes": {
+        "model": "overview_four_v1",
+        "day": "2026-12-14",
+        "side": -1,
+        "components": [
+          -1,
+          -1,
+          -1,
+          -1
+        ],
+        "label": "四法：0多/4空/0中",
+        "basis": "confirmed_main"
+      },
+      "risk_adjusted_trend": -1.282270612624163,
+      "noise_ratio": 0.33256971413983283,
+      "stop_basis": {
+        "date": "2026-12-14",
+        "close": 23080.0,
+        "candidate": 24000.0,
+        "atr14": 460.0
+      },
+      "stop_price": 24000.0,
+      "reason": "模拟起始仓 · 事后补录 · 四法：0多/4空/0中"
+    }
+  }
+}

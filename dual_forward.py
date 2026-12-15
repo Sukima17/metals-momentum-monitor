@@ -5,10 +5,11 @@ from zoneinfo import ZoneInfo
 from pathlib import Path
 from allocation_clock import session_next
 import overview_reader as overview
+import selective_start as launch
 
-HOME='overview_method_v1'
-FOUR='overview_four_v1'
-CAPITAL=10_000_000
+HOME=launch.HOME
+FOUR=launch.FOUR
+CAPITAL=launch.CAPITAL
 EARLIEST='2026-12-14'
 TZ=ZoneInfo('Asia/Shanghai')
 TITLE={HOME:'操作总览适配择优盘',FOUR:'四法趋势共识择优盘'}
@@ -57,10 +58,11 @@ def coverage(assets,ids,model,day):
 def summary(boundary,old,children,day,previous,cfg):
     def segment(start,finish):
         return dict(opening_equity=start,ending_equity=finish,pnl=finish-start,return_pct=(finish/start-1)*100)
-    out=dict(mode='forward_only',live_eligible=False,live_drawdown_limit_pct=20,
+    opening=boundary.get('initial_period',{})
+    out=dict(mode='separate_initial_balance' if opening else 'forward_only',live_eligible=False,live_drawdown_limit_pct=20,
                 boundary=boundary,book_day=day,legacy_lifetime=segment(old['initial_cash'],old['equity']),
                 original=segment(boundary['equity'],old['equity']),
-                **{k:segment(CAPITAL,x['equity']) for k,x in children.items()})
+                **{k:segment(opening[k]['ending_equity'] if opening else CAPITAL,x['equity']) for k,x in children.items()})
     multipliers={a['symbol']:a['multiplier'] for a in cfg['assets']}
     for k,book in {'original':old,**children}.items():
         v=out[k]
@@ -79,7 +81,7 @@ def summary(boundary,old,children,day,previous,cfg):
                  turnover_x=pr['turnover_x']+val/pr['ending_equity'])
     return out
 
-def projection(hist,cfg):
+def projection(hist,cfg,registration=None):
     """Read-only public comparison. Never substitutes latest equity for a future common base."""
     d=hist['book_day'];cur=hist['daily_history'][-1]
     if cur['date']!=d:raise ValueError('主账户估值日不符')
@@ -92,27 +94,46 @@ def projection(hist,cfg):
             positions=[dict(symbol=a['symbol'],lots=a['signed_lots']) for a in form['positions'] if a['signed_lots']] if form else [],
             plans=[dict(symbol=a['symbol'],target=a['frozen_plan']['target_lots'],due=a['frozen_plan']['execution_date']) for a in (form or {}).get('positions',[]) if a.get('frozen_plan')],
             metrics=seg[k] if seg else None)
-    return dict(version=1,approved_at=cfg['trio_forward_approved_at'],book_day=d,
+    extra={}
+    if seg and seg['boundary'].get('initial_period'):
+        extra['initial_period']=seg['boundary']['initial_period']
+    if registration and d==launch.SIGNAL and not seg and not warning:
+        extra['registration']={k:v for k,v in registration.items() if k!='books'}
+        extra['registration']['balances']={k:{field:w[field] for field in ('positions','equity','change_history')}
+                                           for k,w in registration['books'].items()}
+        for k,w in registration['books'].items():
+            rows[k].update(current_equity=w['equity'],as_of=launch.DAY,valuation='registered_open',
+                           positions=[dict(symbol=s,lots=n) for s,n in w['positions'].items()])
+        extra['initial_day']=launch.DAY
+    return dict(version=1,approved_at=cfg['trio_forward_approved_at'],book_day=d,**extra,
         status='review' if warning else 'active' if seg else 'awaiting_common_close',
         warning=warning,common_start=seg['boundary']['day'] if seg else None,comparison_day=seg['book_day'] if seg else None,
-        earliest_signal_day=EARLIEST,earliest_execution_day=seg['boundary']['first_execution'] if seg else session_next(EARLIEST),
+        earliest_signal_day=launch.DAY if extra else EARLIEST,
+        earliest_execution_day=seg['boundary']['first_execution'] if seg else session_next(launch.DAY if extra else EARLIEST),
         legacy_return_pct=100*(cur['equity']/hist['initial_cash']-1),limit_pct=20,accounts=rows)
 
-def apply_child(m,model,before,assets,when,config,tmp,day,head,stamp):
+def apply_child(m,model,before,assets,when,config,tmp,day,head,stamp,*,initial=None,posted_at=None):
     """Reuse the portfolio engine on an isolated wallet. Never pass it the 20 solo accounts."""
     from continuous_mark import authorize
     from allocation_clock import exact_bar
     prefix={HOME:'home',FOUR:'four'}[model]
+    wallet=before
+    if initial is not None:
+        if (before is not None or day!=launch.DAY or head['state_sha']!=launch.PARENT or head['day']!=launch.SIGNAL
+                or head.get('frozen_at') or not posted_at or initial!=launch.registration(initial['registered_at'],config)):
+            raise ValueError('拒绝重复开户或非指定起始仓')
+        wallet=launch.resolve(initial,model,assets)
     if before:
         for sym,o in before['pending_targets'].items():
             if o['execution_date']!=day or o['signal_date']!=head['day'] or o.get('plan_id')!=f"{prefix}:{sym}:{head['day']}:{day}" or o.get('requires_review') or type(o['target_lots'])!=int:raise ValueError('独立盘旧单日期错位 '+sym)
         authorize(head,before,{},day,config)
     private=tmp/(prefix+'-wallet.json');report=tmp/(prefix+'-report.json')
-    if before:m.atomic_json(private,{'allocation_portfolio_v1':before})
+    if wallet:m.atomic_json(private,{'allocation_portfolio_v1':wallet})
     prev=m.PAPER_PATH,m.PAPER_REPORT_PATH
     try:
         m.PAPER_PATH,m.PAPER_REPORT_PATH=private,report
-        m.update_allocation_paper_portfolio(assets,when,dict(config,_selective_model=model,_independent_selective_only=True,initial_paper_cash=CAPITAL),{})
+        m.update_allocation_paper_portfolio(assets,when,dict(config,_selective_model=model,_independent_selective_only=True,
+            initial_paper_cash=CAPITAL),{})
     finally:m.PAPER_PATH,m.PAPER_REPORT_PATH=prev
     wr=json.loads(private.read_bytes());assert 'individual_forced_v1' not in wr
     b=wr['allocation_portfolio_v1'];h=json.loads(report.read_bytes())
@@ -122,12 +143,24 @@ def apply_child(m,model,before,assets,when,config,tmp,day,head,stamp):
     for a in assets:
         if a['id'] not in config['paper_asset_ids']:continue
         s=a['symbol'];q=old['positions'].get(s,0);n=old['pending_targets'].get(s,{}).get('target_lots',q)
-        op=exact_bar(a,day)['open'];dx=n-q
+        op=exact_bar(a,day)['open']
+        if initial and s in launch.LOTS[model]:
+            n=launch.LOTS[model][s];op=launch.PRICES[s]
+        dx=n-q
         if b['positions'].get(s,0)!=n:raise ValueError('共识盘成交与原冻结手数不符')
         eq+=(q*(op-old['last_prices'].get(s,op))+n*(a['price']-op))*a['multiplier']
         eq-=abs(dx)*a['multiplier']*(op*config['commission_per_side_bps']/10000+a['tick']*config['slippage_ticks_per_side'])
         if dx:legs.append((s,q,n,op))
     fills=[v for v in b['change_history'] if v['execution_date']==day]
+    if initial:
+        entries=initial['accounts'][model]
+        if fills!=wallet['change_history']:raise ValueError('起始仓流水发生变化')
+        if len(entries)!=len(fills) or any(not v.get('initial_balance') or not math.isclose(v['costs_cny'],entries[v['symbol']]['costs_cny']) for v in fills):
+            raise ValueError('起始仓笔数或成本不符')
+        b['initial_period']=dict(day=day,opening_equity=CAPITAL,ending_equity=b['equity'],pnl=b['equity']-CAPITAL,
+            return_pct=(b['equity']/CAPITAL-1)*100,commission=sum(v['commission'] for v in fills),
+            slippage=sum(v['slippage'] for v in fills),costs=sum(v['costs_cny'] for v in fills),
+            registered_at=initial['registered_at'],posted_at=posted_at,entries=fills)
     if (not math.isclose(eq,b['equity'],abs_tol=.001,rel_tol=0) or
         sorted(legs)!=sorted((v['symbol'],v['from_lots'],v['to_lots'],v['price']) for v in fills)
         or b['change_history']!=(old['change_history']+fills)[-3000:]):raise ValueError('共识盘独立复核失败')
@@ -139,4 +172,5 @@ def apply_child(m,model,before,assets,when,config,tmp,day,head,stamp):
     b['name']=TITLE[model]
     return b,dict(name=TITLE[model],initial_cash=CAPITAL,book_day=day,equity=b['equity'],positions=h['positions'],
                   daily_history=h['daily_history'],position_changes=h['position_changes'],history_count=len(h['position_changes']),
+                  stop_events=h['stop_events'],stop_line_history=h['stop_line_history'],
                   frozen_at=stamp if b['pending_targets'] else None,next_session=session_next(day))

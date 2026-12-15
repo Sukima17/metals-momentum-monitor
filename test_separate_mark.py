@@ -167,3 +167,62 @@ class SeparateMark(unittest.TestCase):
             end=c.read(c.day_state(book,late['day']).with_suffix('.bin'));p1,ac1=c.schema(end,cfg)
             for s,o in p['pending_targets'].items():self.assertEqual(p1['positions'].get(s,0),o['target_lots'])
             self.assertFalse(any(a.get('pending_lots') is not None or a.get('stop_exit_pending') for a in ac1.values()))
+            self.check_initial_balances(book,root,late,cfg,fork_cfg,Clock,newday,enriched)
+
+    def check_initial_balances(self,book,root,late,cfg,fork_cfg,clock,newday,enriched):
+        import selective_start as launch
+        from tools.verify_three import verify
+        from dual_forward import HOME,FOUR
+        trial=root/'start';shutil.copytree(book,trial)
+        with patch.object(launch,'PARENT',late['state_sha']), patch.object(launch,'HISTORY',late['history_sha']), patch.object(c.dual,'enrich',enriched):
+            morning=datetime.fromisoformat('2026-12-15T09:30:00+08:00')
+            self.assertEqual(late,c.advance(trial,dict(generated_at=morning.isoformat()),morning,fork_cfg,{},root,root))
+            record=launch.prepare(trial,late,fork_cfg,morning,True)
+            self.assertEqual(record['accounts'][HOME]['CU0']['price'],90910)
+            self.assertEqual(record['accounts'][HOME]['LC0']['price'],84940)
+            self.assertEqual(record['accounts'][HOME]['PT0']['price'],315.80)
+            verify(c.dual.projection(c.read(trial/'history.json'),fork_cfg,record),c.read(trial/'history.json'))
+            self.assertEqual(c.sha(trial/'history.json'),late['history_sha'])
+            for model,cost in ((HOME,6597.4184),(FOUR,7404.26)):
+                self.assertEqual(record['books'][model]['positions'],launch.LOTS[model])
+                self.assertEqual(record['books'][model]['pending_targets'],{})
+                self.assertAlmostEqual(record['books'][model]['equity'],10_000_000-cost)
+                self.assertAlmostEqual(sum(entry.get('costs_cny',0) for entry in record['accounts'][model].values()),cost)
+            with self.assertRaises(ValueError):
+                launch.resolve(record,HOME,newday('2026-12-14')['assets'])
+            for date in ('2026-12-15','2026-12-16'):
+                market=newday(date)
+                if date==launch.DAY:
+                    marked=c.advance(trial,dict(market,assets=[]),clock.current,fork_cfg,{},root,root)
+                    self.assertEqual(marked['stage'],'marked')
+                    interim=c.read(trial/'history.json')['selective_challengers']
+                    self.assertEqual([interim[key]['history_count'] for key in (HOME,FOUR)],[5,3])
+                    self.assertTrue(all(not wallet['frozen_at'] for wallet in interim.values()))
+                for directory,config in ((book,cfg),(trial,fork_cfg)):
+                    head=c.advance(directory,market,clock.current,config,{},root,root)
+                    self.assertEqual(head['stage'],'frozen')
+                    self.assertEqual(head,c.advance(directory,market,clock.current,config,{},root,root))
+                history=c.read(trial/'history.json');base=c.read(book/'history.json')
+                self.assertEqual(c.economics(base),c.economics(history))
+                for key in ('individual_forced_v1','allocation_portfolio_v1'):
+                    current=c.read(c.day_state(trial,date).with_suffix('.bin'))
+                    self.assertEqual(current[key],c.read(c.day_state(book,date).with_suffix('.bin'))[key])
+                manifest=c.dual.projection(history,fork_cfg);verify(manifest,history)
+                for model in (HOME,FOUR):
+                    wallet=history['selective_challengers'][model];metrics=manifest['accounts'][model]['metrics']
+                    held={row['symbol']:row['signed_lots'] for row in wallet['positions']}
+                    self.assertEqual(sum(bool(change.get('initial_balance')) for change in wallet['position_changes']),len(launch.LOTS[model]))
+                    if date==launch.DAY:
+                        self.assertEqual({key:value for key,value in held.items() if value},launch.LOTS[model])
+                        self.assertEqual(wallet['position_changes'],interim[model]['position_changes'])
+                        self.assertEqual((metrics['pnl'],metrics['turnover_x'],metrics['max_drawdown_pct']),(0,0,0))
+                        self.assertEqual(len(manifest['accounts'][model]['plans']),13)
+                        self.assertEqual(wallet['equity'],metrics['opening_equity'])
+                        if model==HOME:
+                            self.assertEqual({row['symbol']:row['price'] for row in wallet['position_changes']},launch.PRICES)
+                    else:
+                        self.assertEqual(held,{row['symbol']:row['frozen_plan']['target_lots'] for row in prior[model]['positions']})
+                        self.assertGreater(metrics['turnover_x'],0)
+                        self.assertAlmostEqual(metrics['pnl'],wallet['equity']-prior[model]['equity'])
+                        self.assertEqual(metrics['first_fill'],date)
+                prior=history['selective_challengers']

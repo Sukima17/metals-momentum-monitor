@@ -9,6 +9,7 @@ const allocationReview=(function createAllocationReview(){
   const fillDate=r=>r.execution_date||String(r.time||"").slice(0,10);
   const from=r=>r.from_lots, to=r=>r.to_lots;
   function tradeKind(r){
+    if(r.initial_balance)return r.fill_basis==='retrospective_open'?'夜盘起始仓 · 事后补录':'日盘起始仓 · 事后补录';
     if(r.action==="移仓开新"||r.action==="移仓平旧")return r.action;
     const a=from(r),b=to(r);
     if(!number(a)||!number(b))return "变更";
@@ -107,6 +108,12 @@ const allocationReview=(function createAllocationReview(){
   }
   function visibleBasis(p,r){
     const f=r.frozen_plan,prev=r.executed_plan;
+    if(p.viewState==='registered'){
+      const entry=r.initial_entry;
+      return {action:entry?(entry.fill_basis==='retrospective_open'?'夜盘':'日盘')+'起始仓 · 事后补录':'无起始仓',
+        reason:entry?'开空 '+r.lots+' 手，开盘 '+n(entry.price)+'，含滑点成本 '+money(entry.costs_cny):'未冻结下期目标。',
+        budget:entry?entry.votes.label+' · '+budgetText(entry.sizing_basis):'起始预算 0，下期未冻结。'};
+    }
     const historic=prev&&number(r.signed_lots)&&prev.target_lots===r.signed_lots&&prev.signal_date<prev.execution_date&&prev.execution_date<=p.book_day;
     if(!f){
       const current=historic?'现仓上次定仓（'+prev.signal_date+' 信号 → '+prev.execution_date+' 执行）：'+(prev.reason||'原因未留存').replaceAll('置信度','配置系数')+'。'+budgetText(prev.sizing_basis):
@@ -213,6 +220,7 @@ const allocationReview=(function createAllocationReview(){
     select.onchange=()=>show(p);el("arKind").onchange=()=>show(p);el("arRetry").hidden=true;show(p);
     if(p.viewState==='review')el('arArchiveStatus').textContent='此盘回执待核；不推算成交或历史。';
     if(p.viewState==='opening')el('arArchiveStatus').textContent='开户空仓，尚无本盘成交或每日盯市。';
+    if(p.viewState==='registered')el('arArchiveStatus').textContent='起始仓登记 · 事后补录，非事前冻结单';
   }
   return {render,planChange};
 })();
