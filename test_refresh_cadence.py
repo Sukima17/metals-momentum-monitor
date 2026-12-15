@@ -42,4 +42,6 @@ class Cadence(unittest.TestCase):
         self.assertEqual(route(t(day+'T20:20'),'20 12 * * 1-5',proof=p)['site'],'no')
         self.assertNotEqual(repair_decision(t(day+'T20:55'),p,[]),'dispatch')
         p['freeze_status']='no_frozen_target'
+        p['book_day']=day
+        p['research']['modules']={'确认日K与品种研究':dict(ready=20,missing=[])}
         self.assertEqual(route(t(day+'T20:20'),'20 12 * * 1-5',proof=p)['site'],'yes')

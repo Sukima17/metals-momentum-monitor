@@ -1,9 +1,45 @@
 import unittest
+from unittest.mock import patch
 from datetime import datetime
 from tools.close_clock import decide,pace
 from refresh_control import TZ
 
 class CloseClock(unittest.TestCase):
+    def test_same_day_daily_display_is_not_proof_of_usable_settlement(self):
+        from tools.close_clock import daily_verified
+        stamp=datetime(2026,12,11,16,50,tzinfo=TZ)
+        receipt=dict(expected='2026-12-11',market_day='2026-12-11',book_day='2026-12-10',
+            research={'modules':{'确认日K与品种研究':{'ready':20,'missing':[]}}})
+        self.assertFalse(daily_verified(receipt,stamp,20))
+        receipt.update(book_day='2026-12-11')
+        self.assertTrue(daily_verified(receipt,stamp,20))
+
+    @patch('momentum_monitor.fetch_sina_daily_bars')
+    def test_wait_for_all_dated_bars_without_scanning_every_symbol_early(self,fetch):
+        from tools.close_clock import ready
+        t=datetime(2026,12,15,15,46,tzinfo=TZ)
+        cfg={'assets':[{'symbol':'CU0'},{'symbol':'NI0'}]}
+        bar=dict(datetime='2026-12-15',open=3,close=4,low=2,high=5,settle=3)
+        fetch.return_value=[dict(bar,datetime='2026-12-14')]
+        self.assertFalse(ready(cfg,t));self.assertEqual(fetch.call_count,1)
+        for partial in ([],[bar,bar],[dict(bar,settle=0)],[dict(bar,high=3)]):
+            fetch.side_effect=[[bar],partial]
+            self.assertFalse(ready(cfg,t))
+        fetch.side_effect=[[bar],[bar]]
+        self.assertTrue(ready(cfg,t))
+
+    @patch('tools.close_clock.runs')
+    def test_late_source_warns_without_repeating_every_tick(self,rs):
+        from tools.close_clock import late_source
+        stamp=datetime(2026,12,15,20,21,tzinfo=TZ)
+        self.assertFalse(late_source(stamp.replace(hour=15),'await-source'))
+        self.assertFalse(late_source(stamp,'sealed'))
+        rs.assert_not_called()
+        rs.return_value=[dict(conclusion='failure',updated_at='2026-12-14T12:21:00Z')]
+        self.assertTrue(late_source(stamp,'await-source'))
+        rs.return_value.append(dict(conclusion='failure',updated_at='2026-12-15T12:21:00Z'))
+        self.assertFalse(late_source(stamp.replace(minute=35),'await-source'))
+
     def test_only_price_batch_recovers_old_breadth_even_if_symbol_quotes_look_fresh(self):
         from tools.close_clock import breadth_due
         t=datetime(2026,12,14,23,10,tzinfo=TZ)

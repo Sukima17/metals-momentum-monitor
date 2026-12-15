@@ -13,6 +13,7 @@ from site_health import audit
 from tools.decision_receipt import coverage
 from tools.publish_research import unpack,research,latest
 from tools.verify_three import verify as three
+from tools.portfolio_risk import packet
 from tools.verify_recovery_release import verify as recovery
 from cta_tracker import market_registry,closed_through
 
@@ -116,6 +117,11 @@ def issue(site):
     result=dict(version=1,release=os.environ.get('GITHUB_RUN_ID','local'),checked_at=now.isoformat(timespec='seconds'),expected=d,
                 pages=pages,files=files,modules=mods,decision_pages=dec,foreign=foreign,weekly=reports,
                 freeze=receipt.get('freeze_status'),next_session=h.get('next_session'),challengers=v['status'],archive=a['month_archive'])
+    risk=result['portfolio_risk']=packet(m,h,v,receipt)
+    add('组合风险监控','同批三盘实持与 60 日收益；登记仓单列',
+        {key:risk.get('day') if risk.get('common') or key=='original' else None for key in v['accounts']},
+        lambda k,x:x==d)
+    if 'error' in risk:print('::warning::风险监控待核：'+risk['error'])
     (site/'site-audit.json').write_text(json.dumps(result,ensure_ascii=False,separators=(',',':'),allow_nan=False),encoding='utf-8')
     print(len(pages),'HTML;',len(files),'public files;',len(mods),'module checks;',dec)
     return result

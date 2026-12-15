@@ -96,7 +96,8 @@ class Refresh(unittest.TestCase):
         self.assertEqual(rc.session_next('2027-02-04'),'2027-02-15')
         with self.assertRaises(ValueError):rc.expected_close(local('2028-01-06T18:00'))
 
-    def test_mark_without_all_next_session_targets_retries_and_surfaces_an_incident(self):
+    @patch('tools.close_clock.ready',return_value=True)
+    def test_mark_without_all_next_session_targets_retries_and_surfaces_an_incident(self,_ready):
         day='2026-12-11';due='2026-12-14';at=day+'T17:46:59+08:00'
         row=dict(asset_id='copper',frozen_plan=dict(target_lots=0,signal_date=day,execution_date=due,recorded_at=at))
         paper=dict(phase='continuous_main',book_day=day,freeze_status='frozen',frozen_at=at,next_session=due,
@@ -132,7 +133,8 @@ class Refresh(unittest.TestCase):
         del children['overview_four_v1']
         self.assertFalse(ok())
 
-    def test_first_close_and_three_conditional_slots(self):
+    @patch('tools.close_clock.ready',return_value=True)
+    def test_first_close_and_three_conditional_slots(self,_ready):
         self.assertEqual(len(rc.CLOSE_SLOTS),4)
         for slot in rc.CLOSE_SLOTS:
             minute,hour,*_=slot.split();t=local(f'2026-12-09T{int(hour)+8:02}:{int(minute):02}')
@@ -143,6 +145,20 @@ class Refresh(unittest.TestCase):
             self.assertEqual(rc.route(t,slot,proof=dict(good,expected='2026-12-08'))['site'],'yes')
             self.assertEqual(rc.route(t,slot,proof=dict(good,close_complete=False))['month'],'close')
             self.assertEqual(rc.route(t,'',proof=good)['site'],'yes') # explicit refresh
+
+    @patch('tools.close_clock.ready',return_value=False)
+    def test_missing_close_never_builds_on_push_timer_or_relay(self,probe):
+        t=local('2026-12-15T15:46:31')
+        old=dict(expected='2026-12-15',market_day='2026-12-14',book_day='2026-12-14',freeze_complete=False)
+        for slot in ('','6 7 * * 1-5','23 10 * * 1-5'):
+            r=rc.route(t,slot,proof=old)
+            self.assertEqual((r['site'],r['month']),('no','none'))
+        self.assertEqual(probe.call_count,2) # 18:23 is not due; don't even probe
+        self.assertEqual(rc.route(t,task='research-only',proof={})['site'],'no')
+        probe.return_value=True
+        self.assertEqual(rc.route(t,'6 7 * * 1-5',proof=old)['site'],'yes')
+        self.assertEqual(rc.route(t,'23 10 * * 1-5',proof=old)['site'],'no')
+        self.assertEqual(rc.route(t,'',proof=old)['site'],'yes')
 
     def test_delayed_overnight_refresh_cannot_reseal_yesterday(self):
         p=rc.route(local('2026-12-10T06:27'),'17 7 * * 1-5')

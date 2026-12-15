@@ -29,13 +29,24 @@ def decide(now,r,source_ready):
     if slot and gap.get('品种总持仓') and r.get('oi_attempt_slot')!=slot:return 'oi-only'
     return 'sealed' if r.get('freeze_complete') is True else 'marked-deadline-passed'
 
+def daily_verified(receipt,now,count):
+    r=receipt or {}
+    modules=(r.get('research') or {}).get('modules') or {}
+    bars=modules.get('确认日K与品种研究') or {}
+    return (r.get('expected')==r.get('market_day')==r.get('book_day')==now.date().isoformat()
+            and not (modules.get('择优组合＋逐品种账户') or {}).get('missing')
+            and bars.get('ready')==count and not bars.get('missing'))
+
 def ready(cfg,now):
     from momentum_monitor import fetch_sina_daily_bars
     day=now.date().isoformat()
     def one(a):
         try:
             bars=[r for r in fetch_sina_daily_bars(a['symbol'],now,1) if r['datetime']==day]
-            return len(bars)==1 and all(positive(bars[0].get(k)) for k in ('open','high','low','close','settle'))
+            if len(bars)!=1:return False
+            b=bars[0]
+            return (all(positive(b.get(k)) for k in ('open','high','low','close','settle'))
+                    and b['low']<=min(b['open'],b['close'])<=max(b['open'],b['close'])<=b['high'])
         except (OSError,TypeError,ValueError,KeyError):return False
     # Do not hit all vendors while the ordinary domestic daily series has not appeared.
     assets=cfg['assets']
@@ -96,14 +107,24 @@ def foreign_tick(now):
     if any(v.get('status')!='completed' for v in runs('pages.yml')):return
     print('仅补各自收盘已到的海外研究批次',missing);emit('research-pages.yml','-f','task=research')
 
+def late_source(now,action):
+    # A wait is normal until the last OI/recovery window. A missed close is not.
+    if action!='await-source' or now.strftime('%H:%M')<'20:20':return False
+    deadline=now.replace(hour=20,minute=20,second=0,microsecond=0)
+    return not any(v.get('conclusion')=='failure' and (t:=parse(v.get('updated_at'))) and t>=deadline
+                   for v in runs('market-clock.yml'))
+
 def tick(now):
     cfg=json.loads((ROOT/'config.json').read_bytes());syms=[a['symbol'] for a in cfg['assets']]
     if trading(now.date()) and now.strftime('%H:%M')>='15:05':
         rs=runs('pages.yml')
         if not cooling(rs,now,9):
-            r=live_status(); action=decide(now,r,True)
-            if action in ('auto','research-only') and not (r.get('market_day')==now.date().isoformat() and
-                    (r.get('research',{}).get('modules',{}).get('确认日K与品种研究') or {}).get('ready')==len(syms)):
+            r=live_status()
+            if not r:
+                # A Pages rollout can expose two batches briefly. Never accept mixed hashes.
+                r=live_status()
+            action=decide(now,r,True)
+            if action in ('auto','research-only') and not daily_verified(r,now,len(syms)):
                 action=decide(now,r,ready(cfg,now))
             # Persistent build/validation errors: back off instead of retrying every clock tick.
             attempts=[v for v in rs if v.get('display_title')=='云端收盘接力：'+action and
@@ -112,6 +133,7 @@ def tick(now):
             if action in ('auto','research-only','oi-only') and len(attempts)<3:
                 emit('pages.yml','-f','task='+action,'-f','from_clock=true')
             if action=='unverified':raise RuntimeError('公网回执校验未通过；不调账户任务')
+            if late_source(now,action):raise RuntimeError('20:20 后仍缺正式收盘数据，未整站刷新；继续等源，不补造目标')
     closing=close_quotes_due(now)
     if not closing and not any((s:=quote_session(now,k)) and now-s>=timedelta(minutes=6) for k in syms):return
     rs=runs('intraday-prices.yml')

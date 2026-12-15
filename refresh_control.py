@@ -39,14 +39,22 @@ def live_status():
         return doc
     except (OSError,ValueError): return {}  # First release / inaccessible receipt: do not skip.
 
+def outside_slot(now,schedule):
+    if not schedule or schedule in OPENS:return False
+    if not trading(now.date()) or not '15:05'<=now.strftime('%H:%M')<='20:55':return True
+    if schedule in CLOSE_SLOTS:
+        minute,hour,*_=schedule.split()
+        return (now.hour,now.minute)<(int(hour)+8,int(minute))
+    return False
+
 def route(now, schedule='', task='auto', proof=None):
     from refresh_cadence import oi_day,oi_slot
     work=OPENS.get(schedule,task); day=now.date().isoformat()
     if work in ('open-day','open-night'):
         return dict(month=work,site='no',day=day,partial='no')
     expected=expected_close(now)
-    if schedule and (not trading(now.date()) or now.strftime('%H:%M')<'15:05' or now.strftime('%H:%M')>'20:55'):
-        return dict(month='none',site='no',day=expected,partial='no')
+    if outside_slot(now,schedule):
+        return dict(month='none',site='no',day=expected,partial='no',reason='outside-slot')
     window=trading(now.date()) and '15:05'<=now.strftime('%H:%M')<'20:55'
     retry=schedule in CLOSE_SLOTS
     # A delayed retry after the deadline checks the last expected close, never backfills it.
@@ -63,6 +71,14 @@ def route(now, schedule='', task='auto', proof=None):
             and proof.get('close_complete') is True and proof.get('freeze_complete') is not False
             and not (set(gaps)-{'品种总持仓'}) and not daily_due
             and not (window and expected>'2026-12-10' and proof.get('freeze_status')=='no_frozen_target'))
+    # Push, schedule and dispatch share this gate. No receipt, previous day or
+    # partial daily series cannot serve as confirmation of today's prices.
+    if (task in ('auto','research-only') and day==expected and not sealed):
+        from tools.close_clock import daily_verified,ready
+        cfg=read(Path(__file__).with_name('config.json'))
+        if not daily_verified(proof,now,len(cfg['assets'])) and not ready(cfg,now):
+            print('正式日线尚未齐备，等待云端时钟下次核对；不扫描、不发布、不写账。')
+            return dict(month='none',site='no',day=expected,partial='no',reason='await-source')
     return dict(month='close' if window and not sealed else 'none',
                 site='no' if retry and sealed else 'yes',day=expected,
                 partial='yes' if window and now.strftime('%H:%M')>='18:23' else 'no')
@@ -249,13 +265,13 @@ def main():
             with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as f:
                 print('month=none\nsite=no\npartial=no\nday='+now.date().isoformat(),file=f)
             print('开盘取证已交给独立采集器；云端收盘仍核验凭据');return
-        proof=live_status() if sch not in OPENS and task in ('auto','oi-only') else {}
+        proof=live_status() if not outside_slot(now,sch) and sch not in OPENS and task in ('auto','oi-only','research-only') else {}
         result=route(now,sch,task,proof);print(result)
         from refresh_cadence import oi_day,oi_slot
         result['oi_day']=oi_day(now) if result['site']=='yes' and task!='ledger-preview' else ''
         result['oi_slot']=oi_slot(now) if result['oi_day'] else ''
         result['previous_issue']=issue_key(proof)
-        if result['site']=='no' and result['month']=='none' and proof.get('opening_missing'):
+        if result['site']=='no' and result['month']=='none' and proof.get('opening_missing') and not result.get('reason'):
             state=quality_state(proof,result['previous_issue'],now)
             announce(proof,state)
             if state=='incident':raise SystemExit('::error::本交易日开盘证据有缺口，不重复发布')

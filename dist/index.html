@@ -37,6 +37,7 @@
       <button class="nav-item" data-scroll="trendQuality"><span>08</span> 趋势质量</button>
       <button class="nav-item" data-scroll="performance"><span>09</span> 策略回测</button>
       <button class="nav-item" data-scroll="paper"><span>10</span> 模拟盘持仓</button>
+      <a class="nav-item nav-link" href="portfolio-risk.html"><span>↳</span> 组合风险监控</a>
       <button class="nav-item" data-scroll="market"><span>11</span> 全市场</button>
       <button class="nav-item" data-scroll="method"><span>12</span> 模型口径</button>
       <a class="nav-item nav-link" href="cta.html"><span>13</span> CTA</a>
@@ -125,7 +126,7 @@
     <section class="panel paper-panel" id="paper">
       <div class="section-head"><div><p class="eyebrow">FORWARD PAPER TRADING</p><h2>模拟盘持仓与变化</h2></div><div class="paper-actions"><span id="paperTime" class="scope-note">等待首次记账</span><a class="report-link" href="paper-history.json" download>下载全部头寸历史</a></div></div>
       <section id="selectiveForward" class="three-books" aria-labelledby="threeTitle">
-        <h3 id="threeTitle">三个择优盘 · 同期收益比较</h3>
+        <h3 id="threeTitle">三个择优盘 · 同期收益比较　<a class="report-link" href="portfolio-risk.html">组合风险与压力测试 →</a></h3>
         <div id="bookRange"><div class="bi-controls"><label>比较时长 <select id="biPeriod"><option value="all">共同起点以来</option><option value="7">近 7 天</option><option value="30">近 30 天</option><option value="90">近 90 天</option><option value="custom">自选日期</option></select></label><label hidden>开始 <input id="biFrom" type="date"></label><label hidden>结束 <input id="biTo" type="date"></label></div><div id="biRangeResult" aria-live="polite">正在读取收盘权益…</div></div>
         <details><summary>共同起点以来的回撤、换手与原盘历史总收益</summary><div id="threeData" aria-live="polite">正在读取正式账本…</div></details>
         <div id="initialBalances" aria-live="polite"></div>

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>组合风险监控 · 金属多周期交易模型</title>
+  <link rel="stylesheet" href="portfolio-risk.css?v=1">
+  <script defer src="decision-dates.js?v=4"></script>
+  <script defer src="portfolio-risk.js?v=1"></script>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <a class="tag" href="index.html#paper">← 返回模拟盘持仓</a>
+      <h1>组合风险监控</h1>
+      <p>哪些品种贡献了最多风险？如果价格同时逆向，哪个盘损失更大？</p>
+    </div>
+    <div class="buttons"><span class="flag">只读 · 不参与调仓</span><button id="reload">核对最新批次</button></div>
+  </header>
+  <div role="status" id="fresh">正在核对公开收盘批次…</div>
+  <div id="results" hidden>
+    <section class="panel tools" aria-label="压力测试">
+      <div class="row"><div class="buttons" id="scope"></div><div class="buttons" id="shock"></div></div>
+      <div id="walk" class="row"></div>
+    </section>
+    <section class="grid" id="cards" aria-live="polite" aria-label="三盘风险比较"></section>
+    <section class="panel"><h2>三盘的风险有多相似？</h2><div id="links"></div></section>
+    <section class="panel"><div class="row"><h2>持仓与风险贡献</h2><div id="books" class="buttons"></div></div>
+      <div id="breakdown"></div>
+    </section>
+    <section class="panel"><details><summary>查看数据来源、计算方法和适用范围</summary><div id="explain"></div></details></section>
+    <footer id="footer"></footer>
+  </div>
+</main>
+</body>
+</html>
