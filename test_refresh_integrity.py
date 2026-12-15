@@ -108,6 +108,30 @@ class Refresh(unittest.TestCase):
         self.assertEqual(rc.route(local(day+'T18:23'),'23 10 * * 1-5',proof=doc)['site'],'yes')
         self.assertEqual(rc.quality_state(doc,'',local(day+'T21:05')),'incident')
 
+    def test_23_books_require_every_on_time_target_even_when_flat(self):
+        day='2026-12-15';due='2026-12-16';at=day+'T17:46:59+08:00'
+        def row():
+            return dict(asset_id='cu',signed_lots=0,confirmed_date=day,
+                        frozen_plan=dict(target_lots=0,signal_date=day,execution_date=due,recorded_at=at))
+        def wallet():
+            return dict(book_day=day,frozen_at=at,next_session=due,positions=[row()],
+                        equity=100,daily_history=[dict(date=day,equity=100)])
+        children={k:wallet() for k in ('overview_method_v1','overview_four_v1')}
+        paper=dict(wallet(),phase='continuous_main',freeze_status='frozen',
+                   individual_forced={'accounts':[row()]},selective_challengers=children)
+        def ok():return rc.frozen_coverage(paper,day,{'cu'},{'cu'})
+        self.assertTrue(ok())
+        four=children['overview_four_v1']
+        four['positions'][0]['frozen_plan']=None
+        self.assertFalse(ok())
+        four['positions']=[row()]
+        four['positions'][0]['frozen_plan']['execution_date']=day
+        self.assertFalse(ok())
+        four['positions']=[row(),row()]
+        self.assertFalse(ok())
+        del children['overview_four_v1']
+        self.assertFalse(ok())
+
     def test_first_close_and_three_conditional_slots(self):
         self.assertEqual(len(rc.CLOSE_SLOTS),4)
         for slot in rc.CLOSE_SLOTS:

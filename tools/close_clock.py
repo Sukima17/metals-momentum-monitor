@@ -8,7 +8,7 @@ sys.path.insert(0,str(ROOT))
 from refresh_control import TZ,trading,live_status
 from allocation_clock import session_next,freeze_timely,positive
 from refresh_cadence import oi_slot,quote_session
-from tools.refresh_watchdog import REPO,parse,runs,quote_decision
+from tools.refresh_watchdog import REPO,parse,runs,quote_decision,close_quotes_due
 
 def decide(now,r,source_ready):
     day=now.date().isoformat()
@@ -112,7 +112,8 @@ def tick(now):
             if action in ('auto','research-only','oi-only') and len(attempts)<3:
                 emit('pages.yml','-f','task='+action,'-f','from_clock=true')
             if action=='unverified':raise RuntimeError('公网回执校验未通过；不调账户任务')
-    if not any((s:=quote_session(now,k)) and now-s>=timedelta(minutes=20) for k in syms):return
+    closing=close_quotes_due(now)
+    if not closing and not any((s:=quote_session(now,k)) and now-s>=timedelta(minutes=6) for k in syms):return
     rs=runs('intraday-prices.yml')
     if cooling(rs,now,7):return
     # Read the branch blob itself, bypassing a stale raw CDN response.
@@ -120,7 +121,7 @@ def tick(now):
     feed=json.loads(base64.b64decode(obj['content']))
     q=quote_decision(now,syms,feed['rows'],rs,{},feed.get('run'))
     print('在市行情',q)
-    if breadth_due(feed.get('breadth'),now):
+    if not closing and breadth_due(feed.get('breadth'),now):
         print('全市场报价批次已旧；走独立行情通道，不扫账本与总持仓。');emit('intraday-prices.yml')
     elif q['action']=='dispatch':emit('intraday-prices.yml','-f','symbols='+','.join(q['missing']))
 

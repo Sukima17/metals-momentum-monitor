@@ -24,6 +24,12 @@ class Health(unittest.TestCase):
         self.assertEqual(quote_decision(ts("2026-12-14 10:35"),list(rows),rows,[],{})["action"],"idle")
     def test_two_oi_slots(self):
         self.assertEqual([oi_slot(ts("2026-12-14 "+h)) for h in ("17:00","18:23","19:00","20:20")],["","primary","primary","retry"])
+    def test_first_closed_bar_and_last_bar_recovery(self):
+        stale={'CU0':{'bar_time':'2026-12-15 11:30:00'}}
+        for hm,action in [('13:34','idle'),('13:36','dispatch'),('15:12','dispatch'),('16:35','idle')]:
+            self.assertEqual(quote_decision(ts("2026-12-15 "+hm),['CU0'],stale,[],{})['action'],action)
+        valid={'CU0':{'bar_time':'2026-12-15 15:00:00'}}
+        self.assertEqual(quote_decision(ts("2026-12-15 15:40"),['CU0'],valid,[],{})['action'],'fresh')
     def test_partial_feed_never_regresses_other_symbols(self):
         old={'base_snapshot':'a','rows':{'CU0':{'bar_time':'10:15','live_daily':{'date':'old'}},'AL0':{'bar_time':'10:10'}}}
         new={'base_snapshot':'b','rows':{'CU0':{'bar_time':'10:05'}}}

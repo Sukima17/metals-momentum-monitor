@@ -1,5 +1,8 @@
 .reader-tablebar,.rd-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;color:#496b80;font-size:13px}
 .reader-tablebar{justify-content:space-between;margin:8px 0 5px}
+.rd-head .rd-date{display:block;grid-column:1/-1;width:fit-content;font-size:12px;line-height:1.5;font-weight:600;color:#205887}
+.rd-head .rd-date.previous{background:#fff3d5;color:#884600;border-radius:4px;padding:1px 5px}
+.rd-row[data-freshness="previous"]{border-left:3px solid #edb648;padding-left:10px}
 .reader-tablebar button,.rd-tools select{background:white;border:1px solid #bed8e6;border-radius:6px;color:#285b78;padding:4px 9px;cursor:pointer;font:inherit}
 .table-scroll.reader-scroll{max-height:min(375px,47vh);overflow:auto;scrollbar-gutter:stable;border:1px solid #d5e5ef;border-radius:6px;position:relative}
 .table-scroll.reader-expanded{max-height:none}

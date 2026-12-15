@@ -130,17 +130,55 @@ def opening_coverage(month,day,assets):
         if absent:missing[name]=absent
     return missing
 
+def account_receipt(paper,day,pool,ids,history=None):
+    """Count independently verifiable marks and next-session instructions, including zero lots."""
+    from allocation_clock import freeze_timely
+    from math import isfinite
+    groups={'original':pool,'solo':ids}
+    if day>='2026-12-15':
+        groups.update(overview_method_v1=pool,overview_four_v1=pool)
+    due=session_next(day);stamp=paper.get('frozen_at')
+    try:
+        at=datetime.fromisoformat(stamp)
+        timely=bool(at.tzinfo and due and freeze_timely(day,due,at,[{'exchange':'SHFE'}]))
+    except (TypeError,ValueError):timely=False
+    def wallet(obj,k):
+        return obj if k in ('original','solo') else (obj.get('selective_challengers') or {}).get(k) or {}
+    def index(b,k,keys):
+        rows=(b.get('individual_forced',{}).get('accounts') if k=='solo' else b.get('positions')) or []
+        if len(rows)!=len(keys) or {v.get('asset_id') for v in rows}!=keys:return {}
+        return {v['asset_id']:v for v in rows}
+    def money(x):return type(x) in (float,int) and isfinite(x)
+    reports={}
+    for k,keys in groups.items():
+        b=wallet(paper,k);ref=wallet(history if history is not None else paper,k)
+        items=index(b,k,keys);archive=index(ref,k,keys)
+        aligned=paper.get('book_day')==b.get('book_day')==ref.get('book_day')==day
+        frozen=aligned and timely and paper.get('freeze_status')=='frozen' and b.get('frozen_at')==ref.get('frozen_at')==stamp and b.get('next_session')==ref.get('next_session')==due
+        marked=[];plans=[]
+        for i in sorted(keys):
+            row=items.get(i);other=archive.get(i)
+            if not aligned or not row or not other:continue
+            if row.get('signed_lots')==other.get('signed_lots') and type(row.get('signed_lots')) is int:
+                if k!='solo' or (row.get('confirmed_date')==other.get('confirmed_date')==day and
+                    money(row.get('equity')) and row['equity']==other.get('equity')):marked.append(i)
+            plan=row.get('frozen_plan') or {}
+            if (frozen and plan==other.get('frozen_plan') and type(plan.get('target_lots')) is int and
+                plan.get('signal_date')==day and plan.get('execution_date')==due and plan.get('recorded_at')==stamp):plans.append(i)
+        if k!='solo':
+            last=(b.get('daily_history') or [{}])[-1];other=(ref.get('daily_history') or [{}])[-1]
+            marked=[k] if (len(marked)==len(keys) and last.get('date')==other.get('date')==day and
+                money(last.get('equity')) and last['equity']==other.get('equity') and
+                (k=='original' or b.get('equity')==ref.get('equity')==last['equity'])) else []
+        reports[k]=dict(marked=len(marked),accounts=len(keys) if k=='solo' else 1,
+                        frozen=len(plans),targets=len(keys),missing=sorted(keys-set(plans)))
+    return dict(day=day,next_session=due,groups=reports,
+                **{field:sum(v[field] for v in reports.values()) for field in ('marked','accounts','frozen','targets')})
+
 def frozen_coverage(paper,day,pool,ids):
     if paper.get('phase')!='continuous_main' or day<='2026-12-10':return None
-    due=session_next(day);stamp=paper.get('frozen_at')
-    if not due or not stamp or paper.get('book_day')!=day or paper.get('next_session')!=due or paper.get('freeze_status')!='frozen':return False
-    for rows,wanted in ((paper.get('positions',[]),pool),(paper.get('individual_forced',{}).get('accounts',[]),ids)):
-        if len(rows)!=len(wanted) or {r.get('asset_id') for r in rows}!=wanted:return False
-        for row in rows:
-            plan=row.get('frozen_plan') or {}
-            if (type(plan.get('target_lots')) is not int or plan.get('signal_date')!=day or
-                plan.get('execution_date')!=due or plan.get('recorded_at')!=stamp):return False
-    return True
+    result=account_receipt(paper,day,pool,ids)
+    return result['frozen']==result['targets']
 
 def status(site,month,expected,run):
     market=read(site/'latest.json'); obs=read(site/'overview-close.json')
@@ -187,10 +225,14 @@ def status(site,month,expected,run):
             d+=timedelta(days=1)
     pending=[x for x in p.get('positions',[]) if x.get('frozen_plan')]
     slots=opening_coverage(month,expected,config['assets']) if not continuous and start and expected>start else {}
+    receipt=account_receipt(p,expected,pool,ids,h) if continuous and expected>'2026-12-10' else None
+    if receipt and receipt['marked']!=receipt['accounts']:
+        missing.append(f"盯市核对未齐：{receipt['marked']}/{receipt['accounts']}")
     return dict(schema=1,run=run,snapshot=market['generated_at'],expected=expected,
                 sha256={f:hashlib.sha256((site/f).read_bytes()).hexdigest() for f in PAYLOADS},
                 market_day=market_day,month_day=report.get('asof'),book_day=official,missing=missing,
-                close_complete=not missing,missing_book_days=gaps,freeze_complete=frozen_coverage(p,expected,pool,ids),
+                close_complete=not missing,missing_book_days=gaps,account_receipt=receipt,
+                freeze_complete=receipt['frozen']==receipt['targets'] if receipt else None,
                 opening_missing=slots,ledger_mode=p.get('phase'),month_archived=continuous,
                 missing_prior_target_date=p.get('missing_prior_target_date'),freeze_status=p.get('freeze_status'),
                 pending=len(pending),changes=sum(x['signed_lots']!=x['frozen_plan']['target_lots'] for x in pending),

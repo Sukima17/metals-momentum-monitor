@@ -120,6 +120,7 @@ jobs:
           python -m unittest -q test_continuous_official test_close_execution test_refresh_integrity test_research_release test_separate_mark test_refresh_cadence test_dual_forward test_watch_health test_close_clock test_decision_receipt test_site_inventory test_style_model_closes
           node test_refresh_header.cjs
           node test_decision_dates.cjs
+          node test_trade_levels.cjs
           node test_paper_periods.cjs
       - name: Require the unchanged delivery-month archive and protect against a lost continuous checkpoint
         run: |

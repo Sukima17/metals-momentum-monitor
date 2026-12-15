@@ -26,7 +26,7 @@ const RefreshHealth=(()=>{
       if(!extra.isConnected)return;
       extra.textContent='两新盘 '+(x.book_day!==d.paper_trading?.book_day?'批次待核':!x.common_start?'待首次共同收盘':
         (x.comparison_day||'待核')+' · '+['overview_method_v1','overview_four_v1'].map((k,i)=>(i?'四法':'适配')+
-        (x.accounts?.[k]?.plans?.length?'已冻结':'未核实冻结')).join(' / '));
+        (x.accounts?.[k]?.plans?.length===13?'已列 13 项计划':'计划未齐')).join(' / '));
     }).catch(()=>{extra.textContent='两新盘回执待核';});
     const audit=document.createElement('span');el.append(audit);
     fetch('refresh-status.json?t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(r=>{
@@ -35,6 +35,15 @@ const RefreshHealth=(()=>{
       if(r.expected!==want){audit.textContent='应核 '+(want||'日历待核')+'：最近回执 '+r.expected+'，不作为最新确认';return;}
       if(r.snapshot!==d.generated_at){audit.textContent='收盘回执与快照批次不同，待核';return;}
       const k=r.research?.modules?.['确认日K与品种研究'];
+      const c=r.account_receipt;
+      if(c?.day===want){
+        const parts=Object.entries({original:'原盘',overview_method_v1:'适配',overview_four_v1:'四法',solo:'逐品种'})
+          .filter(([id])=>c.groups[id]).map(([id,label])=>label+' '+c.groups[id].frozen+'/'+c.groups[id].targets);
+        audit.textContent='应核 '+want+' · 确认日 K '+(k?k.ready+'/'+k.total:'待核')+
+          ' · 盯市 '+c.marked+'/'+c.accounts+' · '+c.next_session+' 冻结 '+c.frozen+'/'+c.targets+'（计划非成交） · '+parts.join(' · ')+
+          (r.freeze_complete?'':Date.now()>=DecisionDates.cutoff(want)?' · 截止后不补单':' · 等待核齐');
+        return;
+      }
       audit.textContent='应核 '+r.expected+'：确认日 K '+(k?k.ready+'/'+k.total:'待核')+' · '+
         (r.book_day===r.expected?'原盘盯市已到':'原盘盯市未到')+' · '+(r.freeze_complete===true?'原盘及逐品种冻结齐全':Date.now()>=DecisionDates.cutoff(want)?'冻结窗口已过，未核实目标不补单':'当期冻结待核');
     }).catch(()=>{audit.textContent='无法读取收盘回执';});

@@ -198,11 +198,17 @@ class SeparateMark(unittest.TestCase):
                     interim=c.read(trial/'history.json')['selective_challengers']
                     self.assertEqual([interim[key]['history_count'] for key in (HOME,FOUR)],[5,3])
                     self.assertTrue(all(not wallet['frozen_at'] for wallet in interim.values()))
+                    from refresh_control import account_receipt
+                    def counts():
+                        return account_receipt(c.read(trial/'paper.json'),date,set(fork_cfg['paper_asset_ids']),
+                            {a['id'] for a in fork_cfg['assets']},c.read(trial/'history.json'))
+                    self.assertEqual((counts()['marked'],counts()['frozen']),(23,0))
                 for directory,config in ((book,cfg),(trial,fork_cfg)):
                     head=c.advance(directory,market,clock.current,config,{},root,root)
                     self.assertEqual(head['stage'],'frozen')
                     self.assertEqual(head,c.advance(directory,market,clock.current,config,{},root,root))
                 history=c.read(trial/'history.json');base=c.read(book/'history.json')
+                self.assertEqual((counts()['marked'],counts()['frozen']),(23,59),counts())
                 self.assertEqual(c.economics(base),c.economics(history))
                 for key in ('individual_forced_v1','allocation_portfolio_v1'):
                     current=c.read(c.day_state(trial,date).with_suffix('.bin'))

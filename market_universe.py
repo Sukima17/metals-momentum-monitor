@@ -50,6 +50,11 @@ def fetch_market_breadth(generated_at: datetime) -> dict[str, Any]:
             rows.append({"symbol": symbol, "name": name, "exchange": exchange, "category": category, "price": current, "previous_settlement": previous, "change_pct": (current / previous - 1) * 100, "volume": volume, "hold": hold, "quote_time": f"{date} {quote_time}"})
         except (IndexError, TypeError, ValueError):
             continue
+        if exchange!="CFFEX":
+            # Display reference only: not an input to the ledger, signals or stops.
+            try:
+                if 0<float(fields[2])<float('inf'):rows[-1]['session_open']=float(fields[2])
+            except (ValueError,TypeError):pass
     rows.sort(key=lambda row: row["change_pct"], reverse=True)
     category_keys = ("precious", "nonferrous", "ferrous", "energy", "agriculture", "new_energy", "financial")
     categories = {}

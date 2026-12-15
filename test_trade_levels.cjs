@@ -13,4 +13,15 @@ const d={generated_at:"2026-12-04T00:16:00+08:00",market_breadth:{metal_details:
 assert.equal(quote(a,d).value,2630);d.market_breadth.metal_details[0].quote_time="2026-12-03 150000";assert.equal(quote(a,d).value,2621);
 const b={date:"2026-12-03",open:2600,high:2640,low:2500,close:2604};a.daily_candles=[b,{...b,date:"2026-12-02",high:2400}];a.live_daily={...b,date:"2026-12-04",provisional:true,status:"forming"};
 assert.deepEqual(bars(a).map(b=>b.tag),["已确认","形成中"]);a.live_daily.date=b.date;assert.equal(bars(a).length,1);
+const {spreadCheck,openingNote}=require("./dist/trade-levels.js");
+assert.match(quote(a,d,Date.parse('2026-12-04T00:50:00+08:00')).label,/延迟/);
+const gap={status:'ok',quote_gap_seconds:593,short_near_long_far:-375,long_near_short_far:55};
+assert.match(spreadCheck(gap),/593.*跨零/);
+assert.match(spreadCheck({...gap,quote_gap_seconds:null}),/待核/);
+assert.match(spreadCheck({...gap,quote_gap_seconds:0,short_near_long_far:10}),/同向/);
+const forming={symbol:'CU0',live_daily:{date:'2026-12-15',provisional:true,open:90800,source_mode:'derived_from_real_5m'}};
+const md={market_breadth:{metal_details:[{symbol:'CU0',quote_time:'2026-12-15 091530',session_open:90910}]}};
+assert.match(openingNote(forming,md),/90800.*90910.*不一致/);
+md.market_breadth.metal_details[0].quote_time='2026-12-14 150000';
+assert.doesNotMatch(openingNote(forming,md),/90910/);
 console.log("OHLC validation, quote precedence, price levels, separate plans OK");

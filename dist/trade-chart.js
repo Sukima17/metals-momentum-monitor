@@ -4,6 +4,8 @@ function renderTradeChart(data,a,view){
   const p=TradeLevels.plan(a,data),plans=[p.primary].filter(Boolean);
   const q=TradeLevels.quote(a,data),f=n=>fmt(n,a.decimals),e=escapeHtml;
   $("chartQuote").textContent=a.name+" "+a.symbol+" · "+q.label+" "+f(q.value)+" "+(a.unit||"")+" · "+q.at+"（北京时间）";
+  const hint=TradeLevels.openingNote(a,data);
+  if(hint)$("chartQuote").textContent+=" ｜ "+hint;
   let pick=0,idx=null,shown=[];
   const replay=createFillReplay(data,a,draw);
   const bText=l=>l.kind+" · "+(l.side>0?"多":"空");

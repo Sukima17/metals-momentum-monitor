@@ -19,9 +19,17 @@ def parse(value):
 def json_url(url):
     with urlopen(Request(url+'?audit='+str(time.time_ns()),headers={'Cache-Control':'no-cache'}),timeout=20) as r:return json.load(r)
 
+def close_quotes_due(now):
+    return trading(now.date()) and '15:04'<=now.strftime('%H:%M')<'16:05'
+
 def quote_decision(now,symbols,rows,runs,state,published_run=None):
-    eligible={s:v for s in symbols if (v:=quote_session(now,s)) and now-v>=timedelta(minutes=20)}
-    missing=sorted(s for s,v in eligible.items() if not ((t:=parse((rows.get(s) or {}).get('bar_time'))) and v<=t<=now and now-t<=timedelta(minutes=20)))
+    closing=close_quotes_due(now)
+    if closing:
+        eligible=dict.fromkeys(symbols,now.replace(hour=15,minute=0,second=0,microsecond=0))
+    else:
+        eligible={s:v+timedelta(minutes=5) for s in symbols if (v:=quote_session(now,s)) and now-v>=timedelta(minutes=6)}
+    missing=sorted(s for s,v in eligible.items() if not ((t:=parse((rows.get(s) or {}).get('bar_time'))) and
+        (t==v if closing else v<=t<=now and now-t<=timedelta(minutes=20))))
     key='quote/'+min((v.isoformat() for v in eligible.values()),default='inactive')
     recent=[r for r in runs if (t:=parse(r.get('created_at'))) and now-t<timedelta(minutes=25)]
     reason='无近期启动记录' if not recent else '任务已启动，但未见成功发布'

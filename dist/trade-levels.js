@@ -23,7 +23,7 @@ const TradeLevels=(()=>{
       next===0?"下期冻结目标为空仓，平仓价待成交。":Number.isInteger(next)&&next*lots<0?"下期计划反向，现持仓价位沿用至成交。":position.stop_status;
     return {status:"held",label:"组合持"+(side>0?"多":"空")+" · "+Math.abs(lots)+"手",primary:{kind:"择优组合实持",side,entry,stop,ref:entry,targets,note:exit||"收盘确认止损"},secondary:null};
   }
-  function quote(a,data){
+  function quote(a,data,now=Date.now()){
     const r=data.market_breadth?.metal_details?.find(r=>r.symbol===a.symbol);
     const raw=String(r?.quote_time||"");
     const m=raw.match(/^(\d{4}-\d\d-\d\d) (\d\d):?(\d\d):?(\d\d)$/);
@@ -36,8 +36,8 @@ const TradeLevels=(()=>{
       if(Number.isFinite(ts)&&ts<=scan+90000)candidates.push({value:r.price,at:s,ts,label:"最近盘中报价"});
     }
     candidates.sort((a,b)=>b.ts-a.ts||(b.label==="最近盘中报价"?1:-1));
-    const best=candidates[0];
-    if(best){if(scan-best.ts>20*60000)best.label+=" · 休市或延迟";return best}
+    const best=candidates.find(x=>x.ts<=now+90000);
+    if(best){if(now-best.ts>20*60000)best.label+=" · 休市或延迟";return best}
     return pos(a.daily_close)?{value:a.daily_close,at:a.daily_date,label:"仅有确认收盘"}:{value:null,at:"—",label:"行情缺失"};
   }
   function bars(a){
@@ -47,6 +47,26 @@ const TradeLevels=(()=>{
     if(live.provisional&&good({...live,date})&&date>String(a.daily_date||"").slice(0,10))out.set(date,{...live,date,tag:live.status==="close_observed"?"收盘待确认":"形成中"});
     return [...out.values()].sort((a,b)=>a.date.localeCompare(b.date));
   }
-  return {plan,quote,bars};
+  function openingNote(a,data){
+    const live=a.live_daily;
+    if(!live?.provisional||live.source_mode!=='derived_from_real_5m'||!pos(live.open)||live.date<=a.daily_date)return '';
+    const q=data.market_breadth?.metal_details?.find(r=>r.symbol===a.symbol);
+    const label='5 分钟首根开 '+live.open+'（暂估，非成交依据）';
+    // Only compare unambiguous day-session quotes; night quotes can carry a calendar date.
+    const parts=String(q?.quote_time||'').split(' '),hm=parts[1]?.replaceAll(':','').slice(0,4);
+    if(!pos(q?.session_open)||parts[0]!==live.date||!(hm>='0900'&&hm<='1530'))return label+' · 日开待核';
+    return label+' · 行情源开 '+q.session_open+(q.session_open===live.open?' · 两源相符，待日线':' · 不一致，待正式日线');
+  }
+  function spreadCheck(s){
+    if(s?.status!=='ok')return '月差待核';
+    const gap=s.quote_gap_seconds,lo=s.short_near_long_far,hi=s.long_near_short_far;
+    const warnings=[];
+    if(!Number.isFinite(gap)||gap<0)warnings.push('时差待核');
+    else if(gap>60)warnings.push('两腿相差 '+gap+' 秒');
+    if(!Number.isFinite(lo)||!Number.isFinite(hi)||lo>hi)warnings.push('盘口待核');
+    else if(lo<=0&&hi>=0)warnings.push('买卖区间跨零或触零');
+    return warnings.length?'低可信 · '+warnings.join(' · '):'盘口同向';
+  }
+  return {plan,quote,bars,openingNote,spreadCheck};
 })();
 if(typeof module!=="undefined")module.exports=TradeLevels;

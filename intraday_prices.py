@@ -66,7 +66,7 @@ def build(now):
     stale=[]
     for a in assets:
         s=a['symbol'];start=quote_session(now,s)
-        if not start or now-start<timedelta(minutes=20):continue
+        if not start or now-start<timedelta(minutes=6):continue
         ts=rows.get(s,{}).get('bar_time')
         if not ts or datetime.fromisoformat(ts).replace(tzinfo=TZ)<max(start,now-timedelta(minutes=20)):stale.append(s)
     if stale:print('::warning::任务已启动，但以下在市品种缺少20分钟内的实际报价：'+','.join(stale))

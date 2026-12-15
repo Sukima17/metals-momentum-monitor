@@ -31,12 +31,18 @@ const DecisionDates=(()=>{
   }
   function researchOK(a,r,day){const c=a?.daily_candles?.at(-1);
     return !!(day&&a.daily_date===day&&c?.date===day&&c.close===a.daily_close&&a.daily_close>0&&r?.date===day&&r.action);}
+  // Display only. A previous close never satisfies today's research or order checks.
+  function researchState(a,r,day){
+    const asOf=a?.daily_date;
+    if(!/^\d{4}-\d\d-\d\d$/.test(asOf)||!researchOK(a,r,asOf)||day&&asOf>day)return 'missing';
+    return asOf===day?'current':'previous';
+  }
   function target(f,b,day){
     if(!f||!b||!day||b.book_day!==day||b.freeze_status!=='frozen'||f.signal_date!==day||f.recorded_at!==b.frozen_at||
        !Number.isInteger(f.target_lots)||f.execution_date!==b.next_session||b.next_session!==next(day))return null;
     const stamp=Date.parse(f.recorded_at);
     return stamp>=Date.parse(day+'T15:05:00+08:00')&&stamp<cutoff(day)?f.target_lots:null;
   }
-  return {holidays,expected,next,cutoff,target,researchOK,watch};
+  return {holidays,expected,next,cutoff,target,researchOK,researchState,watch};
 })();
 if(typeof module!=='undefined')module.exports=DecisionDates;

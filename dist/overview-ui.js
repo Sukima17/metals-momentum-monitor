@@ -114,14 +114,14 @@ function stance(p){
   return q===0?'待开'+side:q*t<0?'拟翻'+side:q===t?'续持'+side:Math.abs(t)>Math.abs(q)?'同向加'+side:'同向减'+side;
 }
 function auditPanel(a,r){
-  if(market.paper_trading?.book_day!==DecisionDates.expected())return '<p>正式账本仅核至 '+esc(market.paper_trading?.book_day)+'，不展示为本日仓位或下期计划。</p>';
+  const note=market.paper_trading?.book_day===DecisionDates.expected()?'':'历史账本，仅供复核，不代表当前持仓或待执行指令。';
   const book=market.paper_trading||{},lookup=(rows,id)=>rows?.find(x=>x.asset_id===id),member=id=>book.scope?.some(x=>x.id===id),E=esc,numeric=Number.isFinite,dOf=x=>x?.slice(0,10)||'待核',lot=lots; const p=lookup(book.positions,a.id),f=p?.frozen_plan,v=a.operation_view||{},x=OldEvidence.project(a,book,methodObservation),old=r.legacy_plan;
   const indiv=lookup(book.individual_forced?.accounts,a.id),box=(a,b)=>'<p><b>'+E(a)+'</b> '+E(b)+'</p>';
   const tags={momentum:'5日动量',breakout:'20日突破',trend:'MA20',rsi:'RSI14'},check=v=>v===true?'通过':v===false?'未过':'待核';
   const ff=Object.entries(tags).map(([k,n])=>n+' 多'+check(a.long_factors?.[k])+'/空'+check(a.short_factors?.[k])).join('；');
   const oi=a.position_changes||{},spread=a.calendar_spread||{},curve=spread.status==='ok'&&numeric(spread.spread)?[spread.near_symbol,spread.far_symbol].join(' − ')+' = '+fmt(spread.spread,3)+' '+a.unit+' ｜ '+(spread.as_of||'时间待核'):'未取得可靠月差';
-  return '<div class="audit"><h4>① 研究结论与旧四项核验</h4>'+box('本次研究',r.reason||'待核')+Object.values(v.votes||{}).map(z=>box(z.name,(z.label||'待核')+' ｜ '+(z.detail||'无明细'))).join('')+
-    box('逐因子核对',ff)+box('资金结构来源', (oi.series_name||oi.method||'口径待核')+' ｜ 5日变化 '+(numeric(oi.week)?fmt(oi.week,2)+'%':'待核')+' ｜ '+(oi.as_of||'日期待核'))+box('近月月差（仅风险观察）',curve)+
+  return '<div class="audit"><p>研究日 '+esc(r.date)+' ｜ 账本日 '+esc(market.paper_trading?.book_day)+' '+note+'</p><h4>① 研究结论与旧四项核验</h4>'+box('本次研究',r.reason||'待核')+Object.values(v.votes||{}).map(z=>box(z.name,(z.label||'待核')+' ｜ '+(z.detail||'无明细'))).join('')+
+    box('逐因子核对',ff)+box('资金结构来源', (oi.series_name||oi.method||'口径待核')+' ｜ 5日变化 '+(numeric(oi.week)?fmt(oi.week,2)+'%':'待核')+' ｜ '+(oi.as_of||'日期待核'))+box('近月月差（仅风险观察）',curve+' ｜ '+TradeLevels.spreadCheck(spread)+(numeric(spread.short_near_long_far)&&numeric(spread.long_near_short_far)?' ｜ 卖近买远 '+fmt(spread.short_near_long_far,3)+' 至买近卖远 '+fmt(spread.long_near_short_far,3):''))+box('盘中日 K 开盘',TradeLevels.openingNote(a,market)||'以确认日 K 为准')+
     '<div class="oldbox"><b>原版研究明细 · 不重算正式方向</b>'+OldEvidence.detail(x)+'</div><h4>② 正式账户：实际、冻结和执行分开</h4>'+
     box('1,000 万择优组合',member(a.id)?lot(p?.signed_lots)+' ｜ 下期：'+frozen(p):'候选池外，不适用')+
     (f?box('冻结计划',dOf(f.signal_date)+' 确认 → '+dOf(f.execution_date)+' 待执行；目标月 '+(f.contract||'待核')+'；'+(f.reason||'原因未记录')+'。出票明细只读冻结记录，不用当日研究票补填。'):'')+
@@ -131,16 +131,19 @@ function auditPanel(a,r){
 }
   function row(a,r,lane,opened,ballotsOpen){
     const want=DecisionDates.expected();
-    if(!DecisionDates.researchOK(a,r,want))return '<article class="rd-row" data-asset="'+esc(a.id)+'"><div class="rd-head"><a href="'+esc(ResearchLinks.url(a.id))+'">'+esc(a.name)+'</a><b>等待确认收盘</b></div><p>应核 '+esc(want||'交易日历待维护')+' · 最近确认日 K '+esc(a.daily_date||'待核')+'；尚无同批研究结论。</p></article>';
+    const state=DecisionDates.researchState(a,r,want),asOf=a.daily_date;
+    if(state==='missing')return '<article class="rd-row" data-asset="'+esc(a.id)+'"><div class="rd-head"><a href="'+esc(ResearchLinks.url(a.id))+'">'+esc(a.name)+'</a><b>等待确认收盘</b></div><p>应核 '+esc(want||'交易日历待维护')+' · 最近确认日 K '+esc(a.daily_date||'待核')+'；尚无同批研究结论。</p></article>';
     const p=market.paper_trading?.positions?.find(x=>x.asset_id===a.id),scope=market.paper_trading?.scope,inside=Array.isArray(scope)?scope.some(x=>x.id===a.id):null;
-    const q=p?.signed_lots,hold=inside===false?'池外':market.paper_trading?.book_day!==want?'本日盯市待核':!Number.isInteger(q)?'待核':q===0?'空仓':q>0?'持多':'持空';
+    const q=p?.signed_lots,hold=inside===false?'池外':!market.paper_trading?.book_day?'账本待核':!Number.isInteger(q)?'待核':q===0?'空仓':q>0?'持多':'持空';
     const action=r.action||'待核',w=a.move_watch||{},v=a.operation_view||{},same=['daily_four_factor','four_factor_fib_atr'].includes(r.key);
     const {box,panel}=consensusView(a,r,lane,ballotsOpen);
-    const context=[['异动观察','蓄势：'+(w.setup_date===want?w.setup?.state||'待核':'待核')+' / '+(w.move_date||'当日')+'：'+(w.move?.state||'待核')],['PPO 动能',a.trend_diagnostics?.date===want?v.risk_checks?.momentum?.label:'待同日数据'],['资金结构',a.position_changes?.as_of===want?v.capital_reference:'待同日总持仓'],['近月月差',String(a.calendar_spread?.as_of||'').slice(0,10)>=want?v.calendar_reference:'待最新月差']];
-    const hd='<div class="rd-head"><a href="'+esc(ResearchLinks.url(a.id))+'">'+esc(a.name)+'</a><small>'+esc(a.symbol)+'</small><b class="rd-verdict '+(action.includes('多')?'up':action.includes('空')?'down':'')+'">'+esc(action)+'</b><span class="rd-hold">择优组合：'+esc(hold)+(p?.carry_unmapped?' · 月份待核':'')+'</span></div>';
+    const observed=(date,label)=>!date||!label?'待核':label+(date===want?'':' · '+date);
+    const context=[['异动观察','蓄势：'+observed(w.setup_date,w.setup?.state)+' / '+(w.move_date||'观察日待核')+'：'+(w.move?.state||'待核')],['PPO 动能',observed(a.trend_diagnostics?.date,v.risk_checks?.momentum?.label)],['资金结构',observed(a.position_changes?.as_of,v.capital_reference)],['近月月差',observed(a.calendar_spread?.as_of?.slice(0,10),v.calendar_reference)+(a.calendar_spread?.status==='ok'?' · '+TradeLevels.spreadCheck(a.calendar_spread):'')]];
+    const freshness='<span class="rd-date '+state+'">'+(state==='current'?'最新确认':'非最新 · 历史')+' '+esc(asOf)+'</span>';
+    const hd='<div class="rd-head">'+freshness+'<a href="'+esc(ResearchLinks.url(a.id))+'">'+esc(a.name)+'</a><small>'+esc(a.symbol)+'</small><b class="rd-verdict '+(action.includes('多')?'up':action.includes('空')?'down':'')+'">'+esc(action)+'</b><span class="rd-hold">择优组合：'+esc(hold)+(inside&&market.paper_trading?.book_day!==want?' · '+esc(market.paper_trading?.book_day)+' 账':'')+(p?.carry_unmapped?' · 月份待核':'')+'</span></div>';
     const cells=cell('适配方法',r.method?(r.side===0?'无方向':dir(r.side)):r.action?'无合格方法':'待核',r.method||'不以其他框替代')+directionCell(a,r,inside)+cell('四因子触发',r.factor||'待核',same?'同源 · 不重复确认':r.lc!=null?'多 '+r.lc+'/4 · 空 '+r.sc+'/4':'')+riskCell(r);
     const c=a.strategy_selection?.candidates?.find(x=>x.key===r.key),fit=c?'适配记录：'+c.trades+' 笔，Sharpe '+Number(c.sharpe).toFixed(2)+'，扣费收益 '+Number(c.net_return_pct).toFixed(2)+'%。':'';
-    return '<article class="rd-row" data-asset="'+esc(a.id)+'"><div class="rd-line">'+hd+'<div class="rd-cells">'+cells+'</div>'+box+'</div><div class="rd-strip">'+context.map(([k,t])=>'<span><b>'+k+'</b>'+esc(t||'待核')+'</span>').join('')+'</div>'+panel+'<details class="rd-more"'+(opened?' open':'')+'><summary>判断依据</summary><p><b>'+esc(action)+'：</b>'+esc(r.reason||r.error||'等待同日研究数据')+'。研究结论不是订单。</p>'+officialDetail(a,r,inside)+'<p>'+esc(fit)+' 当日原方法排名首选：'+esc(a.strategy_selection?.selected?.name||'无')+'；研究排除20日风险调整趋势后：'+esc(r.method||'—')+'。Q = '+esc(Number.isFinite(r.q)?r.q.toFixed(2):'—')+'。'+esc(a.volatility_control?.note||'')+'</p><p>观察源：'+(lane==='main'?'主连（可能含换月价差）':'分月衔接')+'；只观察，不参与投票、调仓或交易。 <a href="'+esc(ResearchLinks.url(a.id))+'">品种研究 →</a></p>'+auditPanel(a,r)+'</details></article>';
+    return '<article class="rd-row" data-freshness="'+state+'" data-asset="'+esc(a.id)+'"><div class="rd-line">'+hd+'<div class="rd-cells">'+cells+'</div>'+box+'</div><div class="rd-strip">'+context.map(([k,t])=>'<span><b>'+k+'</b>'+esc(t||'待核')+'</span>').join('')+'</div>'+panel+'<details class="rd-more"'+(opened?' open':'')+'><summary>判断依据</summary><p><b>'+esc(action)+'：</b>'+esc(r.reason||r.error||'等待同日研究数据')+'。研究结论不是订单。</p>'+officialDetail(a,r,inside)+'<p>'+esc(fit)+' 当日原方法排名首选：'+esc(a.strategy_selection?.selected?.name||'无')+'；研究排除20日风险调整趋势后：'+esc(r.method||'—')+'。Q = '+esc(Number.isFinite(r.q)?r.q.toFixed(2):'—')+'。'+esc(a.volatility_control?.note||'')+'</p><p>观察源：'+(lane==='main'?'主连（可能含换月价差）':'分月衔接')+'；只观察，不参与投票、调仓或交易。 <a href="'+esc(ResearchLinks.url(a.id))+'">品种研究 →</a></p>'+auditPanel(a,r)+'</details></article>';
   }
   function draw(){
     const all=market.assets||[],opts=$('#rdAsset'),saved=opts.value;
@@ -150,7 +153,9 @@ function auditPanel(a,r){
     const openedVotes=new Set([...document.querySelectorAll('.rd-cons-toggle[aria-expanded=true]')].map(x=>x.dataset.fixed));
     const get=a=>{const r=reading?.rows?.[a.id];return r&&r.date===a.daily_date?r:{error:'缺同批次确认收盘研究数据'}};
     const visible=all.filter(a=>(!opts.value||opts.value===a.id)&&($('#rdAction').value==='全部'||$('#rdAction').value===(get(a).action||'待核')));
-    $('#operationDate').textContent='应核 '+(DecisionDates.expected()||'日历待核')+' · 最近确认收盘 '+[...new Set(all.map(a=>a.daily_date||'待核'))].join(' / ');
+    const want=DecisionDates.expected(),states=all.map(a=>DecisionDates.researchState(a,get(a),want));
+    const n=states.filter(x=>x==='current').length,old=states.filter(x=>x==='previous').length;
+    $('#operationDate').textContent='应核 '+(want||'日历待核')+' · 最新确认 '+n+'/'+all.length+(old?' · 非最新 '+old+'（仅回看，不用于当期冻结）':'')+(all.length-n-old?' · 待核 '+(all.length-n-old):'');
     $('#operationCount').textContent=visible.length+' / '+all.length+' 个品种 · 四法仅观察，不参与调仓';
     $('#operationRows').innerHTML=visible.map(a=>row(a,get(a),$('#rdLane').value,open.has(a.id),openedVotes.has(a.id))).join('')||'没有匹配品种。';
     for(const btn of document.querySelectorAll('.rd-cons-toggle'))btn.onclick=()=>{const panel=document.getElementById(btn.getAttribute('aria-controls'));panel.hidden=!panel.hidden;btn.setAttribute('aria-expanded',String(!panel.hidden));btn.querySelector('.rd-chevron').textContent=panel.hidden?'展开四票 ▾':'收起四票 ▴'};
