@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import cta_tracker as ct
 ROOT=Path(__file__).resolve().parents[1];DIST=ROOT/'dist'
-CTA=('cta.html','cta.js','cta-data.js','cta-insights-data.js','cta-preview.html','cta-paths.js','cta-map.js','cta-lab.css')
+CTA=('cta.html','cta.js','cta-data.js','cta-insights-data.js','cta-preview.html','cta-paths.js','cta-map.js','cta-lab.css','cta-pulse-calc.js','cta-pulse.js','cta-pulse.css')
 STYLE=('style-switching.html','style-board.js','style-observations.js','style-model-closes.js','style-interest.js','style-interest-data.js','style-interest.css','style-tabs.css','style-tabs.js')
 def unpack(file):
     text=file.read_text(encoding='utf8');return json.JSONDecoder().raw_decode(text[text.index('{'):])[0]
@@ -38,6 +38,8 @@ def publish(site,day):
         b=assets[a['symbol']];check(latest(b)>=latest(a),'Refusing older history: '+a['symbol'])
         if not day and a['basis']=='主连':check(a==b,'Overseas job changed domestic data')
     if day:
+        from cta_preview import portable_page
+        portable_page()
         dom=[a for a in assets.values() if a['basis']=='主连']
         check(len(dom)==20 and all(latest(a)==day and math.isfinite(enriched['assets'][a['symbol']]['rows'][day]['p']) for a in dom),'Incomplete domestic CTA estimates')
         if (site/'style-interest-data.js').is_file():

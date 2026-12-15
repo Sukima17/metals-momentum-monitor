@@ -1,23 +1,26 @@
 (()=>{
   "use strict";
   const {$,fmt,signed,tone,action,cn,en,table}=CtaResearch;
+  const {both}=CtaLabels;
   const data=window.CTA_SNAPSHOT,research=window.CTA_RESEARCH;
   if(!research||!data||research.priceBuilt!==data.built){$("rows").textContent="行情与研究数据版本不一致，请运行预览刷新脚本。";return}
   const assets=new Map(data.assets.map(a=>[a.symbol,a]));
   const order=["CU0","CAD","HG","AL0","AHD","NI0","NID","ZN0","ZSD","PB0","PBD","SN0","SND","AO0","LC0","AU0","GC","AG0","SI","PT0","XPT","PD0","XPD","SS0","RB0","HC0","HRC","I0","FEF","J0","JM0","SF0","SM0"];
   for(const a of assets.values()){
+    // Board grouping only. Preserve the source snapshot and model inputs.
+    if(["NI0","SN0","LC0","NID","SND"].includes(a.symbol))a.sector="nonferrous";
     const m=research.assets[a.symbol];a.reports=m.reports;
     for(const r of a.history)r.research=m.rows[r.date];
     a.historyByDate=new Map(a.history.map(r=>[r.date,r]));
   }
   const dates=[...new Set(data.assets.flatMap(a=>a.history.map(r=>r.date)))].sort().reverse();
-  $("day").replaceChildren(...dates.map(d=>new Option(d,d)));for(const name of new Set(data.assets.map(a=>a.exchange)))$("market").add(new Option(name,name));
+  $("day").replaceChildren(...dates.map(d=>new Option(d,d)));for(const name of new Set(data.assets.map(a=>a.exchange)))$("market").add(new Option(both(name),name));
   const query=new URLSearchParams(location.search);if(dates.includes(query.get("date")))$("day").value=query.get("date");
   if(["weekly","raw"].includes(query.get("model")))$("model").value=query.get("model");
   if(["mixed","flip"].includes(query.get("signalFilter")))$("signalFilter").value=query.get("signalFilter");
   let selected=assets.has(query.get("symbol"))?query.get("symbol"):"CU0",expanded=null,view="tracker";
   const weeklySymbols=Object.keys(research.weekly.assets).filter(s=>assets.has(s));
-  for(const id of weeklySymbols){const a=assets.get(id);$("weekAsset").add(new Option(a.name+" · "+a.exchange,id))}
+  for(const id of weeklySymbols){const a=assets.get(id);$("weekAsset").add(new Option(both(a.name)+" · "+a.exchange,id))}
   if(weeklySymbols.includes(selected))$("weekAsset").value=selected;
   else if(weeklySymbols.includes("CAD"))$("weekAsset").value="CAD";
   const asOf=()=>$("day").value;
@@ -48,8 +51,8 @@
   }
   function level(q,m,upper){
     if(m.p==null)return "—";
-    if(!q)return '<span class="tone-flat">'+(Math.abs(m.p-(upper?100:-100))<.001?"At limit":"Outside range")+'</span>';
-    return '<span class="level-num '+(q[2]?"level-eq":"")+'">'+fmt(q[0],5)+'</span><small>'+en[action(m.p,q[1])]+' → '+signed(q[1],1)+'%'+(q[2]?" · flat close":"")+'</small>';
+    if(!q)return '<span class="tone-flat">'+(Math.abs(m.p-(upper?100:-100))<.001?"已达上限或下限 · At limit":"扫描范围外 · Outside range")+'</span>';
+    return '<span class="level-num '+(q[2]?"level-eq":"")+'">'+fmt(q[0],5)+'</span><small>'+cn[action(m.p,q[1])]+' '+en[action(m.p,q[1])]+' → '+signed(q[1],1)+'%'+(q[2]?" · 平收":"")+'</small>';
   }
   function scenarioText(point,m,side){
     if(!point){
@@ -72,11 +75,11 @@
   function overview(observations){
     const count=Math.ceil(observations.length/2);
     const scale=Math.max(10,10*Math.ceil(Math.max(0,...observations.map(o=>Math.abs(o.m.d||0)))/10));
-    $("boardScale").textContent="Axes: ±100% / ±"+scale+" pp."+($("model").value==="weekly"?" † Weekly-adjusted.":"");
+    $("boardScale").textContent="坐标范围 ±100% / ±"+scale+" pp."+($("model").value==="weekly"?" † 已作周报调整。":"");
     const groups=count?[observations.slice(0,count),observations.slice(count)].filter(g=>g.length):[];
-    $("snapshotBoard").innerHTML=groups.map(group=>'<table class="snapshot-table" lang="en"><thead><tr><th>Market</th><th>Net position (%)</th><th>1D change (pp)</th></tr></thead><tbody>'+group.map(({a,r,m})=>'<tr class="'+(a.symbol===selected?'is-focused':'')+'"><td><button data-pick="'+a.symbol+'">'+a.name+' <small>'+a.exchange+(r&&r.date!==asOf()?' · '+r.date.slice(5):'')+(m.week?' †':m.basis==="Price model"?' *':'')+'</small></button></td><td>'+bar(m.p,"%",100)+'</td><td>'+bar(m.d,"",scale)+'</td></tr>').join("")+'</tbody></table>').join("") || '<p class="empty-note">当前筛选下没有品种。</p>';
+    $("snapshotBoard").innerHTML=groups.map(group=>'<table class="snapshot-table"><thead><tr><th>品种<br>Market</th><th>净仓位<br>Net position (%)</th><th>单日变化<br>1D change (pp)</th></tr></thead><tbody>'+group.map(({a,r,m})=>'<tr class="'+(a.symbol===selected?'is-focused':'')+'"><td><button data-pick="'+a.symbol+'">'+both(a.name)+' <small>'+a.exchange+(r&&r.date!==asOf()?' · '+r.date.slice(5):'')+(m.week?' †':m.basis==="Price model"?' *':'')+'</small></button></td><td>'+bar(m.p,"%",100)+'</td><td>'+bar(m.d,"",scale)+'</td></tr>').join("")+'</tbody></table>').join("") || '<p class="empty-note">当前筛选下没有品种。</p>';
     const item=observations.find(o=>o.a.symbol===selected);
-    $("snapshotDetail").innerHTML=item?'<div lang="en" class="snapshot-metrics"><b>'+item.a.name+' · '+item.a.exchange+'</b><span>Close <strong>'+fmt(item.r?.close,5)+'</strong> '+item.a.unit+'</span><span>Upper <strong>'+level(item.m.u,item.m,true)+'</strong></span><span>Lower <strong>'+level(item.m.l,item.m,false)+'</strong></span></div><p>'+insight(item.a,item.r,item.m)+'</p>':"";
+    $("snapshotDetail").innerHTML=item?'<div class="snapshot-metrics"><b>'+both(item.a.name)+' · '+item.a.exchange+'</b><span>收盘 Close <strong>'+fmt(item.r?.close,5)+'</strong> '+item.a.unit+'</span><span>上方 Upper <strong>'+level(item.m.u,item.m,true)+'</strong></span><span>下方 Lower <strong>'+level(item.m.l,item.m,false)+'</strong></span></div><p>'+insight(item.a,item.r,item.m)+'</p>':"";
     $("snapshotBoard").querySelectorAll("[data-pick]").forEach(b=>b.onclick=()=>{
       selected=b.dataset.pick;expanded=selected;if(weeklySymbols.includes(selected))$("weekAsset").value=selected;
       board(filtered());if(matchMedia("(max-width:620px)").matches)$("snapshotDetail").scrollIntoView({block:"center"});
@@ -93,14 +96,14 @@
       observations.sort((x,y)=>rank(y)-rank(x));
     }
     const usable=observations.filter(x=>x.m.p!=null),same=usable.filter(o=>o.r.date===asOf());
-    $("deskCount").textContent=usable.length+" / "+u.length+" estimates · "+same.length+" closes on "+asOf();
+    $("deskCount").textContent=usable.length+" / "+u.length+" 个市场有估算 · "+same.length+" 个收盘于 "+asOf();
     $("matrixNote").textContent="净仓位按百分比，日变化按百分点。上下方为下一交易日收盘触发的最近研究价位，价位下方显示动作及触发后的净仓位。";
     const rows=observations.map(({a,r,m})=>{
       const chosen=a.symbol===selected,open=expanded===a.symbol;
-      const tr='<tr data-market="'+a.symbol+'"'+(chosen?' class="picked"':"")+'><td><button class="instrument-btn" data-symbol="'+a.symbol+'" aria-expanded="'+open+'">'+a.name+'</button><small>'+a.exchange+' · '+a.symbol+' · '+(r?.date.slice(5)||"—")+(m.basis==="Price model"?'<span class="basis-badge">Price model</span>':'')+'</small></td><td>'+bar(m.p,"%",100)+'</td><td>'+bar(m.d,"",100)+'</td><td class="price-col">'+fmt(r?.close,5)+'<small>'+a.unit+'</small></td><td class="level-col">'+level(m.u,m,true)+'</td><td class="level-col">'+level(m.l,m,false)+'</td></tr>';
+      const tr='<tr data-market="'+a.symbol+'"'+(chosen?' class="picked"':"")+'><td><button class="instrument-btn" data-symbol="'+a.symbol+'" aria-expanded="'+open+'">'+both(a.name)+'</button><small>'+a.exchange+' · '+a.symbol+' · '+(r?.date.slice(5)||"—")+(m.basis==="Price model"?'<span class="basis-badge">价格模型</span>':'')+'</small></td><td>'+bar(m.p,"%",100)+'</td><td>'+bar(m.d,"",100)+'</td><td class="price-col">'+fmt(r?.close,5)+'<small>'+a.unit+'</small></td><td class="level-col">'+level(m.u,m,true)+'</td><td class="level-col">'+level(m.l,m,false)+'</td></tr>';
       return tr+(open?'<tr class="row-detail"><td colspan="6"><p>'+insight(a,r,m)+'</p><a href="#focus">查看历史图</a> · <a href="#detail">查看三个期限</a></td></tr>':"");
     }).join("");
-    $("rows").innerHTML='<table class="position-board" lang="en"><thead><tr><th>Market</th><th>Net position (%)</th><th>1D change (pp)</th><th class="price-col">Last close</th><th class="level-col">Upper close</th><th class="level-col">Lower close</th></tr></thead><tbody>'+rows+'</tbody></table>'+(u.length?'':'<p class="empty-note">当前筛选下没有品种。</p>');
+    $("rows").innerHTML='<table class="position-board"><thead><tr><th>品种<br>Market</th><th>净仓位<br>Net position (%)</th><th>单日变化<br>1D change (pp)</th><th class="price-col">最新收盘<br>Last close</th><th class="level-col">上方触发价<br>Upper close</th><th class="level-col">下方触发价<br>Lower close</th></tr></thead><tbody>'+rows+'</tbody></table>'+(u.length?'':'<p class="empty-note">当前筛选下没有品种。</p>');
     $("rows").querySelectorAll("[data-symbol]").forEach(b=>b.onclick=()=>{
       selected=b.dataset.symbol;expanded=expanded===selected?null:selected;
       if(weeklySymbols.includes(selected))$("weekAsset").value=selected;
@@ -152,26 +155,26 @@
       if(filter==="flip"&&!state.flipped.length)continue;
       if(filter==="mixed"&&!state.mixed)continue;
       matches.push(market);
-      const label='<button class="table-link" data-symbol="'+market.symbol+'">'+market.name+' · '+market.exchange+'</button><small class="score-caption">'+(r?.date??"—")+'</small>';
-      const parts=[0,1,2].map(i=>m?bar(m.h[i]/3,"",100/3,2)+'<small class="score-caption">Score '+signed(m.h[i],1)+'</small>':"—");
+      const label='<button class="table-link" data-symbol="'+market.symbol+'">'+both(market.name)+' · '+market.exchange+'</button><small class="score-caption">'+(r?.date??"—")+'</small>';
+      const parts=[0,1,2].map(i=>m?bar(m.h[i]/3,"",100/3,2)+'<small class="score-caption">得分 '+signed(m.h[i],1)+'</small>':"—");
       const adjustments=[];
       if(mode!=="raw")adjustments.push(estimate.anchor?signed(m.p-m.raw,2):"—");
       if(mode==="weekly")adjustments.push(estimate.week?signed(estimate.p-m.p,2):"—");
-      rows.push([label,...parts,bar(estimate.p,"%",100,2),signed(m?.raw,2),...adjustments,state.prior?(state.flipped.map(i=>CtaContributions.horizons[i]).join(" / ")||"Unchanged"):"—"]);
+      rows.push([label,...parts,bar(estimate.p,"%",100,2),signed(m?.raw,2),...adjustments,state.prior?(state.flipped.map(i=>["短期","中期","长期"][i]).join(" / ")||"无变化"):"—"]);
     }
-    const adjustments=mode==="raw"?[]:mode==="weekly"?["Report & cap (pp)","Weekly (pp)"]:["Report & cap (pp)"];
+    const adjustments=mode==="raw"?[]:mode==="weekly"?["报告与限幅<br>Report & cap (pp)","周报<br>Weekly (pp)"]:["报告与限幅<br>Report & cap (pp)"];
     const a=matches.length?prepareSelection(matches):null;
-    $("signalsTable").innerHTML=table(["Market / close","Short <span class='signal-unit'>(pp)</span>","Medium <span class='signal-unit'>(pp)</span>","Long <span class='signal-unit'>(pp)</span>","Tracker net <span class='signal-unit'>(%)</span>","Raw exposure (%)",...adjustments,"Direction change"],rows,"signal-matrix")+(rows.length?"":'<p class="empty-note">没有符合此条件的市场。</p>');
+    $("signalsTable").innerHTML=table(["品种 / 收盘<br>Market / close","短期 Short <span class='signal-unit'>(pp)</span>","中期 Medium <span class='signal-unit'>(pp)</span>","长期 Long <span class='signal-unit'>(pp)</span>","净仓位<br>Tracker net <span class='signal-unit'>(%)</span>","价格模型<br>Raw exposure (%)",...adjustments,"方向变化<br>Direction change"],rows,"signal-matrix")+(rows.length?"":'<p class="empty-note">没有符合此条件的市场。</p>');
     $("signalsTable").querySelectorAll("button").forEach(b=>{
       b.setAttribute("aria-pressed",String(b.dataset.symbol===a?.symbol));
       b.closest("tr").classList.toggle("picked",b.dataset.symbol===a?.symbol);
       b.onclick=()=>{selected=b.dataset.symbol;signals(u);$("contributionPanel").scrollIntoView({block:"start"})};
     });
-    $("focusSelect").replaceChildren(...matches.map(i=>new Option(i.name+" · "+i.exchange+" · "+i.symbol,i.symbol)));
+    $("focusSelect").replaceChildren(...matches.map(i=>new Option(both(i.name)+" · "+i.exchange+" · "+i.symbol,i.symbol)));
     $("focusSelect").disabled=!a;
     if(a)$("focusSelect").value=a.symbol;
     CtaMap.draw(matches,a,atDate,model,asOf(),id=>{selected=id;signals(u)});
-    $("deskCount").textContent=matches.length+" / "+u.length+" markets";
+    $("deskCount").textContent=matches.length+" / "+u.length+" 个市场";
     CtaContributions.draw(a,asOf(),model,mode);
     const r=atDate(a),m=r?.research;
     $("ruleTitle").textContent=a?a.name+" · "+a.exchange+" signal attribution":"Signal attribution";
@@ -185,16 +188,19 @@
     const a=prepareSelection(u);
     CtaPaths.draw(u,a,atDate,model,asOf(),$("model").value,research,id=>{selected=id;projections(u)});
   }
-  const descriptions={paths:"选择收盘路径，比较不同涨跌幅下的条件仓位与横盘偏移。",tracker:"先看各品种仓位，再看哪些收盘价会引发加仓、减仓或转向。",signals:"比较三个期限的连续趋势强度与方向变化。",charts:"按同一日期查看价格、仓位和三个期限的强度。",audit:"用随后五期 Kpler 报告核对新版，并逐笔查看偏差。"};
+  const descriptions={pulse:"看方向持续了多久、哪些信号开始反向，再比较内外盘和市场宽度。",paths:"选择收盘路径，比较不同涨跌幅下的条件仓位与横盘偏移。",tracker:"先看各品种仓位，再看哪些收盘价会引发加仓、减仓或转向。",signals:"比较三个期限的连续趋势强度与方向变化。",charts:"按同一日期查看价格、仓位和三个期限的强度。",audit:"用随后五期 Kpler 报告核对新版，并逐笔查看偏差。"};
   function render(){
-    const u=filtered();$("deskCount").textContent=u.length+" markets";
+    const u=filtered();$("deskCount").textContent=u.length+" 个市场";
+    if(view==="pulse")CtaPulse.draw(u,asOf(),model,level,symbol=>{
+      selected=symbol;$("signalFilter").value="all";location.hash="detail";
+    });
     if(view==="tracker")board(u);
     if(view==="paths")projections(u);
     if(view==="signals")signals(u);
-    if(view==="charts"){$("gallery").replaceChildren(...u.map(a=>CtaCharts.chart(a,asOf(),$("window").value,$("priceMode").value,$("model").value)));$("chartCount").textContent=u.length+" markets"}
+    if(view==="charts"){$("gallery").replaceChildren(...u.map(a=>CtaCharts.chart(a,asOf(),$("window").value,$("priceMode").value,$("model").value)));$("chartCount").textContent=u.length+" 个市场"}
     if(view==="audit")CtaResearch.renderAudit(research.audit,assets,research.subsequent,research.weeklyTrial);
   }
-  const paths={projections:"paths",horizonMap:"signals",signals:"signals",detail:"signals",chartbook:"charts",validation:"audit",overview:"tracker",focus:"tracker",levels:"tracker"};
+  const paths={pulse:"pulse",warnings:"pulse",cross:"pulse",breadth:"pulse",projections:"paths",horizonMap:"signals",signals:"signals",detail:"signals",chartbook:"charts",validation:"audit",overview:"tracker",focus:"tracker",levels:"tracker"};
   function openView(){
     const id=location.hash.slice(1)||"overview";if(id!=="method")view=paths[id]||"tracker";
     for(const el of document.querySelectorAll("[data-views]"))el.hidden=!el.dataset.views.split(" ").includes(view);

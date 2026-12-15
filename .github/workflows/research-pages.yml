@@ -5,7 +5,7 @@ on:
       task:
         description: Normal research overlay, or update only the verified dashboard shell
         type: choice
-        options: [research, refresh-header, portfolio-details, portfolio-risk, cta-style-p1, style-all]
+        options: [research, refresh-header, portfolio-details, portfolio-risk, cta-style-p1, style-all, cta-p2]
         default: research
       day:
         description: Reviewed domestic close in this release (blank = refresh foreign only)
@@ -69,10 +69,17 @@ jobs:
           (cd site && sha256sum latest.json paper-history.json selective-forward.json refresh-status.json overview-close.json) > "$RUNNER_TEMP/before-risk.sha256"
           cp dist/{index.html,portfolio-risk.html,portfolio-risk.css,portfolio-risk.js} site/
       - name: Add CTA and style views to the current release without changing existing estimates
-        if: inputs.task == 'cta-style-p1' || inputs.task == 'style-all'
+        if: inputs.task == 'cta-style-p1' || inputs.task == 'style-all' || inputs.task == 'cta-p2'
         id: views
         run: |
           echo "base_release=$(jq -r .release site/site-audit.json)" >> "$GITHUB_OUTPUT"
+          if [[ "${{ inputs.task }}" == "cta-p2" ]]; then
+            python tools/publish_cta_p2.py site
+            node --check site/cta.js
+            node --check site/cta-pulse.js
+            node test_cta_pulse.cjs site
+            exit 0
+          fi
           if [[ "${{ inputs.task }}" == "style-all" ]]; then
             node --check dist/style-board.js
             node --check dist/style-tabs.js
@@ -83,7 +90,7 @@ jobs:
           node test_cta_lab.cjs
           python -m unittest test_style_interest
       - name: Validate research coverage; protect everything outside the two pages
-        if: inputs.task != 'refresh-header' && inputs.task != 'portfolio-details' && inputs.task != 'portfolio-risk' && inputs.task != 'cta-style-p1' && inputs.task != 'style-all'
+        if: inputs.task != 'refresh-header' && inputs.task != 'portfolio-details' && inputs.task != 'portfolio-risk' && inputs.task != 'cta-style-p1' && inputs.task != 'style-all' && inputs.task != 'cta-p2'
         env:
           DAY: ${{ inputs.day }}
         run: |
@@ -109,7 +116,7 @@ jobs:
     steps:
       - run: sleep 60
       - name: Refuse to supersede a newer main or live release
-        if: inputs.task == 'cta-style-p1' || inputs.task == 'style-all'
+        if: inputs.task == 'cta-style-p1' || inputs.task == 'style-all' || inputs.task == 'cta-p2'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
