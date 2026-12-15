@@ -13,14 +13,14 @@
   <script defer src="style-factors.js?v=price-status-1"></script>
   <script defer src="style-model-closes.js?v=style-close-1"></script>
   <script defer src="style-decisions.js?v=close-style-columns-2"></script>
-  <script defer src="style-board.js?v=style-tabs-1"></script>
+  <script defer src="style-board.js?v=style-all-2"></script>
   <script defer src="style-matrices.js?v=price-status-1"></script>
   <script defer src="tail-comparison.js?v=price-status-1"></script>
   <link rel="stylesheet" href="style-interest.css?v=1">
   <script defer src="style-interest-data.js?v=1"></script>
   <script defer src="style-interest.js?v=base7"></script>
-  <link rel="stylesheet" href="style-tabs.css?v=p1">
-  <script defer src="style-tabs.js?v=p1"></script>
+  <link rel="stylesheet" href="style-tabs.css?v=style-all-2">
+  <script defer src="style-tabs.js?v=style-all-2"></script>
 </head>
 <body class="style-page">
   <main>
@@ -56,14 +56,20 @@
         <p>模型箭头比较相邻收盘的偏多、偏空或观望。风格箭头只比较同一套固定门槛。12 月 3 日、4 日使用当日归档日线和截至 15:00 的小时线复算。12 月 7 日使用收盘冻结输入或当日收盘后快照。更早日期保留风格历史，模型方向待核。</p></details>
       </section>
       <section id="stage" aria-labelledby="stageTitle">
+        <div class="stage-heading"><h2 id="stageTitle">全品种阶段</h2><span id="stageCoverage" class="sb-foot"></span></div>
+        <p class="sa-caption">每行直接对照前后两个收盘。连续期数按三项风格完整且组合相同的收盘累计，缺数时中断。展开任一行可看具体门槛和变化原因。</p>
+        <div class="sa-grid sa-head" aria-hidden="true"><span>品种</span><span>模型方向</span><span>前收盘风格</span><span>当前风格</span><span>连续收盘</span><span>上行尾部</span><span>下行尾部</span></div>
+        <div id="stageList"></div>
+        <template id="stageDetail">
         <div class="stage-heading">
-          <h2 id="stageTitle">当前阶段</h2>
-          <a id="stageCard" href="#analysis-cards">分析卡 →</a>
+          <h3 data-field="stageTitle">当前阶段</h3>
+          <a data-field="stageCard" href="#analysis-cards">分析卡 →</a>
         </div>
-        <p id="modelSelected" class="stage-watch"></p>
-        <div id="stageRoutes" class="stage-routes" aria-live="polite"></div>
-        <p id="stageWatch" class="stage-watch"></p>
-        <p id="stageEvidence" class="stage-evidence"></p>
+        <p data-field="modelSelected" class="stage-watch"></p>
+        <div data-field="stageRoutes" class="stage-routes"></div>
+        <p data-field="stageWatch" class="stage-watch"></p>
+        <p data-field="stageEvidence" class="stage-evidence"></p>
+        </template>
       </section>
       <section id="tail-comparison" class="sm-card stage-map" aria-labelledby="compTitle">
         <header><div><h2 id="compTitle">近期大跌还是大涨更突出？</h2><p>从中间往两边看，左边是大跌，右边是大涨。达到虚线（1.20 倍）标为突出。点柱子或读数，切换到该品种对应方向的 Carry 象限。</p></div></header>
@@ -113,8 +119,23 @@
           <th scope="col">收盘变化</th></tr></thead><tbody id="sbRows"></tbody></table></div>
         <p class="sb-foot">点列名切换升降序。勾选「当日变化优先」时，模型转向或风格变化排在最前，仅尾部变化其次，各组按所选指标排序，取消勾选可查看全品种排名。点品种查看阶段和象限轨迹。色条表示固定口径的读数，红正绿负。各列使用自己的单位，破折号表示缺数。</p>
       </section>
-      <section id="holding" class="holding-panel"><div class="sb-toolbar"><h2>检查我的持仓</h2><label>我的持仓 <select id="holdingSide"><option value="1">多单</option><option value="-1">空单</option></select></label></div>
-        <p id="holdingRead" aria-live="polite"></p></section>
+      <section id="holding" aria-labelledby="holdingTitle">
+        <div class="sb-toolbar"><h2 id="holdingTitle">检查我的持仓</h2>
+          <label>全品种视角 <select id="holdingSide"><option value="1">多单</option><option value="-1">空单</option></select></label>
+        </div>
+        <p id="holdingRead" class="sa-caption" aria-live="polite"></p>
+        <div class="sa-plots">
+          <article><h3>Value × Momentum</h3><div id="holdingVM" class="sa-plot"></div>
+            <p>向右表示估值更有利，向上表示动量更有利。右上角两项同时支持所选方向，左下角两项同时反向。</p>
+          </article>
+          <article><h3>Carry × <span id="holdingWing"></span></h3><div id="holdingCT" class="sa-plot"></div>
+            <p>向右表示月差更有利。横虚线及以上表示不利方向的尾部波动已增强，即使月差有利也需单独看这一项。</p>
+          </article>
+        </div>
+        <p class="sa-caption">图中三项风格读数按持仓方向换算，空单视角会反转符号。点代码可定位到下表，表中保留原始读数。缺数的品种只从对应图中略去。这里只做假设检查，不读取账户。</p>
+        <div class="sa-grid sa-check sa-head" aria-hidden="true"><span>品种</span><span>支持项</span><span>反向项</span><span>不利尾部</span><span>待核项</span></div>
+        <div id="holdingList"></div>
+      </section>
       <section id="analysis-cards"><div class="sb-toolbar"><h2>品种分析卡</h2><a href="#daily-switches">查看全品种排序 →</a></div><div class="sb-cards" id="sbCards"></div></section>
       <section id="style-guide" aria-label="指标定义和方法">
       <details class="sm-guide" open><summary><strong>四项指标的定义与交易读法</strong></summary>

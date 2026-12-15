@@ -19,10 +19,11 @@
       if(chosen)a.setAttribute("aria-current","page");
       else a.removeAttribute("aria-current");
     });
-    picker.hidden=!["holding","stage","carry-convexity"].includes(active.id);
+    picker.hidden=active.id!=="carry-convexity";
     if(active===guide)guide.querySelector(".sm-guide").open=true;
     const nested=target&&target!==active&&active.contains(target);
     if(nested){
+      if(target.matches("details.sa-stage"))target.open=true;
       for(let p=target.parentElement;p&&p!==root;p=p.parentElement){
         if(p.tagName==="DETAILS")p.open=true;
       }

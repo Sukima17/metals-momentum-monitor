@@ -15,7 +15,7 @@
   if(F.params.get('wing')==='down')wing.querySelector('[value="down"]').checked=true;
 
   function selectFrom(id,anchor){
-    const a=link(anchor==='card'?'品种分析卡':'查看阶段','#'+(anchor==='card'?'card-'+id:anchor));
+    const a=link(anchor==='card'?'品种分析卡':'查看阶段','#'+(['card','stage'].includes(anchor)?anchor+'-'+id:anchor));
     a.onclick=()=>{if(choice.value!==id){choice.value=id;choice.dispatchEvent(new Event('change'));}};
     return a;
   }
@@ -59,7 +59,8 @@
     }
     return checks.join(' ');
   }
-  function describeStage(item,day,dir){
+  function describeStage(item,day,dir,panel){
+    const get=name=>panel.querySelector('[data-field="'+name+'"]');
     const {r,before,v}=item, prev=F.previous(day), old=F.find(prev,r.id), key=wing.querySelector(':checked').value;
     const tailLabel=key==='up'?'上行':'下行';
     get('stageTitle').textContent=r.name+' · 当前阶段';
@@ -243,20 +244,170 @@
     get('decisionCoverage').textContent=day+' · 偏多 '+counts.long+'　偏空 '+counts.short+'　观望 '+counts.wait+
       '　开仓条件已满足 '+counts.ready+'　·　当日已核 '+counts.known+'/'+items.length+'，相邻收盘可比 '+counts.paired+'/'+items.length;
   }
-  function holdingCheck(){
-    const r=F.find(date.value,choice.value);if(!r)return;
-    const pos=Number(get('holdingSide').value), mine=pos===1?'多单':'空单';
-    const v=F.values(r,1), support=[], against=[];
-    for(const [i,f] of factors.entries()){
-      const strength=D.level(v[i],i);
-      if(strength===pos)support.push(f.name+' '+fmt(v[i]));
-      if(strength===-pos)against.push(f.name+' '+fmt(v[i]));
+  function field(name,value,cls=''){
+    const node=el('span',cls,value);
+    node.dataset.label=name;
+    return node;
+  }
+  function tailCell(r,key,label){
+    return field(label,F.tailText(r,key),r[key]?.[0]>=F.tailCut?'sa-hot':'');
+  }
+  function stages(items,day,dir){
+    const list=get('stageList'), opened=new Set([...list.querySelectorAll('details[open]')].map(d=>d.id));
+    const prev=F.previous(day);
+    list.replaceChildren();
+    get('stageCoverage').textContent=(prev||'—')+' → '+day+' · '+items.length+' 个品种';
+    for(const item of items){
+      const {r,model,oldModel,v,before}=item;
+      const row=el('details','sa-stage'), summary=el('summary','sa-grid');
+      row.id='stage-'+r.id;
+      row.open=opened.has(row.id);
+      const age=runLength(day,r.id,x=>{
+        const scores=F.values(x,dir);
+        return scores.every(Number.isFinite)?D.phase(scores):null;
+      });
+      const direction=(item.modelTurn?D.direction(oldModel)+' → ':'')+D.direction(model);
+      summary.append(field('品种',r.name,'sa-market'),field('模型方向',direction,item.modelTurn?'sa-focus':''),
+        field('前收盘风格',item.ok?D.phase(before):'不可比','sa-prior'),
+        field('当前风格',D.phase(v),item.event?'sa-focus':''),field('连续收盘',age?age+' 期':'待核'),
+        tailCell(r,'up','上行尾部'),tailCell(r,'down','下行尾部'));
+      const panel=el('div','sa-detail');
+      panel.append(get('stageDetail').content.cloneNode(true));
+      describeStage(item,day,dir,panel);
+      row.append(summary,panel);
+      list.append(row);
     }
-    const missing=v.flatMap((x,i)=>Number.isFinite(x)?[]:[factors[i].name]);
-    const wing=pos===1?'下行':'上行',tail=F.tailText(r,pos===1?'down':'up');
-    get('holdingRead').textContent=r.name+' · '+mine+'　支持项：'+(support.join('、')||'已知项均未达标')+
-      '。反向项：'+(against.join('、')||'已知项均未达标')+'。不利一翼为'+wing+'，尾部强度 '+tail+'。'+
-      (missing.length?'缺少 '+missing.join('、')+'。':'');
+  }
+
+  // The point is always plotted at the observation. Only the text is displaced.
+  function scatter(host,rows,side,isTail){
+    const width=host.clientWidth;
+    if(!width)return;
+    const height=width<450?302:278, left=37, right=width-15, bottom=height-46, top=24;
+    const points=[], absent=[];
+    for(const r of rows){
+      const [carry,value,mom]=F.values(r,side);
+      const [x,y]=isTail?[carry,r[side===1?'down':'up']?.[0]]:[value,mom];
+      if(Number.isFinite(x)&&Number.isFinite(y))points.push({r,x,y});
+      else absent.push(r.name);
+    }
+    const xCut=isTail?factors[0].cut:factors[1].cut, yCut=isTail?F.tailCut:factors[2].cut;
+    const xMax=isTail?100:Math.ceil(Math.max(40,...points.map(p=>Math.abs(p.x)))/20)*20;
+    const yMax=isTail?Math.ceil(Math.max(1.6,...points.map(p=>p.y))):Math.max(8,...points.map(p=>Math.abs(p.y)));
+    const yMin=isTail?0:-yMax;
+    const X=n=>left+(n+xMax)/(2*xMax)*(right-left), Y=n=>bottom-(n-yMin)/(yMax-yMin)*(bottom-top);
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    function add(name,attrs,text,parent=svg){
+      const child=document.createElementNS(svg.namespaceURI,name);
+      for(const [k,v] of Object.entries(attrs))child.setAttribute(k,v);
+      if(text!=null)child.textContent=text;
+      parent.append(child);
+      return child;
+    }
+    svg.setAttribute('viewBox',[0,0,width,height].join(' '));
+    svg.setAttribute('role','group');
+    const axis=isTail?'Carry (signed rank)':'Value (log points)';
+    const vertical=isTail?(side===1?'Downside':'Upside')+' tail (×)':'Momentum (votes)';
+    svg.setAttribute('aria-label',axis+' × '+vertical);
+    const label=(x,y,t,anchor='middle')=>add('text',{x,y,'text-anchor':anchor},t);
+    const line=(x1,y1,x2,y2,stroke='#cfdeed',dash='')=>add('line',{x1,y1,x2,y2,stroke,'stroke-dasharray':dash||'none'});
+    function zone(x,y,w,h,fill){add('rect',{x,y,width:w,height:h,fill});}
+    zone(left,top,right-left,bottom-top,'#f4f9fe');
+    if(isTail){
+      zone(left,top,right-left,Y(yCut)-top,'#ffefe3');
+      zone(X(xCut),Y(yCut),right-X(xCut),bottom-Y(yCut),'#dff4ef');
+    }else{
+      zone(X(xCut),top,right-X(xCut),Y(yCut)-top,'#dff4ef');
+      zone(left,Y(-yCut),X(-xCut)-left,bottom-Y(-yCut),'#ffefe3');
+    }
+    label(left,13,vertical,'start');
+    label(right,13,(side===1?'Long':'Short')+' · '+points.length+'/'+rows.length,'end');
+    label((left+right)/2,height-6,axis);
+    for(const k of [-xMax,-xCut,0,xCut,xMax]){
+      const cut=Math.abs(k)===xCut;
+      line(X(k),top,X(k),bottom,cut?'#7ba2bf':'#bfd2e1',cut?'4 3':'');
+      label(X(k),bottom+17,k);
+    }
+    for(const k of isTail?[0,yCut,yMax]:[yMin,-yCut,0,yCut,yMax]){
+      const cut=Math.abs(k)===yCut;
+      line(left,Y(k),right,Y(k),cut?'#7ba2bf':'#bfd2e1',cut?'4 3':'');
+      label(left-6,Y(k)+4,k,'end');
+    }
+    const reserved=points.map(p=>[X(p.x),Y(p.y),5,5]);
+    const fits=(cx,cy,w)=>cx-w>=left&&cx+w<=right&&cy-7>=top&&cy+7<=bottom&&
+      !reserved.some(([px,py,pw,ph])=>Math.abs(cx-px)<w+pw+1&&Math.abs(cy-py)<7+ph);
+    const note=el('div','sa-note'), idle=absent.length?'缺坐标 · '+absent.join('、'):'全部品种坐标齐全';
+    note.textContent=idle;
+    for(const {r,x,y} of points){
+      const px=X(x),py=Y(y),w=r.symbol.length*3.6+3;
+      let cx,cy,dist=Infinity;
+      for(let dy=-150;dy<=150;dy+=15)for(let dx=0;dx<width;dx+=7){
+        if(Math.hypot(dx,dy)>dist)break;
+        for(const sign of [1,-1]){
+          const tx=px+sign*dx,ty=py+dy;
+          if(fits(tx,ty,w)){cx=tx;cy=ty;dist=Math.hypot(dx,dy);break;}
+        }
+      }
+      const desc=r.name+' · '+r.symbol+'　'+(isTail?'Carry '+fmt(x)+' · '+ratio(y):'Value '+fmt(x)+' · Momentum '+fmt(y));
+      const group=add('a',{href:'#holding-'+r.id,'aria-label':desc,'data-market':r.id});
+      add('title',{},desc,group);
+      if(cx!==undefined){
+        reserved.push([cx,cy,w,7]);
+        add('line',{x1:px,y1:py,x2:cx,y2:cy,stroke:'#90adc6'},null,group);
+        add('text',{x:cx,y:cy+4,'text-anchor':'middle'},r.symbol,group);
+      }
+      const color=isTail?(y>=yCut?'#bf5814':'#1672b2'):x>=xCut&&y>=yCut?'#007863':x<=-xCut&&y<=-yCut?'#bf5814':'#1672b2';
+      add('circle',{cx:px,cy:py,r:4.5,fill:color,stroke:'#fff'},null,group);
+      for(const e of ['mouseenter','focus'])group.addEventListener(e,()=>{note.textContent=desc;});
+      for(const e of ['mouseleave','blur'])group.addEventListener(e,()=>{note.textContent=idle;});
+    }
+    host.replaceChildren(svg,note);
+  }
+  function drawHoldings(){
+    const rows=F.rows(date.value),side=Number(get('holdingSide').value);
+    scatter(get('holdingVM'),rows,side,false);
+    scatter(get('holdingCT'),rows,side,true);
+  }
+  let lastWidth=0;
+  const chartObserver=new ResizeObserver(([entry])=>{
+    if(entry.contentRect.width===lastWidth)return;
+    lastWidth=entry.contentRect.width;
+    drawHoldings();
+  });
+  chartObserver.observe(get('holdingVM'));
+
+  function holdingCheck(){
+    const pos=Number(get('holdingSide').value), tail=pos===1?'down':'up';
+    const rows=F.rows(date.value),list=get('holdingList');
+    const wing=pos===1?'下行':'上行';
+    get('holdingWing').textContent=pos===1?'Downside Tail':'Upside Tail';
+    list.replaceChildren();
+    let againstCount=0,hot=0,known=0;
+    for(const r of rows){
+      const v=F.values(r,1), support=[], against=[], missing=[];
+      for(const [i,f] of factors.entries()){
+        const strength=D.level(v[i],i);
+        if(strength===pos)support.push(f.name+' '+fmt(v[i]));
+        if(strength===-pos)against.push(f.name+' '+fmt(v[i]));
+        if(strength===null)missing.push(f.name);
+      }
+      if(against.length)againstCount++;
+      if(Number.isFinite(r[tail]?.[0])){
+        known++;
+        if(r[tail][0]>=F.tailCut)hot++;
+      }else missing.push(wing+'尾部');
+      const row=el('div','sa-grid sa-check'),name=field('品种','', 'sa-market');
+      row.id='holding-'+r.id;
+      name.append(link(r.name+' · '+r.symbol,'#stage-'+r.id));
+      const empty=v.some(Number.isFinite)?'无已达标项':'待核';
+      row.append(name,field('支持项',support.join(' · ')||empty,support.length?'sa-help':'sa-prior'),
+        field('反向项',against.join(' · ')||empty,against.length?'sa-hot':'sa-prior'),
+        tailCell(r,tail,wing+'尾部'),field('待核项',missing.join(' · ')||'—','sa-prior'));
+      list.append(row);
+    }
+    get('holdingRead').textContent=date.value+' · '+(pos===1?'多单':'空单')+'视角　'+rows.length+' 个品种中，'+againstCount+
+      ' 个至少有一项反向证据。'+wing+'尾部增强 '+hot+' / '+known+' 个可比品种。';
+    drawHoldings();
   }
   function render(){
     const day=date.value, dir=1, prev=F.previous(day);
@@ -284,7 +435,7 @@
     get('sbDateLine').textContent='最新确认收盘 '+(confirmed||'待核')+' · '+batch.filter(ready).length+'/'+(batch.length||items.length)+' 个品种有收盘和动量｜所选 '+day+'：三项风格齐全 '+items.filter(i=>i.v.every(Number.isFinite)).length+'/'+items.length;
     get('sbSummary').textContent=(prev && F.rows(prev).length?prev.slice(5)+' → '+day.slice(5):'首个可见收盘')+
       '　风格变化 '+items.filter(i=>i.event).length+' 个 · 仅观察到尾部变化 '+tailOnly+' 个 · 三项连续可比 '+items.filter(i=>i.complete).length+'/'+items.length;
-    describeStage(items.find(i=>i.r.id===choice.value) || items[0],day,dir);
+    stages(items,day,dir);
     const rows=get('sbRows'), cards=get('sbCards'), range=Math.max(40,...items.map(i=>Math.abs(i.v[1] || 0)));
     rows.replaceChildren();cards.replaceChildren();
     for(const item of items){
