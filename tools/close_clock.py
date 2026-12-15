@@ -43,17 +43,32 @@ def ready(cfg,now):
     def one(a):
         try:
             bars=[r for r in fetch_sina_daily_bars(a['symbol'],now,1) if r['datetime']==day]
-            if len(bars)!=1:return False
+            if not bars:return '日线未到'
+            if len(bars)!=1:return '日线重复'
             b=bars[0]
-            return (all(positive(b.get(k)) for k in ('open','high','low','close','settle'))
-                    and b['low']<=min(b['open'],b['close'])<=max(b['open'],b['close'])<=b['high'])
-        except (OSError,TypeError,ValueError,KeyError):return False
+            if not positive(b.get('settle')):return '结算价待核'
+            if (not all(positive(b.get(k)) for k in ('open','high','low','close'))
+                    or not b['low']<=min(b['open'],b['close'])<=max(b['open'],b['close'])<=b['high']):
+                return '开高低收异常'
+            return ''
+        except OSError as exc:
+            return '接口超时' if isinstance(getattr(exc,'reason',exc),TimeoutError) else '行情源请求失败'
+        except (TypeError,ValueError,KeyError):return '日线格式待核'
     # Do not hit all vendors while the ordinary domestic daily series has not appeared.
     assets=cfg['assets']
-    if not one(assets[0]):print('等待首个品种正式日线（不运行完整模型）');return False
-    with ThreadPoolExecutor(max_workers=4) as pool:status=[True,*pool.map(one,assets[1:])]
-    print('当日开收结算校验',sum(status),'/',len(status),'缺：',[a['symbol'] for a,ok in zip(assets,status) if not ok])
-    return all(status)
+    if not assets:raise ValueError('收盘品种列表为空')
+    if reason:=one(assets[0]):
+        print(day,assets[0]['symbol'],reason,'；其余',len(assets)-1,'个未请求')
+        return False
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for i in range(1,len(assets),4):
+            batch=assets[i:i+4]
+            missing=[a['symbol']+' '+err for a,err in zip(batch,pool.map(one,batch)) if err]
+            if missing:
+                print(day,'、'.join(missing),'；其余',len(assets)-i-len(batch),'个未请求')
+                return False
+    print(day,'开高低收和结算价核齐',len(assets),'个品种')
+    return True
 
 def emit(workflow,*args):
     subprocess.run(['gh','workflow','run',workflow,'-R',REPO,'--ref','main',*args],check=True)

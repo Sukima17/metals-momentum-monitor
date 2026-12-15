@@ -5,6 +5,24 @@ from tools.close_clock import decide,pace
 from refresh_control import TZ
 
 class CloseClock(unittest.TestCase):
+    @patch('momentum_monitor.fetch_sina_daily_bars')
+    def test_delayed_settlement_stops_before_querying_the_rest_of_the_list(self,fetch):
+        from tools.close_clock import ready
+        from contextlib import redirect_stdout
+        import io
+        stamp=datetime(2026,12,15,16,10,tzinfo=TZ)
+        cfg={'assets':[{'symbol':s} for s in ['CU0','AL0','PB0','ZN0','NI0','LC0','SN0','AO0']]}
+        def provider(symbol,*args,**kwargs):
+            if symbol=='PB0':raise TimeoutError()
+            return [dict(datetime='2026-12-15',open=2,low=1,high=3,close=2,settle=0 if symbol=='AL0' else 2)]
+        fetch.side_effect=provider
+        output=io.StringIO()
+        with redirect_stdout(output):
+            self.assertFalse(ready(cfg,stamp))
+        self.assertIn('AL0 结算价待核',output.getvalue())
+        self.assertIn('PB0 接口超时',output.getvalue())
+        self.assertLess(fetch.call_count,len(cfg['assets']))
+
     def test_same_day_daily_display_is_not_proof_of_usable_settlement(self):
         from tools.close_clock import daily_verified
         stamp=datetime(2026,12,11,16,50,tzinfo=TZ)
