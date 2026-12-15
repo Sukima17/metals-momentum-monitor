@@ -14,14 +14,14 @@ const DecisionDates=(()=>{
   function next(day){return day?walk(Date.parse(day+'T00:00:00Z')+dayMS,1):null;}
   function watch(symbol,now=new Date()){
     const local=new Date(+now+8*3600000).toISOString(),hm=local.slice(11,16),t=Date.parse(local.slice(0,10)+'T00:00:00Z');
-    if(hm>='09:20'&&hm<='10:15'||hm>='10:50'&&hm<='11:30'||hm>='13:50'&&hm<='15:00')return trading(t)===true;
-    if(hm<'21:20'&&hm>'02:30')return false;
+    if(hm>='09:06'&&hm<='10:15'||hm>='10:36'&&hm<='11:30'||hm>='13:36'&&hm<'16:05')return trading(t)===true;
+    if(hm<'21:06'&&hm>'02:30')return false;
     const start=hm<='02:30'?t-dayMS:t;
     let wd=start+dayMS;while([0,6].includes(new Date(wd).getUTCDay()))wd+=dayMS;
     if(!trading(start)||next(fmt(start))!==fmt(wd))return false;
     if(['AU0','AG0'].includes(symbol))return true;
-    if(['CU0','AL0','PB0','ZN0','AO0','NI0','SN0','SS0'].includes(symbol))return hm>='21:20'||hm<='01:00';
-    return ['RB0','HC0','I0','J0','JM0'].includes(symbol)&&hm>='21:20'&&hm<='23:00';
+    if(['CU0','AL0','PB0','ZN0','AO0','NI0','SN0','SS0'].includes(symbol))return hm>='21:06'||hm<='01:00';
+    return ['RB0','HC0','I0','J0','JM0'].includes(symbol)&&hm>='21:06'&&hm<='23:00';
   }
   function cutoff(day){
     const due=next(day);if(!due)return NaN;

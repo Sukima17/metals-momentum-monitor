@@ -30,7 +30,9 @@ const PriceFeed=(()=>{
     try{const r=await fetch(endpoint+'?slot='+Math.floor(Date.now()/60000),{signal:AbortSignal.timeout(4000)});
       if(r.ok)merge(data,await r.json())}catch{}
     if(canonical)merge(data,canonical);
-    if((data.assets||[]).some(a=>DecisionDates.watch(a.symbol)&&Date.now()-(ms(a.bar_time)||0)>20*60000)&&Date.now()-fallbackAt>300000){
+    const now=Date.now(),local=new Date(now+8*3600000).toISOString(),day=local.slice(0,10),afterClose=local.slice(11,16)>='15:04'&&local.slice(11,16)<'16:05';
+    const stale=a=>DecisionDates.watch(a.symbol)&&(afterClose?ms(a.bar_time)!==ms(day+' 15:00:00'):now-(ms(a.bar_time)||0)>20*60000);
+    if((data.assets||[]).some(stale)&&now-fallbackAt>300000){
       fallbackAt=Date.now();
       try{
         const r=await fetch('https://api.github.com/repos/Sukima17/metals-momentum-monitor/contents/quotes.json?ref=codex/intraday-prices&slot='+Math.floor(Date.now()/300000),

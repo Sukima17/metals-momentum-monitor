@@ -171,6 +171,7 @@ def account_receipt(paper,day,pool,ids,history=None):
                 money(last.get('equity')) and last['equity']==other.get('equity') and
                 (k=='original' or b.get('equity')==ref.get('equity')==last['equity'])) else []
         reports[k]=dict(marked=len(marked),accounts=len(keys) if k=='solo' else 1,
+                        missing_marks=sorted((keys if k=='solo' else {k})-set(marked)),
                         frozen=len(plans),targets=len(keys),missing=sorted(keys-set(plans)))
     return dict(day=day,next_session=due,groups=reports,
                 **{field:sum(v[field] for v in reports.values()) for field in ('marked','accounts','frozen','targets')})
@@ -208,7 +209,7 @@ def status(site,month,expected,run):
         if (h.get('phase')!=p['phase'] or h.get('book_day')!=expected or p.get('book_day')!=expected or
              (h.get('daily_history') or [{}])[-1].get('date')!=expected or len(ac)!=len(ids) or
              {v['asset_id'] for v in ac}!=ids or any(v.get('confirmed_date')!=expected for v in ac)):
-            missing.append('21 个主连账户未全部处理当日')
+            missing.append('原盘或逐品种账户未处理当日' if expected>='2026-12-15' else '21 个主连账户未全部处理当日')
     elif b.get('last_day')!=expected or set(solo)!={a['symbol'][:-1] for a in config['assets']} or any(v.get('last_day')!=expected for v in solo.values()):
         missing.append('21 个账户未全部处理当日')
     if (obs.get('snapshot')!=market.get('generated_at') or set(rows)!=ids or any(

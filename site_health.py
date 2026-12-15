@@ -3,6 +3,23 @@ import json,math
 from pathlib import Path
 from tools.publish_research import unpack,research,latest
 
+def account_modules(receipt,ids,pool):
+    labels={'original':'原盘','overview_method_v1':'总览适配盘','overview_four_v1':'四法共识盘','solo':'逐品种'}
+    marks=[];plans=[];combos=[]
+    for k,name in labels.items():
+        group=receipt['groups'][k]
+        if k=='solo':
+            marks.extend(name+'/'+i for i in group['missing_marks'])
+        elif group['marked']!=1:
+            marks.append(name);combos.append(name)
+        plans.extend(name+'/'+i for i in group['missing'])
+    def metric(total,missing):
+        return dict(policy='正式账本',ready=total-len(missing),total=total,missing=missing,
+                    dates=[receipt['day']] if len(missing)<total else [])
+    return {'择优组合＋逐品种账户':metric(len(ids)+3,marks),
+            '三择优盘与账本核对':metric(3,combos),
+            '下期目标逐项冻结':metric(len(ids)+3*len(pool),plans)}
+
 def audit(site,expected):
     read=lambda n:json.loads((site/n).read_bytes())
     m=read('latest.json'); ov=read('overview-close.json'); perf=read('performance-report.json')
@@ -44,7 +61,11 @@ def audit(site,expected):
     styleids=[x['id'] for x in cfg['assets'] if x['symbol'] in symbols]
     add('国内风格切换',styleids,{x['id']:expected for x in style if type(x.get('votes')) is int and x.get('close',0)>0 and s.get(expected,{}).get(x['id'],{}).get('close')==x['close']})
     h=read('paper-history.json');ac=h.get('individual_forced',{}).get('accounts',[])
-    add('择优组合＋逐品种账户',['择优组合',*ids],{'择优组合':h.get('book_day'),**{x['asset_id']:x.get('confirmed_date') for x in ac}},policy='正式账本')
+    if expected>='2026-12-15':
+        from refresh_control import account_receipt
+        mods.update(account_modules(account_receipt(m['paper_trading'],expected,set(pool),set(ids),h),ids,pool))
+    else:
+        add('择优组合＋逐品种账户',['择优组合',*ids],{'择优组合':h.get('book_day'),**{x['asset_id']:x.get('confirmed_date') for x in ac}},policy='正式账本')
     return dict(expected=expected,snapshot=m['generated_at'],modules=mods,market_quotes=f"{breadth.get('valid',0)}/{breadth.get('universe',0)}",
                 foreign={x['symbol']:latest(x) for x in over},month_archive=read('month-shadow-data.json').get('asof'),
                 frozen=sum((r.get('official') or {}).get('date')==expected for r in rows.values()),

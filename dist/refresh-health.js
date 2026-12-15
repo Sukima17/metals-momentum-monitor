@@ -5,14 +5,14 @@ const RefreshHealth=(()=>{
     const dates=rows.map(value).filter(s=>dateRE.test(day(s))).map(day).sort(),latest=dates.at(-1);
     return latest?latest+' · '+dates.filter(d=>d===latest).length+'/'+rows.length:'待核 · 0/'+rows.length;
   }
-  function items(d){
+  function items(d,now=Date.now()){
     const assets=d.assets||[],p=d.paper_trading||{},solo=p.individual_forced?.accounts||[];
     const bars=assets.filter(a=>a.price>0&&dateRE.test(day(a.bar_time))).map(a=>a.bar_time).sort(),last=bars.at(-1);
     const time=s=>Date.parse(String(s).replace(' ','T')+'+08:00');
-    const fresh=last?bars.filter(s=>time(last)-time(s)<=20*60000).length:0;
+    const fresh=bars.filter(s=>time(s)<=now&&now-time(s)<=20*60000).length;
     const target=p.freeze_status==='frozen'&&p.frozen_at&&p.next_session?
       day(p.frozen_at)+' → '+p.next_session+'（非成交）':'未核实当期冻结';
-    return [['最近报价',last?last.slice(0,16)+' · '+fresh+'/'+assets.length+' 在该时点前20分钟内':'待核'],
+    return [['最近报价',last?last.slice(0,16)+' · '+fresh+'/'+assets.length+' 在最近20分钟内'+(fresh<assets.length?'（其余休市或延迟）':''):'待核'],
       ['确认日 K',coverage(assets,a=>a.daily_date)],['原盘盯市',p.book_day||'待核'],
       ['逐品种盯市',coverage(solo,a=>a.confirmed_date)],['原盘目标',target],
       ['最近确认总持仓',coverage(assets,a=>a.last_confirmed_oi_day||(['weighted_contract','aggregate_all_contracts'].includes(a.position_changes?.mode)?a.position_changes.as_of:null))]];

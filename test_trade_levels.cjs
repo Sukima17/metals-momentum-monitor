@@ -24,4 +24,7 @@ const md={market_breadth:{metal_details:[{symbol:'CU0',quote_time:'2026-12-15 09
 assert.match(openingNote(forming,md),/90800.*90910.*不一致/);
 md.market_breadth.metal_details[0].quote_time='2026-12-14 150000';
 assert.doesNotMatch(openingNote(forming,md),/90910/);
+const lc={symbol:'LC0',live_daily:{...forming.live_daily,open:84840}};
+const all={market_breadth:{categories:{energy:{members:[{symbol:'LC0',quote_time:'2026-12-15 150125',session_open:84940}]}}}};
+assert.match(openingNote(lc,all),/84840.*84940/);
 console.log("OHLC validation, quote precedence, price levels, separate plans OK");

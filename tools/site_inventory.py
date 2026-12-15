@@ -63,8 +63,9 @@ def issue(site):
     ids=[x['id'] for x in cfg['assets']]
     for name,miss in [('操作总览页面凭据','overview_missing'),('交易机会：研究、实持与冻结单','opportunity_missing')]:
         add(name,'收盘交叉核验',{i:None if i in dec[miss] else d for i in ids},lambda k,x:x==d)
-    add('三择优盘与账本核对','权益、持仓、计划一致；未启动不算已成交',
-        {k:v['book_day'] for k in v['accounts']},lambda k,x:x==d)
+    if d<'2026-12-15':
+        add('三择优盘与账本核对','权益、持仓、计划一致；未启动不算已成交',
+            {k:v['book_day'] for k in v['accounts']},lambda k,x:x==d)
     style=unpack(site/'style-observations.js')['rows'].get(d,[])
     byid={x['id']:x for x in m['assets']}
     def assetdays(fn):return {k:d if fn(byid.get(k,{})) else None for k in ids}

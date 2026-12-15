@@ -23,8 +23,13 @@ const TradeLevels=(()=>{
       next===0?"下期冻结目标为空仓，平仓价待成交。":Number.isInteger(next)&&next*lots<0?"下期计划反向，现持仓价位沿用至成交。":position.stop_status;
     return {status:"held",label:"组合持"+(side>0?"多":"空")+" · "+Math.abs(lots)+"手",primary:{kind:"择优组合实持",side,entry,stop,ref:entry,targets,note:exit||"收盘确认止损"},secondary:null};
   }
+  function reference(a,data){
+    const m=data.market_breadth;
+    return m?.metal_details?.find(r=>r.symbol===a.symbol)||
+      Object.values(m?.categories||{}).flatMap(c=>c.members||[]).find(r=>r.symbol===a.symbol);
+  }
   function quote(a,data,now=Date.now()){
-    const r=data.market_breadth?.metal_details?.find(r=>r.symbol===a.symbol);
+    const r=reference(a,data);
     const raw=String(r?.quote_time||"");
     const m=raw.match(/^(\d{4}-\d\d-\d\d) (\d\d):?(\d\d):?(\d\d)$/);
     function stamp(s){return Date.parse(s.replace(" ","T")+"+08:00")}
@@ -50,7 +55,7 @@ const TradeLevels=(()=>{
   function openingNote(a,data){
     const live=a.live_daily;
     if(!live?.provisional||live.source_mode!=='derived_from_real_5m'||!pos(live.open)||live.date<=a.daily_date)return '';
-    const q=data.market_breadth?.metal_details?.find(r=>r.symbol===a.symbol);
+    const q=reference(a,data);
     const label='5 分钟首根开 '+live.open+'（暂估，非成交依据）';
     // Only compare unambiguous day-session quotes; night quotes can carry a calendar date.
     const parts=String(q?.quote_time||'').split(' '),hm=parts[1]?.replaceAll(':','').slice(0,4);
