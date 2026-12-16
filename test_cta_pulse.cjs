@@ -69,3 +69,53 @@ for(const band of [5,10,15]){
   }
 }
 console.log('Verified',obs,'close/band cases,',flips,'trend flip events, 18 history slices and synthetic boundary cases.');
+
+// Keep the original series as the sole source of level two. No adapter may
+// introduce a future observation, duplicate the same run, or imply an actual flip.
+const tiers=vm.runInNewContext(fs.readFileSync(path.join(site,'cta-reversals.js'),'utf8')+'\nCtaReversals',obj);
+const summary=rows=>tiers.compute(rows).map(v=>[v.early,v.confirm,v.near,v.actual,v.eta,v.starts.join('/')]);
+let closes=0,checks=0;
+for(const band of [5,10,15]){
+  for(const market of make(day,band)){
+    const rows=market.rows,signals=tiers.compute(rows);
+    for(const [i,v] of signals.entries()){
+      const x=rows[i];
+      assert.equal(v.confirm,!x.missing&&!x.review&&x.severity>=2?-x.old:0);
+      assert.equal(v.actual,x.netTurn?Math.sign(x.m.p):0);
+      if(x.missing||x.review)assert.ok(!v.early&&!v.confirm&&!v.near);
+      if(v.near){
+        assert.ok(!v.actual&&v.near*x.m.p<0&&v.speed*v.near>0);
+        assert.ok(v.eta>0&&v.eta<=5);
+        assert.ok(rows.slice(i-3,i+1).every(z=>!z.check&&z.m.anchor===x.m.anchor));
+        assert.ok(signals.slice(Math.max(0,i-4),i+1).some(p=>p.early===v.near&&p.x.date===v.source));
+      }
+      for(const key of ['early','confirm','near']){
+        assert.equal(v.starts.includes(key),Boolean(v[key]&&(!x.prev||signals[i-1][key]!==v[key])));
+      }
+      closes++;
+    }
+    const n=Math.ceil(rows.length*.57);
+    assert.deepEqual(summary(rows.slice(0,n)),summary(rows).slice(0,n));checks++;
+  }
+}
+const example=(anchor=false,jump=false,gap=false)=>{
+  const history=[35,35,35,29,20,14,9,-2].map((v,i)=>{
+    const r=observe(v,i,gap&&i===4?100:undefined);
+    if(anchor&&i>=4)r.research.anchor='A';
+    if(jump&&i===4)r.priceChange=8;
+    return r;
+  });
+  return tiers.compute(calc.series({history},'9',r=>r.research,10).rows);
+};
+const ordinary=example();
+assert.equal(ordinary[5].near,-1);
+assert.equal(ordinary[5].confirm,0);
+assert.equal(ordinary[6].starts.includes('near'),false);
+assert.equal(ordinary[7].actual,-1);
+assert.equal(ordinary[7].near,0);
+assert.equal(example(true)[5].near,0);
+assert.equal(example(false,true)[5].near,0);
+assert.equal(example(false,false,true)[5].near,0);
+assert.equal(tiers.compute(build([35,35,35,30,27,24]).rows)[5].early,-1);
+assert.equal(tiers.compute(build([35,35,35,30,27,26]).rows)[5].early,0);
+console.log('Verified three independent levels on',closes,'rows and',checks,'prefixes.');

@@ -188,19 +188,19 @@
     const a=prepareSelection(u);
     CtaPaths.draw(u,a,atDate,model,asOf(),$("model").value,research,id=>{selected=id;projections(u)});
   }
-  const descriptions={pulse:"看方向持续了多久、哪些信号开始反向，再比较内外盘和市场宽度。",paths:"选择收盘路径，比较不同涨跌幅下的条件仓位与横盘偏移。",tracker:"先看各品种仓位，再看哪些收盘价会引发加仓、减仓或转向。",signals:"比较三个期限的连续趋势强度与方向变化。",charts:"按同一日期查看价格、仓位和三个期限的强度。",audit:"用随后五期 Kpler 报告核对新版，并逐笔查看偏差。"};
+  const descriptions={warnings:"分别观察趋势减速、P2 反向确认和仓位翻向预报。已变号的仓位单列。",pulse:"看方向持续了多久、哪些信号开始反向，再比较内外盘和市场宽度。",paths:"选择收盘路径，比较不同涨跌幅下的条件仓位与横盘偏移。",tracker:"先看各品种仓位，再看哪些收盘价会引发加仓、减仓或转向。",signals:"比较三个期限的连续趋势强度与方向变化。",charts:"按同一日期查看价格、仓位和三个期限的强度。",audit:"用随后五期 Kpler 报告核对新版，并逐笔查看偏差。"};
   function render(){
     const u=filtered();$("deskCount").textContent=u.length+" 个市场";
-    if(view==="pulse")CtaPulse.draw(u,asOf(),model,level,symbol=>{
+    if(view==="pulse"||view==="warnings")CtaPulse.draw(u,asOf(),model,level,symbol=>{
       selected=symbol;$("signalFilter").value="all";location.hash="detail";
-    });
+    },view);
     if(view==="tracker")board(u);
     if(view==="paths")projections(u);
     if(view==="signals")signals(u);
     if(view==="charts"){$("gallery").replaceChildren(...u.map(a=>CtaCharts.chart(a,asOf(),$("window").value,$("priceMode").value,$("model").value)));$("chartCount").textContent=u.length+" 个市场"}
     if(view==="audit")CtaResearch.renderAudit(research.audit,assets,research.subsequent,research.weeklyTrial);
   }
-  const paths={pulse:"pulse",warnings:"pulse",cross:"pulse",breadth:"pulse",projections:"paths",horizonMap:"signals",signals:"signals",detail:"signals",chartbook:"charts",validation:"audit",overview:"tracker",focus:"tracker",levels:"tracker"};
+  const paths={pulse:"pulse",warnings:"warnings",cross:"pulse",breadth:"pulse",projections:"paths",horizonMap:"signals",signals:"signals",detail:"signals",chartbook:"charts",validation:"audit",overview:"tracker",focus:"tracker",levels:"tracker"};
   function openView(){
     const id=location.hash.slice(1)||"overview";if(id!=="method")view=paths[id]||"tracker";
     for(const el of document.querySelectorAll("[data-views]"))el.hidden=!el.dataset.views.split(" ").includes(view);

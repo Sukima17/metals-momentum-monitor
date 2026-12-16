@@ -10,7 +10,7 @@ const CtaLabels=(()=>{
   const units={'CNY/t':'元/吨','CNY/g':'元/克','CNY/kg':'元/千克','USD/t':'美元/吨','USD/lb':'美元/磅',
     'US cents/lb':'美分/磅','US cents/troy oz':'美分/金衡盎司','USD/troy oz':'美元/金衡盎司','USD/short ton':'美元/短吨'};
   const names={
-    'Trend stages & age':'趋势阶段与持续期','Reversal watch':'反转预警','Cross-market':'内外盘分歧','Market breadth':'市场宽度',
+    'Trend stages & age':'趋势阶段与持续期','Reversal watch':'三级反转预警','Cross-market':'内外盘分歧','Market breadth':'市场宽度',
     'Trend stages & duration':'趋势阶段与持续期','Cross-market divergence':'内外盘分歧',
     'Recent changes · 20 closes':'近 20 期信号变化','One vote per underlying':'每个品种计一票',
     'Long':'偏多','Short':'偏空','Neutral':'中性','Transition':'过渡','Countertrend':'短期逆向',
@@ -23,6 +23,8 @@ const CtaLabels=(()=>{
     'Prior trend':'原趋势','No baseline':'缺少基准','Yes':'是','No data':'暂无数据'
   };
   const headers={
+    'Early warning':'一级 · 早期预警','P2 confirmation':'二级 · 反转确认','Flip watch':'三级 · 翻向预报',
+    'Observed flip':'净仓已变号','Est. to zero':'过零估时','Driver':'触发线索',
     'Market':'品种','Close':'收盘','Stage':'阶段','Trend age':'方向持续期','Stage age':'阶段持续期','Trend · 20D':'近20期趋势',
     'S / M / L':'短 / 中 / 长','Trend':'趋势得分','5D Δ':'五期变化','Net':'净仓位','≥90% age':'极端持续期','Watch':'预警',
     'Close date':'收盘日期','Base':'基准方向','Upper close':'上方触发价','Lower close':'下方触发价','Replay date':'回看日期',
@@ -63,9 +65,6 @@ const CtaPulse=(()=>{
   const warning=x=>x.review?tag('Check price','amber')+muted(x.event||'Large move'):x.event?tag(x.event,x.severity>1?'hot':'amber')+muted('始于 '+x.alertFrom.slice(5)):x.netTurn?tag('Net flip','purple'):'—';
   const headline=(title,body)=>'<div class="p-guide"><b>'+title+'</b><span>'+body+'</span></div>';
   const swing=x=>x.swing==null?'—':val(x.swing);
-  const eventRows=(x,level,day)=>[showMarket(x.a),dateLabel(x,day),warning(x),tip(x.old?both(label(x.old)):'—',both(x.old?'Prior trend':'No baseline')),
-    horizons(x),val(x.raw)+muted('五期 '+signed(x.swing)),val(x.m.p,'%')+muted(x.netTurn?'Net flip':x.m.basis),
-    number(x.r.close,5)+muted(x.a.unit),level(x.m.u,x.m,true),level(x.m.l,x.m,false)];
   function grid(cols,rows,cls=''){
     return '<div class="p-scroll"><table class="p-table '+cls+'"><thead><tr>'+cols.map(c=>'<th scope="col">'+headers[c]+'<span class="p-en" lang="en">'+c+'</span></th>').join('')+
       '</tr></thead><tbody>'+rows.map(cells=>'<tr>'+cells.map((v,i)=>'<td data-col="'+cols[i]+'" data-label="'+headers[cols[i]]+' · '+cols[i]+'">'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
@@ -88,8 +87,18 @@ const CtaPulse=(()=>{
   function stages(ctx){
     const {latest,markets,valid,day}=ctx;
     const filt=$('pFilter').value,sort=$('pSort').value;
+    const alerts=new Map(markets.map(m=>[m.a.symbol,m.reversals.at(-1)]));
+    const grades=x=>{
+      const v=alerts.get(x.a.symbol);
+      return [v.early&&'一级',v.confirm&&'二级',v.near&&'三级'].filter(Boolean).join(' · ');
+    };
+    const watchCell=x=>{
+      const active=grades(x),detail=warning(x);
+      if(!active)return detail;
+      return '<a href="#warnings">'+active+'</a>'+(detail==='—'?'':'<br>'+detail);
+    };
     const selected=latest.filter(x=>!filt||!x.missing&&({
-      new:x.d&&!x.left&&x.age<=3,risk:x.event||x.review||x.stage==='Cooling',split:x.split,old:x.d&&x.age>=20
+      new:x.d&&!x.left&&x.age<=3,risk:grades(x)||x.review||x.netTurn||x.stage==='Cooling',split:x.split,old:x.d&&x.age>=20
     })[filt]);
     const rank=x=>x.missing?-1:({priority:x.score,age:x.age,extreme:x.extremeAge,strength:Math.abs(x.raw),venue:0})[sort];
     selected.sort((a,b)=>rank(b)-rank(a));
@@ -105,46 +114,12 @@ const CtaPulse=(()=>{
       for(let p=x;p&&trail.length<20;p=p.prev)trail.unshift(p.raw);
       return [showMarket(x.a),dateLabel(x,day),tip(phaseTag(x),both(label(x.d))),
         '<b>'+age(x)+'</b>'+muted('自 '+x.start.slice(5)),x.phaseAge+'',spark(trail),horizons(x),micro(x.raw),swing(x),
-        val(x.m.p,'%')+muted(x.netTurn?'Net flip':x.split?'Opposite trend':x.m.basis),x.extremeAge||'—',warning(x)];
+        val(x.m.p,'%')+muted(x.netTurn?'Net flip':x.split?'Opposite trend':x.m.basis),x.extremeAge||'—',watchCell(x)];
     });
     $('pContent').innerHTML=rows.length?grid(['Market','Close date','Stage','Trend age','Stage age','Trend · 20D','S / M / L','Trend','5D Δ','Net','≥90% age','Watch'],rows,'p-stages'):empty('当前筛选没有匹配的品种。');
     $('pExplanation').innerHTML=caption('<b>怎样区分两种持续时间</b>　方向持续期（Trend age）记录价格方向连续保持了几个有效收盘，阶段持续期（Stage age）只计算同方向、同阶段的持续期。趋势从短中长期同向转为减速时，阶段重新计数，方向继续累计。≥ 表示已到可见历史边界。')+
       caption('短、中、长期（S / M / L）等权得到趋势得分（Trend）。五期变化（5D Δ）以五个收盘间隔前为基准。净仓位（Net）按上方选定的仓位口径计算，方向可能与趋势不同。极端持续期（≥90% age）记录净仓位在同一侧连续达到 90% 的期数。');
   }
-  function warnings(ctx){
-    const {markets,valid,day,level}=ctx;
-    const alerts=valid.filter(x=>x.event||x.review||x.netTurn).sort((a,b)=>b.score-a.score);
-    const real=alerts.filter(x=>x.severity>=2&&!x.review).length;
-    const events=markets.flatMap(m=>m.rows.slice(-20).filter(x=>!x.missing&&((x.event&&x.alertAge===1)||x.netTurn||x.check)))
-      .sort((a,b)=>b.date.localeCompare(a.date)||b.score-a.score);
-    $('pTitle').textContent=both('Reversal watch');
-    $('pMeta').textContent='截至 '+day+' 的最近收盘 · '+alerts.length+' / '+valid.length+' 个市场需关注';
-    $('pLead').innerHTML=headline(real?'有 '+real+' 个市场出现持续反向信号或趋势翻向。':valid.length?'当前没有通过连续两次收盘检验的反转预警。':'没有可用于判断的收盘样本。','减速或首次反向 '+alerts.filter(x=>!x.review&&x.severity===1).length+' 个，净仓位变号 '+alerts.filter(x=>x.netTurn).length+' 个，价格待核 '+alerts.filter(x=>x.review).length+' 个。标签可重叠。');
-    const flips=markets.flatMap(m=>m.rows.filter(x=>x.date<day&&x.event==='Trend flip'&&!x.review))
-      .sort((x,y)=>y.date.localeCompare(x.date));
-    const sample=[flips.find(x=>!x.netTurn),flips.find(x=>x.netTurn)].filter(Boolean);
-    const newest=$('day').options[0].value;
-    const jumps=sample.map(x=>'<button data-replay="'+x.date+'">'+x.date+' · '+x.a.symbol+' '+(x.netTurn?'趋势与净仓位同时翻向':'趋势翻向，净仓位当天未变号')+' ↗</button>');
-    if(day!==newest)jumps.push('<button data-replay="'+newest+'">返回最新收盘 ↗</button>');
-    const examples=jumps.length?'<div class="p-examples"><b>历史回看</b>'+jumps.join('')+'</div>':'';
-    const table=alerts.length?grid(['Market','Close date','Watch','Base','S / M / L','Trend','Net','Close','Upper close','Lower close'],alerts.map(x=>eventRows(x,level,day))):empty('当前无预警。可切换日期或查看下方历史记录。');
-    const descriptions=alerts.map(x=>{
-      const text=x.review?(x.check?x.date:x.prev.date)+' 价格变化 '+signed((x.check?x:x.prev).r.priceChange,2)+'%，先核对行情与换月。该行不计入持续预警。':
-        x.event==='Trend flip'?'纯价格趋势已连续两个收盘转到原趋势对面。':
-        x.event==='S + M risk'?'短期和中期连续两个收盘都与原趋势相反。':
-        x.event==='Short risk'?'短期连续两个收盘与原趋势相反，中期还未连续确认。':
-        x.event==='First break'?'首次观察到短期或价格趋势反向，等待连续收盘核对。':
-        x.event==='Cooling'?(x.s===0&&x.prev.s===0?'短期已连续两期落在中性区。':'')+(x.swing!=null&&x.old*x.swing<=-15?'原方向的趋势强度五期回落 '+fmt(Math.abs(x.swing))+' 分。':''):'';
-      return '<li><b>'+x.a.symbol+' · '+x.date+'</b>　'+text+(x.netTurn?'所选净仓位由 '+pct(x.prev.m.p)+' 变为 '+pct(x.m.p)+'。':x.old?'原趋势'+cn(x.old)+'，当前价格方向'+cn(x.d)+'，净仓位 '+pct(x.m.p)+'。':'')+'</li>';
-    });
-    const history=events.slice(0,24).map(x=>[showMarket(x.a),'<button data-replay="'+x.date+'">'+x.date+' ↗</button>',warning(x),x.old?both(label(x.old)):'—',horizons(x),val(x.raw),val(x.m.p,'%'),x.netTurn?both('Yes'):'—']);
-    $('pContent').innerHTML=examples+table+(alerts.length?'<ul class="p-explain">'+descriptions.join('')+'</ul>':'')+
-      caption('上、下方触发价与仓位追踪（Tracker）使用同一组下一收盘情景。它们反映仓位调整门槛，和反转预警的判定条件不同。价格单位见收盘价（Close）一列。')+
-      heading('Recent changes · 20 closes')+caption('每个市场回看最近 20 次收盘，列出最近 24 条新出现或级别发生变化的记录。点击日期，按当时可见的收盘重新查看。')+
-      (history.length?grid(['Market','Replay date','Event','Base','S / M / L','Trend','Net','Net flip'],history):empty('没有可比的历史变化。'));
-    $('pExplanation').innerHTML=caption('预警描述模型状态。切换报告起点也可能使 Net 变号，单独一项无法确认市场已经反转。');
-  }
-
   function cross(ctx){
     const {pairs,day}=ctx,matched=pairs.filter(x=>!x.missing),strict=matched.filter(x=>!x.proxy);
     $('pTitle').textContent=both('Cross-market divergence');
@@ -241,10 +216,11 @@ const CtaPulse=(()=>{
     ro.observe($('pPlot'));
   }
 
-  let redraw,ro;
-  function draw(u,day,model,level,jump){
+  let redraw,ro,traceResize;
+  function draw(u,day,model,level,jump,view){
     ro?.disconnect();
-    const mode=location.hash.slice(1);
+    traceResize?.disconnect();
+    const mode=view==='warnings'?'warnings':location.hash.slice(1);
     const focus=['warnings','cross','breadth'].includes(mode)?mode:'pulse';
     const band=Number($('pBand').value);
     const markets=u.map(a=>series(a,day,model,band));
@@ -254,20 +230,36 @@ const CtaPulse=(()=>{
     const eligible=markets.filter(m=>m.byDate.size&&(!omit||m.a.symbol!=='HRC'));
     const bs=breadth(eligible,band),b=bs.at(-1);
     const count=fn=>valid.filter(fn).length;
-    const watch=count(x=>!x.review&&x.severity>=2),check=count(x=>x.review);
+    for(const m of markets)m.reversals=CtaReversals.compute(m.rows);
+    const signals=markets.map(m=>m.reversals.at(-1)).filter(Boolean);
+    const active=key=>signals.filter(v=>v[key]).length;
     metric('pStages','Trend stages & age',valid.length?'短中长期同向 '+count(x=>x.aligned)+' 个':'—',count(x=>x.d>0)+' 偏多 · '+count(x=>!x.d)+' 中性 · '+count(x=>x.d<0)+' 偏空','pulse'===focus);
-    metric('pWarnings','Reversal watch',valid.length?watch+' 个持续预警':'—',count(x=>!x.review&&x.severity===1)+' 早期变化 · '+check+' 待核价 · '+count(x=>x.netTurn)+' 净仓变号','warnings'===focus);
+    metric('pWarnings','Reversal watch',valid.length?'二级确认 '+active('confirm')+' 个':'—','一级 '+active('early')+' · 三级 '+active('near')+' · 已变号 '+active('actual'),'warnings'===focus);
     metric('pCross','Cross-market',strict.length?strict.filter(x=>x.kind==='Opposite').length+' / '+strict.length:'—','反向组数 / 常规对照 · 强度分歧 '+strict.filter(x=>x.kind==='Strength gap').length,'cross'===focus);
     metric('pBreadth','Market breadth',b?signed(b.b)+' 个百分点':'—',b?b.date+' · '+b.n+' 个品种':'无共同收盘日','breadth'===focus);
     for(const key of ['pSortBox','pFilterBox'])$(key).hidden=focus!=='pulse';
     $('pWindowBox').hidden=focus!=='breadth';
     const ctx={day,markets,latest,valid,level,pairs:ps,breadth:bs,eligible,omit};
-    ({pulse:stages,warnings,cross,breadth:breadthView})[focus](ctx);
+    if(focus==='warnings'){
+      CtaReversals.show(ctx,{grid,dateLabel,horizons,val,jump},()=>redraw());
+      const detail=$('rvTimeline');
+      let width=detail.clientWidth;
+      traceResize=new ResizeObserver(()=>{
+        if(detail.isConnected&&detail.clientWidth&&Math.abs(detail.clientWidth-width)>1){
+          width=detail.clientWidth;
+          $('rvMarket').dispatchEvent(new Event('change'));
+        }
+      });
+      traceResize.observe(detail);
+    }
+    else ({pulse:stages,cross,breadth:breadthView})[focus](ctx);
     $('pRules').innerHTML=[
       ['方向与阶段','沿用趋势信号（Trend Signals） 的短、中、长期连续分数。三者等权得到价格趋势分数，按未舍入的原始计算结果分类。分数 ≥ +'+band+' 为偏多，≤ −'+band+' 为偏空，其余为中性。中性时各期限若有相反方向，标为过渡（Transition）。'],
       ['阶段判定顺序','方向明确时，短期逆向为 Countertrend。其次，原方向五个收盘间隔回撤至少 15 分，或短期中性且中期同向，标为减速（Cooling）。其余方向刚形成的前 3 期为新趋势（New trend），起点缺历史则标为趋势已开始（In progress）。之后三项同向为 Aligned，其余为形成中（Building）。顶部卡片统计短、中、长期均同向的市场，不受阶段判定顺序影响。'],
       ['持续时间','统计截至所选日期的连续有效收盘。上一交易日缺失时重计。Trend age 包括连续中性期，Stage age 在方向或阶段变化时重计。Net 的极端期要求同一侧连续达到 90%。切换周报口径只影响仓位与相关门槛。'],
-      ['预警与复核','基准取此前 5 个连续收盘内最近一次已持续至少 3 期的非中性方向。价格趋势与原方向相反且连续满两期时记录一次趋势翻向（Trend flip）。短、中期同时连续两期逆向为 S + M risk，仅短期连续两期逆向为 Short risk。首次逆向、短期连续两期中性或五期衰减 15 分仅列早期变化。当日绝对涨跌幅达 8% 或预警前一日出现该波动，先核价。净仓位变号（Net flip）单独检查连续两个估算净仓位是否异号。'],
+      ['预警与复核','基准取此前 5 个连续收盘内最近一次已持续至少 3 期的非中性方向。价格趋势与原方向相反且连续满两期时记录一次趋势翻向（Trend flip）。短、中期同时连续两期逆向为 S + M risk，仅短期连续两期逆向为 Short risk。二级确认直接沿用以上三种 P2 事件。一级还包括首次逆向、短期连续两期中性、原趋势五期减弱至少 10 分。趋势阶段的减速门槛仍为 15 分。当日绝对涨跌幅达 8% 或预警前一日出现该波动，先核价。净仓位变号（Net flip）单独检查连续两个估算净仓位是否异号。'],
+      ['三级翻向预报','近五个有效收盘内存在同向一级信号，当前净仓还在目标反面。取纯价格仓位近三期变化除以 3 为速度，当速度指向零轴，净仓除以速度的绝对值不大于 5 期时提示。四个收盘内不得换报告、断档或出现核价跳点。反向提示、断档和变号会重置观察。三级允许先于二级触发。'],
+      ['回看与口径','一级和二级读取价格趋势。三级及已变号跟随当前净仓口径，默认使用可用的报告锚定。切换中性带会同步更新趋势和预警，历史回测固定为 ±10。已变号须两个连续收盘的净仓严格异号，单独记录，不计入提前命中。'],
       ['分歧与宽度','分歧在最近共同日期比较纯价格分数。同向且差距至少 20 分为 Strength gap，强弱方向和类别不变时累计共同期数。宽度按所选市场中同一品种的各交易所分数等权平均，再按中性带计票。统计期内只取样本完整的共同日期。'],
       ['数据与边界','使用本页 CTA 收盘数据和仓位追踪估算。回看按交易日截取，历史价格可能含换月跳点，不保证还原当时全部数据版本。各阈值用于划分观察状态，未做样本外胜率验证。这里不读取个人持仓，也不向模拟盘传递信号。']
     ].map(([h,t])=>'<div><b>'+h+'</b><p>'+t+'</p></div>').join('');
@@ -276,7 +268,7 @@ const CtaPulse=(()=>{
       $('day').value=b.dataset.replay;
       $('day').dispatchEvent(new Event('change'));window.scrollTo(0,0);
     });
-    redraw=()=>draw(u,day,model,level,jump);
+    redraw=()=>draw(u,day,model,level,jump,view);
   }
   for(const control of ['pFilter','pSort','pBand','pWindow'])$(control).onchange=()=>redraw();
   return {draw};

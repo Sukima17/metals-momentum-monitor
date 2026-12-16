@@ -3,14 +3,14 @@
 <title>金属 CTA 仓位追踪 · Metals CTA Position Tracker</title>
 <link rel="stylesheet" href="styles.css?v=cta-history-2"><link rel="stylesheet" href="cta.css?v=4"><link rel="stylesheet" href="cta-board.css?v=horizon-bars">
 <link rel="stylesheet" href="cta-lab.css?v=1">
-<link rel="stylesheet" href="cta-pulse.css?v=zh1">
+<link rel="stylesheet" href="cta-pulse.css?v=levels1">
 </head><body class="cta-page"><main>
 <header class="cta-header" id="overview"><div class="cta-heading"><a class="cta-home" href="https://sukima17.github.io/metals-momentum-monitor/">← 返回主页</a><h1>Metals CTA Position Tracker</h1><p class="cta-zh-title">金属 CTA 仓位追踪</p></div>
-<nav class="cta-tabs" aria-label="CTA 视图"><a data-tab="tracker" aria-current="page" href="#overview">Tracker<small lang="zh-CN">仓位追踪</small></a><a data-tab="pulse" href="#pulse">Trend Monitor<small lang="zh-CN">趋势监测</small></a><a data-tab="paths" href="#projections">Projections<small lang="zh-CN">情景推演</small></a><a data-tab="signals" href="#signals">Trend Signals<small lang="zh-CN">趋势信号</small></a><a data-tab="charts" href="#chartbook">Instrument Charts<small lang="zh-CN">品种图表</small></a><a data-tab="audit" href="#validation">Position Audit<small lang="zh-CN">仓位核验</small></a></nav></header>
+<nav class="cta-tabs" aria-label="CTA 视图"><a data-tab="tracker" aria-current="page" href="#overview">Tracker<small lang="zh-CN">仓位追踪</small></a><a data-tab="pulse" href="#pulse">Trend Monitor<small lang="zh-CN">趋势监测</small></a><a data-tab="warnings" href="#warnings">Reversal Watch<small lang="zh-CN">三级反转预警</small></a><a data-tab="paths" href="#projections">Projections<small lang="zh-CN">情景推演</small></a><a data-tab="signals" href="#signals">Trend Signals<small lang="zh-CN">趋势信号</small></a><a data-tab="charts" href="#chartbook">Instrument Charts<small lang="zh-CN">品种图表</small></a><a data-tab="audit" href="#validation">Position Audit<small lang="zh-CN">仓位核验</small></a></nav></header>
 <div class="cta-context"><span id="viewIntro"></span><span><b id="closeCoverage" aria-live="polite">核对确认收盘中…</b><br>生成时间（上海） <span id="lastBuilt">—</span> · <a href="#method">方法说明</a></span></div>
-<div class="desk-controls" data-views="tracker paths signals charts pulse">
+<div class="desk-controls" data-views="tracker paths signals charts pulse warnings">
 <label>截至日期 · As of<select id="day"></select></label><label>板块 · Sector<select id="sector"><option value="">全部板块 · All sectors</option><option value="nonferrous">基本金属 · Base metals</option><option value="precious">贵金属 · Precious metals</option><option value="ferrous">黑色系 · Ferrous complex</option></select></label><label>交易所 · Exchange<select id="market"><option value="">全部交易所 · All exchanges</option></select></label>
-<label data-views="tracker paths signals charts pulse">仓位口径 · Position estimate<select id="model"><option value="primary">优先采用报告锚定 · Report anchor where available</option><option value="weekly">周报调整（试验） · Weekly-adjusted · experimental</option><option value="raw">仅价格模型 · Price model only</option></select></label>
+<label data-views="tracker paths signals charts pulse warnings">仓位口径 · Position estimate<select id="model"><option value="primary">优先采用报告锚定 · Report anchor where available</option><option value="weekly">周报调整（试验） · Weekly-adjusted · experimental</option><option value="raw">仅价格模型 · Price model only</option></select></label>
 <label data-views="charts">历史区间 · Chart window<select id="window"><option value="all">自 2026 年 1 月 · Since Jan 2026</option><option value="6">6 个月 · 6 months</option><option value="3">3 个月 · 3 months</option><option value="1">1 个月 · 1 month</option></select></label><label data-views="charts">价格图形 · Price display<select id="priceMode"><option value="candle">蜡烛图 · Candlesticks</option><option value="line">收盘价 · Closing price</option></select></label>
 <span class="desk-stamp" id="deskCount"></span></div>
 
@@ -25,8 +25,8 @@
     <p><b>看核验</b>　Hits / Misses / False alarms / Opposite 依次为命中、漏报、误报和报反方向。MAE 为平均绝对误差。New / Legacy / Hold 依次为新模型、旧模型和沿用上期仓位。Improved / Worse / Tied 表示误差下降、上升或持平。</p>
   </div>
 </details>
-<section id="pulse" data-views="pulse" hidden>
-  <nav class="p-metrics" aria-label="趋势研究模块">
+<section id="pulse" data-views="pulse warnings" hidden>
+  <nav class="p-metrics" data-views="pulse" aria-label="趋势研究模块">
     <a href="#pulse" id="pStages"></a><a href="#warnings" id="pWarnings"></a>
     <a href="#cross" id="pCross"></a><a href="#breadth" id="pBreadth"></a>
   </nav>
@@ -122,5 +122,5 @@
 <details><summary>行情、连续合约与换月</summary><p>境内使用主力连续日线，境外使用连续期货或差价合约报价。盘中触及阈值只表示按该价格收盘时的模型情景。图中柱为价格模型，蓝线为有报告起点的跟踪仓位，圆点按报告行情截止日定位，悬停可查看发布日期。</p></details>
 <details><summary>验证与公开资料</summary><p>按整期报告划分开发期与留出期，以相同品种和日期比较新版、旧版和持仓不动基准。误差单位为百分点。程序只读取价格、归档报告与公开周报，每次行情更新后，发布程序会重新计算仓位、触发价与历史对照。</p><p><a href="https://help.kpler.com/en/articles/14005229-financial-flows-strategy-overview">Kpler 公开说明</a> · <a href="https://www.lme.com/market-data/reports-and-data/commitments-of-traders">LME COTR</a> · <a href="https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm">CFTC COT</a></p></details>
 </div></section></main>
-<script src="cta-insights-data.js?v=lab-1"></script><script src="cta-charts.js?v=5"></script><script src="cta-research.js"></script><script src="cta-contributions.js"></script><script src="cta-paths.js?v=1"></script><script src="cta-map.js?v=1"></script><script src="cta-pulse-calc.js?v=1"></script><script src="cta-pulse.js?v=zh1"></script><script src="cta.js?v=zh1"></script>
+<script src="cta-insights-data.js?v=lab-1"></script><script src="cta-charts.js?v=5"></script><script src="cta-research.js"></script><script src="cta-contributions.js"></script><script src="cta-paths.js?v=1"></script><script src="cta-map.js?v=1"></script><script src="cta-pulse-calc.js?v=1"></script><script src="cta-reversals.js?v=1"></script><script src="cta-pulse.js?v=levels1"></script><script src="cta.js?v=levels1"></script>
 </body></html>
