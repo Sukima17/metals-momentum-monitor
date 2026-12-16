@@ -47,6 +47,28 @@ def outside_slot(now,schedule):
         return (now.hour,now.minute)<(int(hour)+8,int(minute))
     return False
 
+def interest_due(now,proof):
+    """Same-day verified prices suffice. OI never authorizes an account write."""
+    from refresh_cadence import oi_slot
+    slot=oi_slot(now)
+    day=now.date().isoformat()
+    return bool(slot and proof and proof.get('expected')==proof.get('market_day')==day
+                and (proof.get('research',{}).get('source_gaps') or {}).get('品种总持仓')
+                and (proof.get('oi_attempt_day')!=day or proof.get('oi_attempt_slot')!=slot))
+
+def prioritize_interest(now,proof):
+    # Do not delay a still-recoverable mark/freeze near the execution deadline.
+    return interest_due(now,proof) and (proof.get('close_complete') or
+            sealed_account_gap(proof,now.date().isoformat()) or now.strftime('%H:%M')>='20:55')
+
+def sealed_account_gap(proof,day):
+    # The main book seal is immutable. A rescan cannot repair missing child books.
+    receipt=(proof or {}).get('account_receipt') or {}
+    return bool(receipt and proof.get('expected')==proof.get('book_day')==proof.get('market_day')==day
+                and proof.get('freeze_status')=='frozen'
+                and receipt.get('accounts')==23 and receipt.get('marked')==21
+                and proof.get('freeze_complete') is False)
+
 def route(now, schedule='', task='auto', proof=None):
     from refresh_cadence import oi_day,oi_slot
     work=OPENS.get(schedule,task); day=now.date().isoformat()
@@ -61,12 +83,12 @@ def route(now, schedule='', task='auto', proof=None):
     gaps=(proof or {}).get('research',{}).get('source_gaps') or {}
     daily_due=(bool(oi_day(now)) and (not proof or proof.get('expected')!=expected or
                ('品种总持仓' in gaps and proof.get('oi_attempt_slot')!=oi_slot(now))))
-    only_oi=(daily_due and proof and proof.get('expected')==expected and proof.get('close_complete')
-             and proof.get('freeze_complete') is not False and set(gaps)=={'品种总持仓'})
-    if task=='oi-only' or (retry and only_oi):
-        allowed=bool(oi_slot(now) and proof and proof.get('expected')==expected and proof.get('market_day')==expected
-                     and '品种总持仓' in gaps and proof.get('oi_attempt_slot')!=oi_slot(now))
+    allowed=interest_due(now,proof)
+    if task=='oi-only' or (task=='auto' and prioritize_interest(now,proof)):
         return dict(month='none',site='yes' if allowed else 'no',lane='oi',day=expected,partial='no')
+    if task=='auto' and sealed_account_gap(proof,day):
+        print('::warning::原盘已封存，子账户仍待核；行情重扫不能补账。')
+        return dict(month='none',site='no',day=expected,partial='no',reason='account-review')
     sealed=(isinstance(proof,dict) and proof.get('schema')==1 and proof.get('expected')==expected
             and proof.get('close_complete') is True and proof.get('freeze_complete') is not False
             and not (set(gaps)-{'品种总持仓'}) and not daily_due

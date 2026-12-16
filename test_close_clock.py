@@ -5,6 +5,24 @@ from tools.close_clock import decide,pace
 from refresh_control import TZ
 
 class CloseClock(unittest.TestCase):
+    def test_oi_independent_of_failed_child_marks(self):
+        from refresh_control import route
+        d='2026-12-16'
+        r=dict(schema=1,expected=d,market_day=d,book_day=d,freeze_status='frozen',
+               close_complete=False,freeze_complete=False,account_receipt=dict(marked=21,accounts=23),
+               research={'research_complete':True,'source_gaps':{'品种总持仓':['copper']},
+                         'modules':{'择优组合＋逐品种账户':{'missing':['overview_method_v1']}}})
+        for hour,minute,slot,cron in [(18,23,'primary','23 10 * * 1-5'),(20,20,'retry','20 12 * * 1-5')]:
+            now=datetime(2026,12,16,hour,minute,tzinfo=TZ)
+            self.assertEqual(decide(now,r,False),'oi-only')
+            self.assertEqual(route(now,cron,proof=r).get('lane'),'oi')
+            self.assertEqual(route(now,task='auto',proof=r).get('lane'),'oi')
+            self.assertEqual(decide(now,dict(r,book_day='2026-12-15'),True),'auto')
+            r.update(oi_attempt_slot=slot,oi_attempt_day=d)
+            self.assertEqual(route(now,task='oi-only',proof=r)['site'],'no')
+            self.assertEqual(decide(now,r,True),'account-review')
+        self.assertEqual(decide(now,dict(r,book_day='2026-12-15'),True),'auto')
+
     @patch('momentum_monitor.fetch_sina_daily_bars')
     def test_delayed_settlement_stops_before_querying_the_rest_of_the_list(self,fetch):
         from tools.close_clock import ready

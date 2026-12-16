@@ -7,6 +7,7 @@ import momentum_monitor as m
 from refresh_control import PAYLOADS,TZ
 from refresh_cadence import oi_day,oi_slot
 from site_health import audit
+from tools.interest_close import collect,observed
 def apply_sample(a,rec):
     d=a['daily_date']
     if not m.valid_daily_oi(rec,d):raise ValueError('未确认的持仓数据')
@@ -33,12 +34,19 @@ def update(site,now):
         if hashlib.sha256((site/n).read_bytes()).hexdigest()!=doc['sha256'][n]:raise ValueError('已发布回执不匹配 '+n)
     m.LATEST_PATH=f
     data=json.loads(f.read_bytes());n=0;failed=[]
+    if os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('DAILY_OI_CLAIM')!=day:
+        raise ValueError('无同日持仓更新授权')
+    samples=collect(site,data['assets'],day,archive=observed(day,now))
     for a in data['assets']:
         if a.get('daily_date')!=day:failed.append(a['symbol']);continue
         if m.valid_daily_oi(a.get('position_changes'),day):continue
-        rec=m.daily_position_sample(a,day,now)
+        rec=samples.get(a['symbol']) or m.daily_position_sample(a,day,now)
         if not m.valid_daily_oi(rec,day):failed.append(a['symbol']);continue
         apply_sample(a,rec);n+=1
+        if a['symbol'] in samples:
+            cache=m.STATE_DIR/'raw'/'daily-oi'/day
+            cache.mkdir(parents=True,exist_ok=True)
+            m.atomic_json(cache/(a['symbol']+'.json'),rec)
     if n:
         for k in data['capital_flow_summary']:data['capital_flow_summary'][k]=[a['id'] for a in data['assets'] if a.get('capital_bucket')==k]
         m.atomic_json(f,data)

@@ -5,28 +5,28 @@ from datetime import datetime,timedelta
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from refresh_control import TZ,trading,live_status
+from refresh_control import TZ,trading,live_status,prioritize_interest,sealed_account_gap
 from allocation_clock import session_next,freeze_timely,positive
-from refresh_cadence import oi_slot,quote_session
+from refresh_cadence import quote_session
 from tools.refresh_watchdog import REPO,parse,runs,quote_decision,close_quotes_due
 
 def decide(now,r,source_ready):
     day=now.date().isoformat()
     if not trading(now.date()) or now.strftime('%H:%M')<'15:05':return 'idle'
     if not r:return 'unverified'
-    h=r.get('research') or {};mods=h.get('modules') or {};gap=h.get('source_gaps') or {}
+    h=r.get('research') or {};mods=h.get('modules') or {}
     same=r.get('expected')==day
     book=mods.get('择优组合＋逐品种账户') or {}
     mark=same and r.get('book_day')==day and not book.get('missing')
     research=same and h.get('research_complete') is True and r.get('market_day')==day
     timely=freeze_timely(day,session_next(day),now,[{'exchange':'SHFE'}])
+    if prioritize_interest(now,r):return 'oi-only'
+    if sealed_account_gap(r,day):return 'account-review'
     if not mark or (timely and r.get('freeze_complete') is not True):
         return 'auto' if source_ready else 'await-source'
     pages=r.get('decision_pages') or {}
     if not research or pages.get('overview_missing') or pages.get('opportunity_missing'):
         return 'research-only' if source_ready else 'await-source'
-    slot=oi_slot(now)
-    if slot and gap.get('品种总持仓') and r.get('oi_attempt_slot')!=slot:return 'oi-only'
     return 'sealed' if r.get('freeze_complete') is True else 'marked-deadline-passed'
 
 def daily_verified(receipt,now,count):
