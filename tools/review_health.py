@@ -68,7 +68,10 @@ def audit_budget(mods,book,pool,ids,d):
     labels={'original':'原盘','overview_method_v1':'总览适配盘','overview_four_v1':'四法共识盘'}
     missing={}
     stops={}
-    def protection(k,p):
+    def protection(k,p,confirmed):
+        if confirmed!=d:
+            stops[k]='缺同日盯市，不能沿用此前持仓状态'
+            return
         q=p.get('signed_lots')
         stop=p.get('stop_price')
         if not isinstance(q,int) or (q and not (isinstance(stop,(int,float)) and isfinite(stop) and stop>0)):
@@ -79,13 +82,14 @@ def audit_budget(mods,book,pool,ids,d):
         for i in pool:
             p=entries.get(i,{})
             k=label+'/'+i
-            reason=budget(p.get('frozen_plan'),d,book.get('next_session'))
+            reason=budget(p.get('frozen_plan'),d,book.get('next_session')) if group.get('book_day')==d else '账户未确认同日盯市'
             if reason:
                 missing[k]=reason
-            protection(k,p)
+            protection(k,p,group.get('book_day'))
     solo={p['asset_id']:p for p in book.get('individual_forced',{}).get('accounts',[])}
     for i in ids:
-        protection('进攻盘/'+i,solo.get(i,{}))
+        item=solo.get(i,{})
+        protection('进攻盘/'+i,item,item.get('confirmed_date'))
     for label,n,why in [('三盘波动仓控：预算与手数',3*len(pool),missing),
                         ('实持止损线或空仓状态',3*len(pool)+len(ids),stops)]:
         mods[label]=dict(ready=n-len(why),total=n,missing=list(why),missing_detail=why,

@@ -87,3 +87,17 @@ class DailyReview(unittest.TestCase):
         self.assertIsNone(joined['rows']['CU0']['vwap'])
         self.assertIsNotNone(joined['rows']['CU0']['adj'])
         self.assertEqual(joined,assemble(later['daily_date'],[later],joined))
+
+    def test_old_book_and_solo_stops_are_not_counted_as_today(self):
+        from tools.review_health import audit_budget
+        stale=dict(asset_id='copper',signed_lots=2,stop_price=89000,confirmed_date=self.day)
+        book=dict(book_day=self.day,positions=[stale],individual_forced=dict(accounts=[stale]))
+        mods={}
+        audit_budget(mods,book,['copper'],['copper'],'2026-12-16')
+        self.assertEqual(mods['实持止损线或空仓状态']['ready'],0)
+        book['book_day']='2026-12-16'
+        audit_budget(mods,book,['copper'],['copper'],'2026-12-16')
+        self.assertEqual(mods['实持止损线或空仓状态']['ready'],1)
+        stale['confirmed_date']='2026-12-16'
+        audit_budget(mods,book,['copper'],['copper'],'2026-12-16')
+        self.assertEqual(mods['实持止损线或空仓状态']['ready'],2)
