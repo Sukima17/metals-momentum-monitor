@@ -9,9 +9,17 @@
   const resp=await fetch('site-audit.json?audit='+Date.now(),{cache:'no-store'});if(!resp.ok)throw Error('HTTP '+resp.status);
   const j=await resp.json(),pages=Object.keys(j.pages);
   status.textContent='国内应有收盘 '+j.expected+' ｜ 此次发布核验 '+j.checked_at+'。行情时间、交易日和入账时间分别核对。';
-  for(const [name,v] of Object.entries(j.modules)){const tr=el('rows').insertRow();for(const x of [name,v.dates.join('、')||'无凭据',v.ready+' / '+v.total,v.policy+(v.missing.length?' · 缺 '+v.missing.join('、'):'')])tr.insertCell().textContent=x;if(v.ready<v.total)tr.className='warn'}
+  for(const [name,v] of Object.entries(j.modules)){
+    const tr=el('rows').insertRow();
+    for(const x of [name,v.dates.join('、')||'无凭据',v.ready+' / '+v.total,v.policy])tr.insertCell().textContent=x;
+    for(const k of v.missing){
+      const note=document.createElement('small');
+      note.textContent=k+'：'+(v.missing_detail?.[k]||'待核');tr.lastElementChild.append(note);
+    }
+    if(v.ready<v.total)tr.className='warn';
+  }
   el('coverage').textContent=pages.length+' 个网页模板（品种页另逐一核验），'+Object.keys(j.files).length+' 个发布文件。未到收盘、缺行情、样本不足、历史封存，都不算作今天的新成交。';
   el('routes').textContent=pages.join(' · ');
-  el('note').textContent='下期 '+(j.next_session||'待确认')+'：'+(j.freeze==='frozen'?'已冻结，尚非成交':'无按时冻结凭据，不补录')+'。分月账封存于 '+j.archive+'。海外按当地窗口；周报按实际可用观测日。盘中报价的分钟级新鲜度另由云端行情巡检核对。';
+  el('note').textContent='下期 '+(j.next_session||'待确认')+'：'+(j.freeze==='frozen'?'已冻结，尚非成交':'无按时冻结凭据，不补录')+'。主连模拟，分月执行未切换。分月账封存于 '+j.archive+'。海外按当地窗口；周报按实际可用观测日。盘中报价的分钟级新鲜度另由云端行情巡检核对。';
  }catch(e){status.textContent='整站回执未核实：'+e.message}
 })();</script></html>

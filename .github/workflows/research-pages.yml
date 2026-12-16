@@ -75,12 +75,13 @@ jobs:
           echo "base_release=$(jq -r .release site/site-audit.json)" >> "$GITHUB_OUTPUT"
           if [[ "${{ inputs.task }}" == "close-review" ]]; then
             set -euo pipefail
+            python -m unittest -q test_daily_review test_site_inventory test_dual_forward
             node test_solo_exit.cjs
             node test_close_review.cjs
             node test_operation_review.cjs
             node test_decision_dates.cjs
             (cd site && find . -type f ! -name '*.js' ! -name '*.css' ! -name '*.html' -print0 | sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/read-only.sha"
-            for f in index.html asset.html app.js asset.js decision-dates.js overview-ui.js paper-health.js close-review.css close-review.js review-edition.js; do
+            for f in data-health.html index.html asset.html app.js asset.js decision-dates.js overview-ui.js paper-health.js close-review.css close-review.js review-edition.js; do
               if [[ "$f" == *.js ]]; then node --check "dist/$f"; fi
               cp "dist/$f" "site/$f"
             done
@@ -112,6 +113,12 @@ jobs:
       - uses: actions/configure-pages@v5
       - name: Audit every published page and dated source
         run: python3 tools/site_inventory.py site
+      - name: Assert itemised gaps and identical underlying account files
+        if: inputs.task == 'close-review'
+        run: |
+          python test_public_coverage.py site/site-audit.json
+          cd site
+          sha256sum -c --quiet <(grep -E '  ./((latest|paper-history|refresh-status|overview-close|selective-forward)\.json)$' "$RUNNER_TEMP/read-only.sha")
       - name: Check unchanged market, books and frozen instructions
         if: inputs.task == 'portfolio-risk'
         run: |

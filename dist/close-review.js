@@ -58,6 +58,32 @@
   function metrics(entries){
     return '<div class="cr-facts">'+entries.map(([label,v])=>'<div><small>'+esc(label)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div>';
   }
+  let check, pending;
+  function verified(a){
+    const r=check?.rows?.[a.symbol];
+    if(!r||check.day!==a.daily_date||r.close!==a.daily_close)return null;
+    const series=check.tape?.[a.symbol];
+    if(!series||a.daily_candles.slice(-21).some(b=>{
+      const p=series[b.date];return p&&[b.open,b.high,b.low,b.close].some((v,i)=>v!==p[i+1]);
+    }))return null;
+    return r;
+  }
+  function review(x){
+    const links=(x.roll||[]).map(t=>esc(t[0])+'　'+esc(t[1])+' → '+esc(t[2])+
+      '，同日开盘 '+num(t[3])+' / '+num(t[4])).join('；');
+    const affected=(x.affected||[]).map(esc).join('、');
+    const shift=Number.isFinite(x.adj)?(links?links+'。20 日收益：主连 '+num(x.raw)+'% → 剔除跳价 '+
+      num(x.adj)+'%'+(x.raw*x.adj<0?'（方向改变）':'')+'。'+(affected?'数值有变化：'+affected+'。':'')+
+      '按换月日旧月开盘 / 新月开盘衔接，仅比较指标。':'近 20 日未识别到换月。')+
+      (x.match?' · '+esc(x.match):''):'待核：'+esc(x.why?.adj||'缺同日两腿');
+    const details=[['vwap','当日'],['week','本周'],['avwap','突破后']].filter(([k])=>x.why?.[k])
+      .map(([k,name])=>name+'：'+esc(x.why[k])).join('；');
+    return '<p class="cr-shift"><b>换月核对</b>　'+shift+'</p>'+
+      metrics([['主连对应月 · 观察',x.active],['当日均价',num(x.vwap)],['本周均价',num(x.week)],
+        ['突破后均价'+(x.avwap?' · '+x.anchor:''),num(x.avwap)]])+
+      (details?'<p class="cr-missing">'+details+'</p>':'')+
+      '<small>均价 = 同一分月成交额 ÷ 成交手数 ÷ 乘数。突破后从确认次日起算，跨月不拼接。 <a href="data-health.html">全部品种覆盖与缺项 →</a></small>';
+  }
   function view(a,archive=false){
     const ed=window.CloseEdition, row=ed?.rows[a.symbol],q=quality(a);
     const x=archive||ed?.day===a.daily_date&&row?.close===a.daily_close?row:null;
@@ -65,12 +91,9 @@
     const fact=archive?'':metrics([['主连环境',q.regime],['20 日位置',q.state],['趋势效率',pct(q.eff)],['实体 / 上影 / 下影',[q.body,q.upper,q.lower].map(pct).join(' / ')]]);
     const dynamic=q?'<p><b>日线摘要 · 规则生成</b>　'+esc(a.name)+'收于 '+num(a.daily_close)+'，'+q.state+'。前 20 日区间 '+num(q.lows)+' 至 '+num(q.highs)+'。'+
       (q.regime==='极端冲击'?'先核对是否换月，不能直接当作同月涨跌。':'趋势效率按净位移 / 每日绝对变动之和计算。')+'</p>':'';
-    if(!x)return fact+dynamic+'<p>同日成交额与分月链未核齐，不沿用旧均价和旧解读。</p>';
-    const roll=x.roll.at(-1), bridge=roll?'<p class="cr-shift"><b>换月核对</b>　'+esc(roll[0])+'　'+esc(roll[1])+' → '+esc(roll[2])+
-      '，两腿开盘 '+num(roll[3])+' / '+num(roll[4])+'。20 日收益：主连 '+num(x.raw)+'% → 剔除跳价 '+num(x.adj)+'%（'+x.roll.length+' 次衔接，仅比较信号）。</p>':'';
-    return fact+'<div class="cr-note"><b>AI 收盘解读 · '+esc(x.title)+'</b><p>'+esc(x.note)+'</p><p><b>下一收盘</b>　'+esc(x.next)+'</p></div>'+bridge+
-      metrics([['主连对应 / 观察合约',x.active+' / '+x.rep],['当日均价',num(x.vwap)],['本周均价',num(x.week)],['突破后均价'+(x.avwap?' · '+x.anchor:''),num(x.avwap)]])+
-      '<small>均价仅用同一合约已核实的成交额和成交量。突破后均价从突破次日算起；缺数据或跨月显示 — 。</small>';
+    const text=x?'<div class="cr-note"><b>AI 收盘解读 · '+esc(x.title)+'</b><p>'+esc(x.note)+'</p><p><b>下一收盘</b>　'+esc(x.next)+'</p></div>':dynamic;
+    const obs=archive?x:verified(a)||x;
+    return fact+text+(obs?review(obs):'<p>同日均价和换月凭据未核齐，不沿用旧值。</p>');
   }
   function render(data,selected){
     const el=document.getElementById('closeReview');if(!el||!data.assets?.length)return;
@@ -92,6 +115,15 @@
         '<details><summary>历史 AI 稿与均价 · '+esc(ed.day)+'</summary>'+view(a,true)+'</details>':'');
     }
     picker.onchange=show;show();
+    function load(){
+      if(!el.open||check?.day===day||typeof fetch!=='function')return;
+      if(!pending)pending=fetch('site-audit.json?close='+encodeURIComponent(day),{cache:'no-store'})
+        .then(r=>r.ok?r.json():null).then(packet=>{
+          if(packet?.close_review?.day===packet?.expected&&packet?.close_review?.version===1)check=packet.close_review;
+        }).catch(()=>{}).finally(()=>{pending=null});
+      pending.then(()=>{if(picker.isConnected)show()});
+    }
+    el.ontoggle=load;load();
   }
   window.CloseReview={render,digest,quality};
 })();

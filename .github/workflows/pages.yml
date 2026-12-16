@@ -239,6 +239,8 @@ jobs:
           python tools/verify_three.py dist
       - uses: actions/configure-pages@v5
       - name: Audit every published page and dated source
+        env:
+          OBSERVE_CLOSE: '1'
         run: python3 tools/site_inventory.py dist
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -280,6 +282,8 @@ jobs:
           path: state/raw/daily-oi/${{ needs.route.outputs.oi_day }}
           key: oi-result-v2-${{ needs.route.outputs.oi_day }}-${{ github.run_id }}
       - name: Audit every published page and dated source
+        env:
+          OBSERVE_CLOSE: '1'
         run: python3 tools/site_inventory.py site
       - uses: actions/upload-pages-artifact@v3
         with:

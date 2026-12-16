@@ -122,6 +122,27 @@ def issue(site):
         {key:risk.get('day') if risk.get('common') or key=='original' else None for key in v['accounts']},
         lambda k,x:x==d)
     if 'error' in risk:print('::warning::风险监控待核：'+risk['error'])
+    from tools.review_health import explain,audit_budget
+    audit_budget(mods,m['paper_trading'],cfg['paper_asset_ids'],ids,d)
+    from tools.close_observe import assemble, FIELDS
+    prior={}
+    archive=site/'site-audit.json'
+    if archive.is_file() and not (site.name=='dist' and os.environ.get('GITHUB_ACTIONS')):
+        prior=read(archive).get('close_review',{})
+    if not prior and os.environ.get('GITHUB_ACTIONS') and d>'2026-12-15':
+        try:
+            prior=json.loads(remote('site-audit.json')).get('close_review',{})
+        except (ValueError,OSError):
+            print('::warning::前批复核链暂不可取，不以旧月代替')
+    review=assemble(d,m['assets'],prior,fetch=os.environ.get('OBSERVE_CLOSE')=='1')
+    result['close_review']=review
+    for key,label in FIELDS.items():
+        name='收盘复核 · '+label
+        view=review['rows']
+        add(name,'只读；逐品种核实，不影响账本',
+            {a['symbol']:d if view.get(a['symbol'],{}).get(key) is not None else None for a in cfg['assets']},lambda k,x:x==d)
+        mods[name]['missing_detail']={k:view.get(k,{}).get('why',{}).get(key,'无同日数据') for k in mods[name]['missing']}
+    explain(mods,d,rows,m.get('market_breadth') or {},foreign,reports,review['zero'])
     (site/'site-audit.json').write_text(json.dumps(result,ensure_ascii=False,separators=(',',':'),allow_nan=False),encoding='utf-8')
     print(len(pages),'HTML;',len(files),'public files;',len(mods),'module checks;',dec)
     return result
