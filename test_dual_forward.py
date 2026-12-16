@@ -47,7 +47,8 @@ class DualPolicy(unittest.TestCase):
             children={k:dict(old,equity=10_000_000 if day==base['day'] else eq) for k in (HOME,FOUR)}
             return summary(base,old,children,day,last,cfg)
         def fill(day,l,r):return dict(execution_date=day,symbol='CU0',from_lots=l,to_lots=r,price=100_000)
-        legs.append(fill(base['day'],0,4));m=snap(base['day'],base['equity'],None)
+        legacy=dict(time='2026-10-20T15:05:00+08:00',symbol='CU0',price=80000,from_lots=0,to_lots=6)
+        legs.extend([legacy,fill(base['day'],0,4)]);m=snap(base['day'],base['equity'],None)
         self.assertEqual(m['original']['turnover_x'],0.)
         self.assertAlmostEqual(m['legacy_lifetime']['return_pct'],20)
         legs.append(fill('2026-12-15',4,-2));n=snap('2026-12-15',15_000_000,m)
@@ -57,6 +58,11 @@ class DualPolicy(unittest.TestCase):
             self.assertAlmostEqual(q[k]['max_drawdown_pct'],20);self.assertEqual(q[k]['first_breach'],'2026-12-16')
             self.assertEqual(o[k]['turnover_x'],n[k]['turnover_x'])
         with self.assertRaises(ValueError):snap('2026-12-21',10_000_000,q)
+        self.assertNotIn('execution_date',legacy)
+        for bad in [dict(time='2026-12-15T15:05:00+08:00'),{},dict(time='2026-10-20'),dict(execution_date='2026-12-22')]:
+            legs.append(bad)
+            with self.assertRaises(ValueError):snap('2026-12-18',16_000_000,q)
+            legs.pop()
     def test_cutover_no_approval_or_late(self):
         self.assertFalse(allowed('2026-12-14',{}))
         cfg={'trio_forward_approved_at':'2026-12-14T21:00:01+08:00'}

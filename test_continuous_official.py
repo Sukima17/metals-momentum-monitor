@@ -5,6 +5,17 @@ from pathlib import Path
 import continuous_official as c
 
 class Handoff(unittest.TestCase):
+    def test_only_a_linked_repair_can_advance_the_sealed_checkpoint(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)
+            head=dict(day='2026-12-16',stage='frozen',state_sha='old',stamp='t',
+                      frozen_at='2026-12-16T17:13:57+08:00',history_sha='a')
+            c.unique_file(root/'freezes/2026-12-16.json',head)
+            path=root/'corrections/2026-12-16.json'
+            c.unique_file(path,dict(head,state_sha='new',revision_of='old',history_sha='b'))
+            self.assertEqual(c.day_state(root,head['day']),path)
+            with self.assertRaises(ValueError):c.checked_revision(path,head)
+
     def test_reviewed_seed_not_a_later_quote(self):
         cfg=c.read(c.ROOT/'config.json')
         s=json.loads(gzip.decompress((c.ROOT/'data/continuous-seed-20261209.json.gz').read_bytes()))

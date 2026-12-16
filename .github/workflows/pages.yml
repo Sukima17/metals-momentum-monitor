@@ -13,7 +13,7 @@ on:
       task:
         description: Refresh now, or collect a contemporaneous opening slot only
         type: choice
-        options: [auto, research-only, oi-only, ledger-preview, open-day, open-night]
+        options: [auto, research-only, oi-only, ledger-preview, open-day, open-night, restore-1216]
         default: auto
   schedule:
     # Shanghai: first close, conditional retry, daily OI window, last conditional retry.
@@ -85,7 +85,7 @@ jobs:
     needs: [route, evidence]
     # Publish a labelled stale account with fresh market data, even after failed
     # evidence collection. The failed job stays red; authorisation checks still run.
-    if: ${{ !cancelled() && needs.route.result == 'success' && needs.route.outputs.site == 'yes' && needs.route.outputs.lane != 'oi' }}
+    if: ${{ !cancelled() && needs.route.result == 'success' && needs.route.outputs.site == 'yes' && needs.route.outputs.lane != 'oi' && inputs.task != 'restore-1216' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -288,9 +288,57 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+  restore-children:
+    needs: route
+    if: inputs.task == 'restore-1216' && github.ref == 'refs/heads/main' && needs.route.outputs.day == '2026-12-16'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+      deployments: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: codex/month-shadow-data
+          path: .month-report
+      - name: Restore verified public close without running any scanners
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash tools/restore_verified_pages.sh
+      - run: python3 -m unittest -q test_continuous_official test_dual_forward test_separate_mark test_decision_receipt test_close_clock
+      - name: Verify the approved 7 changes on an isolated checkout, then test idempotence
+        env:
+          MONTH_VAULT_KEY: ${{ secrets.MONTH_SHADOW_VAULT_V1 }}
+        run: python3 restore_dec16.py .month-report site
+      - name: Verify the 23 public marks and preserve the two missing orders groups
+        env:
+          REFRESH_INTENT: restore-1216
+        run: |
+          python3 tools/verify_three.py site
+          python3 refresh_control.py receipt site .month-report 2026-12-16
+          python3 tools/site_inventory.py site
+          python3 -c "import json; r=json.load(open('site/refresh-status.json')); assert r['close_complete'] and r['account_receipt']['marked']==23 and r['account_receipt']['frozen']==33 and not r['freeze_complete']"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Append the correction only after all validations
+        working-directory: .month-report
+        run: |
+          git diff --exit-code -- official report.json vault continuous/days continuous/freezes
+          git add -f -- continuous/corrections/2026-12-16.bin continuous/corrections/2026-12-16.json continuous/history.json continuous/head.json continuous/paper.json
+          if ! git diff --cached --quiet; then
+            git -c user.name=github-actions -c user.email=actions@users.noreply.github.com commit -m "Append approved 16 Dec challenger marks; no new targets"
+            git push origin HEAD:refs/heads/codex/month-shadow-data
+          fi
+
   deploy:
-    needs: [route, build-and-upload, oi-overlay]
-    if: ${{ !cancelled() && (needs.build-and-upload.result == 'success' || needs.oi-overlay.result == 'success') && github.ref == 'refs/heads/main' && inputs.task != 'ledger-preview' }}
+    needs: [route, build-and-upload, oi-overlay, restore-children]
+    if: ${{ !cancelled() && (needs.build-and-upload.result == 'success' || needs.oi-overlay.result == 'success' || needs.restore-children.result == 'success') && github.ref == 'refs/heads/main' && inputs.task != 'ledger-preview' }}
     runs-on: ubuntu-latest
     outputs:
       quality: ${{ steps.receipt.outputs.quality }}

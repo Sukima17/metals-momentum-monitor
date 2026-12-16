@@ -1,6 +1,6 @@
 """Two independent challengers beside the unmodified incumbent; no broker orders."""
 import gzip,json,math
-from datetime import datetime
+from datetime import date,datetime
 from zoneinfo import ZoneInfo
 from pathlib import Path
 from allocation_clock import session_next
@@ -55,6 +55,19 @@ def enrich(assets,day,cfg,raw):
 def coverage(assets,ids,model,day):
     return [a['symbol'] for a in assets if a['id'] in ids and (a.get('_forward_readings',{}).get(model) or {}).get('day')!=day]
 
+def turnover_legs(events,start,day):
+    """Old pre-comparison events have a timestamp, not a verified execution day."""
+    for e in events:
+        executed=e.get('execution_date')
+        if not executed:
+            stamp=datetime.fromisoformat(e.get('time') or '')
+            if stamp.tzinfo and stamp.astimezone(TZ).date().isoformat()<start:
+                continue
+            raise ValueError('比较期流水缺少执行日，不能略过')
+        if date.fromisoformat(executed).isoformat()!=executed or executed>day:
+            raise ValueError('执行日期不符')
+        if executed==day:yield e
+
 def summary(boundary,old,children,day,previous,cfg):
     def segment(start,finish):
         return dict(opening_equity=start,ending_equity=finish,pnl=finish-start,return_pct=(finish/start-1)*100)
@@ -72,7 +85,7 @@ def summary(boundary,old,children,day,previous,cfg):
             continue
         if not previous or session_next(previous['book_day'])!=day:raise ValueError('同期指标缺上一收盘，不重置')
         pr=previous[k];peak=max(pr['peak_equity'],book['equity'])
-        legs=[e for e in book['change_history'] if e['execution_date']==day]
+        legs=list(turnover_legs(book['change_history'],boundary['day'],day))
         val=sum(abs(e['to_lots']-e['from_lots'])*e['price']*multipliers[e['symbol']] for e in legs)
         dd=max(0.,100*(1-book['equity']/peak))
         v.update(peak_equity=peak,max_drawdown_pct=max(pr['max_drawdown_pct'],dd),

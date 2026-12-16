@@ -8,6 +8,18 @@ from refresh_control import quality_state
 
 def ts(s):return datetime.fromisoformat(s).replace(tzinfo=TZ)
 class Health(unittest.TestCase):
+    def test_approved_hold_is_limited_to_two_books_on_one_day(self):
+        now=ts('2026-12-17 00:30')
+        counts={'original':13,'solo':20,'overview_method_v1':0,'overview_four_v1':0}
+        r=dict(intent='restore-1216',expected='2026-12-16',freeze_complete=False,close_complete=True,
+               missing=[],research=dict(research_complete=True),account_receipt=dict(marked=23,
+               next_session='2026-12-17',groups={k:dict(frozen=v) for k,v in counts.items()}))
+        self.assertEqual(quality_state(r,None,now),'known-gap')
+        for patch in (dict(intent='auto'),dict(expected='2026-12-17'),dict(close_complete=False),dict(missing=['new'])):
+            self.assertEqual(quality_state(dict(r,**patch),None,now),'incident')
+        r['account_receipt']['groups']['original']['frozen']=12
+        self.assertEqual(quality_state(r,None,now),'incident')
+
     def test_product_clock(self):
         self.assertIsNone(quote_session(ts("2026-12-14 12:00"),"CU0"))
         self.assertIsNone(quote_session(ts("2026-12-14 22:15"),"LC0"))

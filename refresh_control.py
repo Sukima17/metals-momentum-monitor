@@ -118,6 +118,18 @@ def issue_key(doc):
     return hashlib.sha256(json.dumps(stable,sort_keys=True).encode()).hexdigest()
 
 def quality_state(doc,previous,now):
+    # Explicit one-time recovery only. Keep freeze_complete false and preserve the
+    # gap in the public receipt. An ordinary refresh can never use this exemption.
+    rec=doc.get('account_receipt') or {}
+    if (doc.get('intent')=='restore-1216' and doc.get('expected')=='2026-12-16'
+        and rec.get('next_session')=='2026-12-17' and rec.get('marked')==23
+        and doc.get('freeze_complete') is False and doc.get('close_complete') is True
+        and not any(doc.get(k) for k in ('missing','missing_book_days','opening_missing'))
+        and doc.get('research',{}).get('research_complete') is True
+        and not doc.get('research',{}).get('source_gaps',{}).get('品种总持仓')
+        and {k:g['frozen'] for k,g in rec.get('groups',{}).items()}==
+            {'original':13,'solo':20,'overview_method_v1':0,'overview_four_v1':0}):
+        return 'known-gap'
     if (doc.get('oi_attempt_slot')=='retry' and doc.get('oi_attempt_day')==doc.get('expected')
         and (doc.get('research',{}).get('source_gaps') or {}).get('品种总持仓')):return 'incident'
     if doc.get('freeze_complete') is False:return 'incident'

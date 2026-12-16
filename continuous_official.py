@@ -207,9 +207,24 @@ def write_close(folder,src,stamp,prev,day,snap,cfg,audit,no_next,site,*,parent=N
         unique_file(archive/(day+'.json'),receipt)
         m.atomic_json(folder/'head.json',receipt)
 
-def day_state(folder,day):
+def sealed_state(folder,day):
     overlay=folder/'freezes'/(day+'.json')
     return (overlay if overlay.is_file() else folder/'days'/(day+'.json'))
+
+def day_state(folder,day):
+    path=folder/'corrections'/(day+'.json')
+    return path if path.is_file() else sealed_state(folder,day)
+
+def checked_revision(path,original):
+    from restore_dec16 import DAY,ORIGINAL,HISTORY
+    updated=read(path)
+    check(path.stem==original['day']==DAY and original['state_sha']==ORIGINAL and
+          original['history_sha']==HISTORY and updated.get('revision_of')==ORIGINAL and
+          updated.get('reason')=='restore_verified_children_no_freeze' and
+          all(updated.get(k)==v for k,v in original.items() if k not in ('state_sha','paper_sha','history_sha'))
+          and updated['state_sha']!=ORIGINAL and sha(path.with_suffix('.bin'))==updated['state_sha'],
+          '未经确认的账本更正或父指纹不符')
+    return updated
 
 def validate_head(folder):
     x=read(folder/'head.json');day=x['day']
@@ -219,16 +234,19 @@ def validate_head(folder):
     files=sorted((folder/'days').glob('*.json'));check(files and files[-1].stem==day and files[0].stem==SEED,'禁止回滚已封存日期')
     prev=BASE;prior=None
     check(all(p.stem in {f.stem for f in files} for p in (folder/'freezes').glob('*.json')),'存在无估值的冻结单')
+    check(all((folder/'freezes'/p.name).is_file() for p in (folder/'corrections').glob('*.json')),'更正缺原冻结记录')
     for f in files:
         z=read(f);check(z['previous']==prev and session_next(prev)==z['day']==f.stem and (prior is None or z['previous_state_sha']==prior)
                         and sha(f.with_suffix('.bin'))==z['state_sha'],'断裂的账本日期或父指纹');prev=z['day'];prior=z['state_sha']
-        overlay=day_state(folder,prev)
+        overlay=sealed_state(folder,prev)
         if overlay!=f:
             fr=read(overlay)
             check(fr['day']==prev and fr['stage']=='frozen' and fr['mark_state_sha']==prior and fr['previous_state_sha']==z['previous_state_sha']
                   and fr['previous']==z['previous'] and fr['state_sha']==sha(overlay.with_suffix('.bin'))
                   and freeze_timely(prev,session_next(prev),datetime.fromisoformat(fr['frozen_at']),[{'exchange':'SHFE'}]),'冻结指纹或时点不符')
             prior=fr['state_sha']
+            effective=day_state(folder,prev)
+            if effective!=overlay:prior=checked_revision(effective,fr)['state_sha']
     return x
 
 def economics(hist):
