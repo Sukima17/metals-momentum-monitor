@@ -3,9 +3,9 @@
   "stamp": "2026-12-16T15:05:00+08:00",
   "previous": "2026-12-15",
   "previous_state_sha": "305523d21fdb8286aa19966a77f413d1e979a9412cf04b251245f8ff9c254cc7",
-  "state_sha": "e555782eda3e28228b9b8bab7a14f7bfdb2a8a353f368559d1fab0d2544f852a",
-  "history_sha": "ea4b821f6aef00a050b3e5a4611d79878ebabb9834be5ae28a171311ce02bfb5",
-  "paper_sha": "8ec528d3aa0287d282ba2deaabde2042ca59cad6a04e32ebccf05ab24620bb1f",
+  "state_sha": "ca668117b488c604da767a39e20898ddefae42e3f51110f3316b884f96ecf8ae",
+  "history_sha": "e74a9d93b126b6f601b59fe3589312fdb45e1ebf6fa2959fd2608cfb1e4ef49d",
+  "paper_sha": "1b031a1be74ab5ca80ae3a6928d18ec59c4031caaf8e6b4461c4ba46f16e5a0f",
   "inputs_sha": "027b08e3e32bb50fb2704a2a074d45bd7d6c705a8501aeb32c57c99e55620b80",
   "frozen_portfolio": 13,
   "portfolio_fills": 7,
@@ -17,5 +17,8 @@
   "valuation_sha": "be912acd0b63f6db1cedeb137430eca65e9eaf3862dd3f09023b953400fd0faf",
   "prices_observed_at": "2026-12-16T17:12:19+08:00",
   "mark_state_sha": "8fbbcd62fb877a192596289a6dd05a78dca48512f2d69dc55dcb2946266b71cc",
-  "close_differences": {}
+  "close_differences": {},
+  "revision_of": "e555782eda3e28228b9b8bab7a14f7bfdb2a8a353f368559d1fab0d2544f852a",
+  "reason": "restore_verified_children_no_freeze",
+  "corrected_at": "2026-12-17T00:39:18+08:00"
 }
