@@ -5,6 +5,25 @@ from tools.close_clock import decide,pace
 from refresh_control import TZ
 
 class CloseClock(unittest.TestCase):
+    @patch('momentum_monitor.time.sleep')
+    @patch('momentum_monitor.request_text')
+    def test_minute_close_rejects_stale_or_duplicate_end_without_excess_requests(self,get,sleep):
+        import momentum_monitor as m
+        from json import dumps
+        at=datetime(2026,12,17,16,40,tzinfo=TZ)
+        def response(end):
+            times=[f'2026-12-17 {10+i//12:02}:{i%12*5:02}:00' for i in range(35)]+[end]
+            return 'x=('+dumps([[t,1,2,1,2,1,1] for t in times])+');'
+        good,bad=response('2026-12-17 15:00:00'),response('2026-12-17 14:55:00')
+        get.side_effect=[bad,TimeoutError(),good]
+        bars=m.fetch_sina_minute_bars('AO0','5',close_at=at)
+        self.assertEqual(get.call_count,3)
+        self.assertNotIn('&_=',get.call_args_list[0].args[0])
+        self.assertIn('&_=',get.call_args_list[1].args[0])
+        self.assertEqual(bars[-1]['datetime'],'2026-12-17 15:00:00')
+        for data in [bars[:-1],bars+[bars[-1]]]:
+            with self.assertRaises(ValueError):m.require_close_minute(data,'AO0','5',at)
+
     @patch('tools.close_clock.ready')
     def test_read_only_rehearsal_never_publishes_and_delayed_relay_skips_sealed_close(self,check):
         from refresh_control import route

@@ -160,7 +160,7 @@ def cache_style_leg(code, bars, now):
     atomic_json(path,old)
 
 
-def request_text(url: str) -> str:
+def request_text(url: str, *, attempts: int = 3) -> str:
     request = urllib.request.Request(
         url,
         headers={
@@ -168,12 +168,12 @@ def request_text(url: str) -> str:
             "Referer": "https://vip.stock.finance.sina.com.cn/",
         },
     )
-    for attempt in range(3):
+    for attempt in range(attempts):
         try:
             with urllib.request.urlopen(request, timeout=18) as response:
                 return response.read().decode("utf-8", errors="replace")
         except Exception:
-            if attempt == 2:
+            if attempt + 1 == attempts:
                 raise
             time.sleep(0.6 * (attempt + 1))
     raise RuntimeError("行情请求失败")
@@ -217,8 +217,27 @@ def close_query(symbol,now):
 
 def fetch_sina_minute_bars(symbol: str, period: str, *, close_at=None) -> list[dict[str, Any]]:
     query = urllib.parse.urlencode({"symbol": symbol, "type": period})
-    query += close_query(symbol,close_at)
-    return parse_sina_rows(request_text(f"{SINA_ENDPOINT}?{query}"), 35, f"{period}分钟")
+    url=f"{SINA_ENDPOINT}?{query}"
+    fresh=close_query(symbol,close_at)
+    if not fresh:
+        return parse_sina_rows(request_text(url),35,f"{period}分钟")
+    # Prefer the regular URL. An incomplete 14:xx response is not a successful
+    # close, even if the endpoint answered 200. Keep the three-request limit.
+    from http.client import HTTPException
+    for i,suffix in enumerate(('',fresh,fresh+'&retry=1')):
+        try:
+            bars=parse_sina_rows(request_text(url+suffix,attempts=1),35,f"{period}分钟")
+            require_close_minute(bars,symbol,period,close_at)
+            return bars
+        except (OSError,HTTPException,ValueError,RuntimeError):
+            if i==2:raise
+            time.sleep(0.6*(i+1))
+
+
+def require_close_minute(bars,symbol,period,close_at):
+    end=close_at.strftime('%Y-%m-%d 15:00:00')
+    if not bars or bars[-1]['datetime']!=end or sum(b['datetime']==end for b in bars)!=1:
+        raise ValueError(f"{symbol} {period}分钟缺唯一末根 {end}")
 
 
 def fetch_sina_bars(symbol: str) -> list[dict[str, Any]]:
@@ -3251,7 +3270,10 @@ def analyze_asset(asset: dict[str, Any], config: dict[str, Any], generated_at: d
                 try:
                     return fetcher()
                 except Exception as exc:
-                    bars, retrieved_at = load_cached_raw_bars(asset["symbol"], timeframe, minimum)
+                    try:
+                        bars, retrieved_at = load_cached_raw_bars(asset["symbol"], timeframe, minimum)
+                    except (OSError,ValueError) as cache_exc:
+                        raise ValueError(f"{asset['symbol']} {timeframe} 取数失败：{type(exc).__name__}；{cache_exc}") from exc
                     cache_errors[timeframe] = str(exc)
                     cache_times[timeframe] = retrieved_at
                     return bars
@@ -3261,8 +3283,12 @@ def analyze_asset(asset: dict[str, Any], config: dict[str, Any], generated_at: d
             if os.environ.get('CLOSE_BATCH_DIR') and not verified:
                 raise ValueError('该品种不在已核验的收盘批次中，拒绝替换输入')
             raw_daily = verified['bars'] if verified else live_or_cache("daily", 60, lambda: fetch_sina_daily_bars(asset["symbol"], generated_at))
-            raw_hourly = live_or_cache("60m", 35, lambda: fetch_sina_minute_bars(asset["symbol"], "60",close_at=generated_at))
-            raw_five = live_or_cache("5m", 35, lambda: fetch_sina_minute_bars(asset["symbol"], "5",close_at=generated_at))
+            at=generated_at if verified else None
+            raw_hourly = live_or_cache("60m", 35, lambda: fetch_sina_minute_bars(asset["symbol"], "60",close_at=at))
+            raw_five = live_or_cache("5m", 35, lambda: fetch_sina_minute_bars(asset["symbol"], "5",close_at=at))
+            if verified:
+                require_close_minute(raw_hourly,asset['symbol'],'60',at)
+                require_close_minute(raw_five,asset['symbol'],'5',at)
             source_mode = "cached_after_live_error" if cache_errors else "live/intraday + derived close"
             source = "新浪财经日线/60分钟/5分钟（AKShare同源接口）"
         else:
