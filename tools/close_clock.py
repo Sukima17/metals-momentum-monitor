@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from refresh_control import TZ,trading,live_status,prioritize_interest,sealed_account_gap
-from allocation_clock import session_next,freeze_timely,positive
+from allocation_clock import session_next,freeze_timely
 from refresh_cadence import quote_session
 from tools.refresh_watchdog import REPO,parse,runs,quote_decision,close_quotes_due
 
@@ -39,36 +39,47 @@ def daily_verified(receipt,now,count):
 
 def ready(cfg,now):
     from momentum_monitor import fetch_sina_daily_bars
+    from tools import close_batch
     day=now.date().isoformat()
+    acquired=[]
     def one(a):
+        s=a['symbol']
         try:
-            bars=[r for r in fetch_sina_daily_bars(a['symbol'],now,1) if r['datetime']==day]
-            if not bars:return '日线未到'
-            if len(bars)!=1:return '日线重复'
-            b=bars[0]
-            if not positive(b.get('settle')):return '结算价待核'
-            if (not all(positive(b.get(k)) for k in ('open','high','low','close'))
-                    or not b['low']<=min(b['open'],b['close'])<=max(b['open'],b['close'])<=b['high']):
-                return '开高低收异常'
-            return ''
+            if close_batch.cached(s,now):return ''
+            bars=fetch_sina_daily_bars(s,now,60 if close_batch.path(s,now) else 1)
+            why=close_batch.reason(bars,day)
+            if not why:
+                close_batch.save(s,now,bars)
+                acquired.append(s)
+            return why
         except OSError as exc:
             return '接口超时' if isinstance(getattr(exc,'reason',exc),TimeoutError) else '行情源请求失败'
-        except (TypeError,ValueError,KeyError):return '日线格式待核'
-    # Do not hit all vendors while the ordinary domestic daily series has not appeared.
+        except (TypeError,ValueError,KeyError,IndexError):return '日线格式待核'
     assets=cfg['assets']
     if not assets:raise ValueError('收盘品种列表为空')
-    if reason:=one(assets[0]):
-        print(day,assets[0]['symbol'],reason,'；其余',len(assets)-1,'个未请求')
+    # Early probes are intentionally cheap; one lagging contract cannot keep
+    # hiding the others for the rest of the afternoon.
+    early=now.strftime('%H:%M')<'15:30'
+    if early and (first:=one(assets[0])):
+        print(day,assets[0]['symbol'],first,'；其余',len(assets)-1,'个未请求')
         return False
+    missing=[];checked=int(early)
     with ThreadPoolExecutor(max_workers=4) as pool:
-        for i in range(1,len(assets),4):
+        for i in range(checked,len(assets),4):
             batch=assets[i:i+4]
-            missing=[a['symbol']+' '+err for a,err in zip(batch,pool.map(one,batch)) if err]
-            if missing:
-                print(day,'、'.join(missing),'；其余',len(assets)-i-len(batch),'个未请求')
-                return False
-    print(day,'开高低收和结算价核齐',len(assets),'个品种')
-    return True
+            missing.extend(a['symbol']+' '+err for a,err in zip(batch,pool.map(one,batch)) if err)
+            checked+=len(batch)
+            if missing and early:break
+    result=f"{day} 日线核齐 {checked-len(missing)}/{len(assets)}；本轮新核实 {len(acquired)}"
+    if missing:result+='；'+'、'.join(missing)+f'；未请求 {len(assets)-checked}'
+    print(('::warning::' if missing and not early else '')+result,flush=True)
+    if os.environ.get('CLOSE_BATCH_DIR') and os.environ.get('GITHUB_OUTPUT'):
+        with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as f:
+            if acquired or not missing:print('batch_checked=yes',file=f)
+            if not missing:print('batch='+close_batch.digest(cfg,now),file=f)
+    if os.environ.get('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:print(result,file=f)
+    return not missing
 
 def emit(workflow,*args):
     subprocess.run(['gh','workflow','run',workflow,'-R',REPO,'--ref','main',*args],check=True)
@@ -146,7 +157,9 @@ def tick(now):
                       (t:=parse(v.get('created_at'))) and now-t<timedelta(hours=1)]
             print('收盘',action,'正式账日',r.get('book_day'),'冻结',r.get('freeze_complete'),flush=True)
             if action in ('auto','research-only','oi-only') and len(attempts)<3:
-                emit('pages.yml','-f','task='+action,'-f','from_clock=true')
+                if os.environ.get('DEFER_CLOSE')=='1':
+                    with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as f:print('dispatch='+action,file=f)
+                else:emit('pages.yml','-f','task='+action,'-f','from_clock=true')
             if action=='unverified':raise RuntimeError('公网回执校验未通过；不调账户任务')
             if late_source(now,action):raise RuntimeError('20:20 后仍缺正式收盘数据，未整站刷新；继续等源，不补造目标')
     closing=close_quotes_due(now)

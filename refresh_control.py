@@ -75,10 +75,17 @@ def route(now, schedule='', task='auto', proof=None):
     if work in ('open-day','open-night'):
         return dict(month=work,site='no',day=day,partial='no')
     expected=expected_close(now)
+    if task=='check-close':
+        from tools.close_batch import slot
+        from tools.close_clock import ready
+        if not slot(now):raise ValueError('仅在交易日 15:05 至 21:00 前核验收盘输入')
+        complete=ready(read(Path(__file__).with_name('config.json')),now)
+        return dict(month='none',site='no',day=expected,partial='no',
+                    reason='verified-inputs' if complete else 'await-source')
     if outside_slot(now,schedule):
         return dict(month='none',site='no',day=expected,partial='no',reason='outside-slot')
     window=trading(now.date()) and '15:05'<=now.strftime('%H:%M')<'20:55'
-    retry=schedule in CLOSE_SLOTS
+    retry=schedule in CLOSE_SLOTS or os.environ.get('FROM_CLOCK')=='true'
     # A delayed retry after the deadline checks the last expected close, never backfills it.
     gaps=(proof or {}).get('research',{}).get('source_gaps') or {}
     daily_due=(bool(oi_day(now)) and (not proof or proof.get('expected')!=expected or
@@ -98,7 +105,7 @@ def route(now, schedule='', task='auto', proof=None):
     if (task in ('auto','research-only') and day==expected and not sealed):
         from tools.close_clock import daily_verified,ready
         cfg=read(Path(__file__).with_name('config.json'))
-        if not daily_verified(proof,now,len(cfg['assets'])) and not ready(cfg,now):
+        if (os.environ.get('CLOSE_BATCH_DIR') or not daily_verified(proof,now,len(cfg['assets']))) and not ready(cfg,now):
             print('正式日线尚未齐备，等待云端时钟下次核对；不扫描、不发布、不写账。')
             return dict(month='none',site='no',day=expected,partial='no',reason='await-source')
     return dict(month='close' if window and not sealed else 'none',

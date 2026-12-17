@@ -39,8 +39,35 @@ jobs:
             (( waited + 15 >= ${PACE%m} * 60 )) || { echo '::error::Environment timer missing or bypassed. Stop relay.'; exit 1; }
           fi
           echo "pace=$(python3 tools/close_clock.py pace)" >> "$GITHUB_OUTPUT"
+      - id: slot
+        name: Identify the current Shanghai close
+        run: echo "day=$(python3 -m tools.close_batch slot)" >> "$GITHUB_OUTPUT"
+      - id: batch
+        if: steps.slot.outputs.day != ''
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: .close-inputs
+          key: close-inputs-v1-${{ steps.slot.outputs.day }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: close-inputs-v1-${{ steps.slot.outputs.day }}-
       - name: Reconcile published receipts with the expected trading day
+        id: plan
+        env:
+          CLOSE_BATCH_DIR: .close-inputs
+          DEFER_CLOSE: '1'
         run: python3 tools/close_clock.py
+      - name: Save verified symbols before handing off the scan
+        if: ${{ !cancelled() && steps.slot.outputs.day != '' && steps.plan.outputs.batch_checked == 'yes' && hashFiles('.close-inputs/**/*.json') != '' }}
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: .close-inputs
+          key: ${{ steps.batch.outputs.cache-primary-key }}
+      - name: Hand off only a ready close or a dedicated supplement
+        if: steps.plan.outputs.dispatch != ''
+        env:
+          TASK: ${{ steps.plan.outputs.dispatch }}
+        run: gh workflow run pages.yml -R "$GH_REPO" --ref main -f "task=$TASK" -f from_clock=true
       - name: Check overseas batches only after their local publishing windows
         run: python3 tools/close_clock.py foreign
       - name: Arm the next cloud tick even after a provider failure

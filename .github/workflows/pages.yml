@@ -13,7 +13,7 @@ on:
       task:
         description: Refresh now, or collect a contemporaneous opening slot only
         type: choice
-        options: [auto, research-only, oi-only, ledger-preview, open-day, open-night, restore-1216]
+        options: [auto, check-close, research-only, oi-only, ledger-preview, open-day, open-night, restore-1216]
         default: auto
   schedule:
     # Shanghai: first close, conditional retry, daily OI window, last conditional retry.
@@ -60,16 +60,60 @@ jobs:
       partial: ${{ steps.plan.outputs.partial }}
       site: ${{ steps.plan.outputs.site }}
       previous_issue: ${{ steps.plan.outputs.previous_issue }}
+      batch: ${{ steps.plan.outputs.batch }}
+      batch_key: ${{ steps.batch.outputs.cache-primary-key }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - id: slot
+        name: Identify the current Shanghai close
+        run: echo "day=$(python3 -m tools.close_batch slot)" >> "$GITHUB_OUTPUT"
+      - id: batch
+        if: steps.slot.outputs.day != ''
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: .close-inputs
+          key: close-inputs-v1-${{ steps.slot.outputs.day }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: close-inputs-v1-${{ steps.slot.outputs.day }}-
       - id: plan
         env:
+          CLOSE_BATCH_DIR: .close-inputs
+          FROM_CLOCK: ${{ inputs.from_clock }}
           SCHEDULE: ${{ github.event.schedule }}
           TASK: ${{ inputs.task }}
           OPEN_OWNER: ${{ vars.MONTH_OPEN_OWNER }}
         run: python3 refresh_control.py route
+      - name: Save verified symbols before handing off the scan
+        if: steps.slot.outputs.day != '' && steps.plan.outputs.batch_checked == 'yes' && hashFiles('.close-inputs/**/*.json') != ''
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: .close-inputs
+          key: ${{ steps.batch.outputs.cache-primary-key }}
+  check-close:
+    needs: route
+    if: inputs.task == 'check-close'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test actual cross-job transfer without deploying or opening the books
+        uses: actions/cache/restore@v4
+        with:
+          path: .close-inputs
+          key: ${{ needs.route.outputs.batch_key }}
+          fail-on-cache-miss: true
+      - name: Verify read-only close batch
+        env:
+          CLOSE_BATCH_DIR: .close-inputs
+          BATCH: ${{ needs.route.outputs.batch }}
+        run: python3 -m tools.close_batch verify "$BATCH"
+      - run: python3 -m unittest -q test_close_clock test_refresh_integrity test_refresh_cadence
   evidence:
     needs: route
     # The delivery-month ledger is sealed. No opening collector or book writer.
@@ -134,8 +178,22 @@ jobs:
           path: state/raw/daily-oi/${{ needs.route.outputs.oi_day }}
           key: oi-result-v2-${{ needs.route.outputs.oi_day }}-${{ github.run_id }}
           restore-keys: oi-result-v2-${{ needs.route.outputs.oi_day }}-
+      - name: Retrieve the same close inputs the route verified
+        if: needs.route.outputs.batch != '' && needs.route.outputs.batch_key != ''
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: .close-inputs
+          key: ${{ needs.route.outputs.batch_key }}
+      - name: Verify all daily bars match the preflight before calculating signals
+        if: needs.route.outputs.batch != ''
+        env:
+          CLOSE_BATCH_DIR: .close-inputs
+          BATCH: ${{ needs.route.outputs.batch }}
+        run: python -m tools.close_batch verify "$BATCH"
       - name: Refresh real market snapshot
         env:
+          CLOSE_BATCH_DIR: ${{ needs.route.outputs.batch != '' && '.close-inputs' || '' }}
           # Only the OI-only lane may call the slower OI providers. Reuse verified rows here.
           DAILY_OI_CLAIM: ''
           PAPER_PHASE_DIRECTORY: ${{ github.workspace }}/.month-report/official

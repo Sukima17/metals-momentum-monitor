@@ -5,6 +5,63 @@ from tools.close_clock import decide,pace
 from refresh_control import TZ
 
 class CloseClock(unittest.TestCase):
+    @patch('tools.close_clock.ready')
+    def test_read_only_rehearsal_never_publishes_and_delayed_relay_skips_sealed_close(self,check):
+        from refresh_control import route
+        from os import environ
+        now=datetime(2026,12,17,16,40,tzinfo=TZ)
+        for complete in (False,True):
+            check.return_value=complete
+            plan=route(now,task='check-close')
+            self.assertEqual((plan['site'],plan['month']),('no','none'))
+        self.assertEqual(check.call_count,2)
+        with patch.dict(environ,{'FROM_CLOCK':'true'}):
+            proof=dict(schema=1,expected='2026-12-17',close_complete=True,freeze_complete=True)
+            self.assertEqual(route(now,proof=proof)['site'],'no')
+
+    @patch('momentum_monitor.fetch_sina_daily_bars')
+    def test_late_partial_batch_only_requests_missing_and_cannot_cross_days(self,fetch):
+        from pathlib import Path
+        import tempfile
+        from tools.close_clock import ready
+        from os import environ
+        now=datetime(2026,12,17,16,40,tzinfo=TZ)
+        symbols=['CU0','AL0','NI0','ZN0','PB0','LC0']
+        cfg={'assets':[{'symbol':s} for s in symbols]}
+        bar=dict(datetime='2026-12-17',open=3,close=4,low=2,high=5,settle=3)
+        from datetime import timedelta
+        def fetcher(sym,*args):
+            end=now.date()-timedelta(days=int(sym=='NI0' and not released))
+            return [dict(bar,datetime=(end-timedelta(days=i)).isoformat()) for i in reversed(range(60))]
+        fetch.side_effect=fetcher
+        with tempfile.TemporaryDirectory() as folder,patch.dict(environ,{'CLOSE_BATCH_DIR':folder}):
+            released=False
+            self.assertFalse(ready(cfg,now))
+            self.assertEqual(fetch.call_count,6)
+            fetch.reset_mock()
+            released=True
+            self.assertTrue(ready(cfg,now))
+            self.assertEqual([a.args[0] for a in fetch.call_args_list],['NI0'])
+            fetch.reset_mock()
+            self.assertTrue(ready(cfg,now))
+            fetch.assert_not_called()
+            from tools.close_batch import digest,cached
+            saved=digest(cfg,now)
+            self.assertEqual(len(saved),64)
+            from tools.close_batch import check_snapshot
+            rows=[dict(symbol=s,daily_date='2026-12-17',daily_open=3,daily_high=5,daily_low=2,daily_close=4,daily_settle=3) for s in symbols]
+            check_snapshot(rows,cfg,now)
+            rows[2]['daily_close']=3
+            with self.assertRaisesRegex(ValueError,'NI0'):check_snapshot(rows,cfg,now)
+            self.assertIsNone(cached('NI0',now-timedelta(minutes=2)))
+            self.assertIsNone(cached('NI0',now.replace(hour=21)))
+            (Path(folder)/'2026-12-17'/'NI0.json').write_bytes(b'{')
+            self.assertFalse(digest(cfg,now))
+            self.assertTrue(ready(cfg,now))
+            self.assertEqual([a.args[0] for a in fetch.call_args_list],['NI0'])
+            self.assertEqual(digest(cfg,now),saved)
+            self.assertFalse(ready(cfg,now+timedelta(days=1)))
+
     def test_oi_independent_of_failed_child_marks(self):
         from refresh_control import route
         d='2026-12-16'
@@ -24,7 +81,7 @@ class CloseClock(unittest.TestCase):
         self.assertEqual(decide(now,dict(r,book_day='2026-12-15'),True),'auto')
 
     @patch('momentum_monitor.fetch_sina_daily_bars')
-    def test_delayed_settlement_stops_before_querying_the_rest_of_the_list(self,fetch):
+    def test_late_settlement_reports_all_missing_symbols(self,fetch):
         from tools.close_clock import ready
         from contextlib import redirect_stdout
         import io
@@ -39,7 +96,7 @@ class CloseClock(unittest.TestCase):
             self.assertFalse(ready(cfg,stamp))
         self.assertIn('AL0 结算价待核',output.getvalue())
         self.assertIn('PB0 接口超时',output.getvalue())
-        self.assertLess(fetch.call_count,len(cfg['assets']))
+        self.assertEqual(fetch.call_count,len(cfg['assets']))
 
     def test_same_day_daily_display_is_not_proof_of_usable_settlement(self):
         from tools.close_clock import daily_verified
@@ -53,7 +110,7 @@ class CloseClock(unittest.TestCase):
     @patch('momentum_monitor.fetch_sina_daily_bars')
     def test_wait_for_all_dated_bars_without_scanning_every_symbol_early(self,fetch):
         from tools.close_clock import ready
-        t=datetime(2026,12,15,15,46,tzinfo=TZ)
+        t=datetime(2026,12,15,15,16,tzinfo=TZ)
         cfg={'assets':[{'symbol':'CU0'},{'symbol':'NI0'}]}
         bar=dict(datetime='2026-12-15',open=3,close=4,low=2,high=5,settle=3)
         fetch.return_value=[dict(bar,datetime='2026-12-14')]

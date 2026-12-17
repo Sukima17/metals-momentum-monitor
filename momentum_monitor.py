@@ -208,8 +208,16 @@ def request_eastmoney_text(url: str) -> str:
     raise RuntimeError("东方财富行情请求失败")
 
 
-def fetch_sina_minute_bars(symbol: str, period: str) -> list[dict[str, Any]]:
+def close_query(symbol,now):
+    # Keep pre-close CDN objects out of the confirmed close path. The payload
+    # still needs its own trade date, settlement and OHLC validation.
+    if now and re.fullmatch(r'[A-Z]+0',symbol) and '15:05'<=now.strftime('%H:%M')<'21:00':
+        return '&_='+str(int(now.timestamp())//300*300)
+    return ''
+
+def fetch_sina_minute_bars(symbol: str, period: str, *, close_at=None) -> list[dict[str, Any]]:
     query = urllib.parse.urlencode({"symbol": symbol, "type": period})
+    query += close_query(symbol,close_at)
     return parse_sina_rows(request_text(f"{SINA_ENDPOINT}?{query}"), 35, f"{period}分钟")
 
 
@@ -222,6 +230,7 @@ def fetch_sina_daily_bars(symbol: str, now: datetime, minimum: int = 60) -> list
     variable = urllib.parse.quote(f"{symbol}{date_key}", safe="")
     url = SINA_DAILY_ENDPOINT.format(variable=variable)
     query = urllib.parse.urlencode({"symbol": symbol, "type": date_key})
+    query += close_query(symbol,now)
     return parse_sina_rows(request_text(f"{url}?{query}"), minimum, "日")
 
 
@@ -3232,6 +3241,7 @@ def analyze_asset(asset: dict[str, Any], config: dict[str, Any], generated_at: d
         "sim_margin_rate": simulation_margin_rate(asset),
         "margin_note": asset.get("margin_note", "模拟保证金率，不等于期货公司实时结算参数"),
     })
+    verified=None
     try:
         if asset["provider"] == "sina":
             cache_errors: dict[str, str] = {}
@@ -3246,9 +3256,13 @@ def analyze_asset(asset: dict[str, Any], config: dict[str, Any], generated_at: d
                     cache_times[timeframe] = retrieved_at
                     return bars
 
-            raw_daily = live_or_cache("daily", 60, lambda: fetch_sina_daily_bars(asset["symbol"], generated_at))
-            raw_hourly = live_or_cache("60m", 35, lambda: fetch_sina_minute_bars(asset["symbol"], "60"))
-            raw_five = live_or_cache("5m", 35, lambda: fetch_sina_minute_bars(asset["symbol"], "5"))
+            from tools.close_batch import cached
+            verified=cached(asset['symbol'],generated_at)
+            if os.environ.get('CLOSE_BATCH_DIR') and not verified:
+                raise ValueError('该品种不在已核验的收盘批次中，拒绝替换输入')
+            raw_daily = verified['bars'] if verified else live_or_cache("daily", 60, lambda: fetch_sina_daily_bars(asset["symbol"], generated_at))
+            raw_hourly = live_or_cache("60m", 35, lambda: fetch_sina_minute_bars(asset["symbol"], "60",close_at=generated_at))
+            raw_five = live_or_cache("5m", 35, lambda: fetch_sina_minute_bars(asset["symbol"], "5",close_at=generated_at))
             source_mode = "cached_after_live_error" if cache_errors else "live/intraday + derived close"
             source = "新浪财经日线/60分钟/5分钟（AKShare同源接口）"
         else:
@@ -3266,7 +3280,7 @@ def analyze_asset(asset: dict[str, Any], config: dict[str, Any], generated_at: d
             atomic_json(
                 STATE_DIR / "raw" / f"{asset['symbol']}_{timeframe}.json",
                 {
-                    "retrieved_at": generated_at.isoformat(timespec="seconds"),
+                    "retrieved_at": verified['retrieved_at'] if timeframe=='daily' and verified else generated_at.isoformat(timespec="seconds"),
                     "source_mode": source_mode,
                     "source": SINA_DAILY_ENDPOINT if timeframe == "daily" and asset["provider"] == "sina" else
                               SINA_ENDPOINT if asset["provider"] == "sina" else asset.get(f"{timeframe}_file", "CSV"),
@@ -3475,6 +3489,9 @@ def scan_once() -> dict[str, Any]:
                 market_breadth = {"status": "error", "error": str(exc), "source": "新浪财经国内期货实时行情"}
         order = {asset["id"]: index for index, asset in enumerate(config["assets"])}
         results.sort(key=lambda item: order[item["id"]])
+        if os.environ.get('CLOSE_BATCH_DIR'):
+            from tools.close_batch import check_snapshot
+            check_snapshot(results,config,generated_at)
         # Display only: retain the last verified OI date without feeding yesterday's number
         # into today's capital structure, trend calculation, or account.
         try:previous_oi={a['id']:a for a in json.loads(LATEST_PATH.read_bytes())['assets']}
