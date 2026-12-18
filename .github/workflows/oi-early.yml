@@ -1,0 +1,22 @@
+name: Verify exchange open interest
+on:
+  workflow_dispatch:
+    inputs:
+      day:
+        description: Confirmed Shanghai trading date (YYYY-MM-DD), no publish
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare exchange totals with independent weighted observations, never write the site or books
+        env:
+          DAY: ${{ inputs.day }}
+        run: python3 -m tools.early_oi compare

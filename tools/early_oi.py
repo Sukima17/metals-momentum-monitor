@@ -1,0 +1,175 @@
+"""Day-scoped, read-only collection. Never calls a scanner, a signal or an account writer."""
+import json
+import os
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+from refresh_control import TZ, trading
+from momentum_monitor import EASTMONEY_WEIGHTED_CODES as CODES, atomic_json, load_config
+from style_interest import fetch as weighted
+from tools.interest_close import fetch, contracts, from_tables, from_style
+
+# 2026-11-06..12-17: independently matched all available vendor observations,
+# including 1-, 5- and 20-session changes. No implied DCE daily-table support.
+DIRECT = frozenset('CU0 AL0 PB0 ZN0 NI0 SN0 AU0 AG0 RB0 HC0 SS0 LC0'.split())
+EXCHANGES = ('SHFE','CZCE','GFEX')
+CACHE = Path('.early-oi')
+ERRORS = (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, RuntimeError)
+
+
+def calendar(day):
+    d=date.fromisoformat(day)
+    if not trading(d):raise ValueError('非交易日')
+    dates=[]
+    while len(dates)<21:
+        if trading(d):dates.append(d.isoformat())
+        d-=timedelta(days=1)
+    return dates[::-1]
+
+
+def slot(now):
+    local=now.astimezone(TZ)
+    hm=local.strftime('%H:%M')
+    if trading(local.date()) and '16:00'<=hm<'18:16':
+        return 'first' if hm<'16:35' else 'second'
+    return ''
+
+
+def valid_table(venue,day,raw):
+    if venue=='SHFE':
+        doc=json.loads(raw)
+        if not str(doc.get('o_year_num','')).strip().isdigit() or int(doc['o_year_num'])<=0:
+            raise ValueError('未出结算期号')
+    elif venue=='GFEX':
+        doc=json.loads(raw)
+        if str(doc['code'])!='0' or doc['param']['trade_type']!=['0']:
+            raise ValueError('非期货行情')
+    elif venue=='CZCE':
+        lines=raw.decode('utf-8-sig').splitlines()
+        if '期货每日行情' not in lines[0] or not lines[1].split('|')[10].strip().startswith('持仓量'):
+            raise ValueError('持仓列不匹配')
+    return contracts(venue,day,raw)
+
+
+def read(path):
+    try:
+        doc=json.loads(path.read_bytes())
+        if isinstance(doc,dict):return doc
+    except ERRORS:pass
+    return {}
+
+
+def download_table(key,folder,download=fetch):
+    venue,dt=key
+    f=folder/(venue+'-'+dt+'.raw')
+    try:
+        if f.is_file():return valid_table(venue,dt,f.read_bytes())
+    except ERRORS:pass
+    try:
+        b=download(key)
+        rows=valid_table(venue,dt,b)
+        if rows:
+            f.write_bytes(b)
+            return rows
+    except ERRORS as e:
+        print('交易所日表待核',venue,dt,type(e).__name__,flush=True)
+    return {}
+
+
+def choose(symbol,dates,tables,series):
+    daily=from_tables(symbol,dates,tables) if tables else None
+    quote=from_style(symbol,dates,dict(code=CODES[symbol],rows=sorted(series.items())))
+    if daily and quote:
+        if daily['oi_totals']!=quote['oi_totals']:
+            return None,'conflict'
+        return daily,'cross_checked'
+    if daily and symbol in DIRECT:return daily,'exchange'
+    if quote:return quote,'weighted'
+    return None,'missing'
+
+def compute(day,folder,*,probe=False,download=fetch,reader=weighted):
+    dates=calendar(day)
+    need=[dates[0]]+dates[-6:]
+    folder.mkdir(parents=True,exist_ok=True)
+    specs={a['symbol']:a['exchange'] for a in load_config()['assets']}
+    prior=read(folder/'observations.json')
+    previous=prior.get('entries',{}) if prior.get('day')==day and not probe else {}
+    def daily(k):
+        return k,download_table(k,folder,download)
+    def vendor(s):
+        try:
+            values=reader(CODES[s],date.fromisoformat(day))
+            if all(type(values.get(t)) is int and values[t]>0 for t in need):
+                return s,{t:values[t] for t in need}
+        except ERRORS as err:
+            print('加权日线待核',s,type(err).__name__,flush=True)
+        return s,{}
+    venues={v for s,v in specs.items() if v in EXCHANGES and s not in previous}
+    with ThreadPoolExecutor(4) as pool:
+        tables=dict(pool.map(daily,[(v,dt) for dt in reversed(need) for v in sorted(venues)]))
+    by_sym={s:{t:tables.get((v,t),{}).get(s,{}) for t in need} for s,v in specs.items()}
+    # One vendor read only where no independently qualified exchange record is available.
+    wanted=[s for s in specs if s not in previous and
+            (probe or s not in DIRECT or not from_tables(s,dates,by_sym[s]))]
+    with ThreadPoolExecutor(3) as pool:quotes=dict(pool.map(vendor,wanted))
+    entries={};status={}
+    for s,venue in specs.items():
+        if s in previous:
+            entries[s]=previous[s]
+            status[s]=previous[s]['basis']
+            continue
+        rec,kind=choose(s,dates,by_sym[s],quotes.get(s,{}))
+        status[s]=kind
+        if rec:
+            entries[s]=dict(basis=kind,observed=datetime.now(TZ).isoformat(timespec='seconds'),
+                            quote=quotes.get(s,{}),total=rec['total_hold'])
+        if probe:
+            prov=quotes.get(s,{})
+            diffs=[t for t in need if prov.get(t) and by_sym[s].get(t) and prov[t]!=sum(by_sym[s][t].values())]
+            print(s,kind,'匹配日数',sum(bool(prov.get(t)) and sum(by_sym[s][t].values())==prov.get(t) for t in need),'差异日',diffs)
+    out=dict(day=day,dates=dates,entries=entries,status=status)
+    atomic_json(folder/'observations.json',out)
+    info=f"{day} 总持仓数据核齐 {len(entries)}/{len(specs)}，直连 {sum(k in ('exchange','cross_checked') for k in status.values())}，仅加权 {sum(k=='weighted' for k in status.values())}，冲突 {[s for s,k in status.items() if k=='conflict']}，待核 {[s for s,k in status.items() if k=='missing']}"
+    print(info,flush=True)
+    if os.environ.get('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf8') as f:
+            print(info+'（采集结果，不是发布或成交回执）',file=f)
+            for s,v in entries.items():print(f"- {s} {v['basis']}：{v['total']} 手，{v['observed']}",file=f)
+    return out
+
+def samples(assets,day,now,folder=CACHE):
+    """Revalidate symbol, observations, local session dates and raw subtotals before use."""
+    state=read(folder/'observations.json')
+    if state.get('day')!=day or now.astimezone(TZ).date().isoformat()!=day:return {}
+    dates=calendar(day)
+    if state.get('dates')!=dates:return {}
+    records={};tables={}
+    for a in assets:
+        s=a['symbol']
+        info=state.get('entries',{}).get(s)
+        if not info or a.get('daily_date')!=day or dates!=[b['date'] for b in a['daily_candles'][-21:]]:continue
+        try:
+            seen=datetime.fromisoformat(info['observed'])
+            if seen.tzinfo is None or seen>now or not slot(seen) or seen.astimezone(TZ).date().isoformat()!=day:continue
+            v=a['exchange']
+            legs={}
+            if info['basis']!='weighted':
+                for t in [dates[0]]+dates[-6:]:
+                    if (v,t) not in tables:
+                        tables[v,t]=valid_table(v,t,(folder/(v+'-'+t+'.raw')).read_bytes())
+                    legs[t]=tables[v,t].get(s,{})
+            rec,kind=choose(s,dates,legs,info['quote'])
+            if rec and rec['total_hold']==info['total'] and kind==info['basis']:
+                records[s]=dict(rec,observed_at=info['observed'],verification=kind)
+        except ERRORS:continue
+    return records
+
+
+if __name__=='__main__' and sys.argv[1]=='compare':
+    from refresh_control import expected_close
+    day=os.environ['DAY']
+    if day!=date.fromisoformat(day).isoformat() or day>expected_close(datetime.now(TZ)):
+        raise ValueError('仅允许已收盘的交易日')
+    compute(day,CACHE,probe=True)
