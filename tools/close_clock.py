@@ -156,6 +156,15 @@ def tick(now):
             attempts=[v for v in rs if v.get('display_title')=='云端收盘接力：'+action and
                       (t:=parse(v.get('created_at'))) and now-t<timedelta(hours=1)]
             print('收盘',action,'正式账日',r.get('book_day'),'冻结',r.get('freeze_complete'),flush=True)
+            if action=='sealed' and os.environ.get('DEFER_CLOSE')=='1' and now.hour in (16,17):
+                from tools.early_oi import can_overlay
+                sent=[v for v in rs if v.get('display_title')=='云端收盘接力：oi-early' and
+                      (t:=parse(v.get('created_at'))) and t.astimezone(TZ).date()==now.date()]
+                if can_overlay(now,r) and len(sent)<2:
+                    gaps=set(r['research']['source_gaps']['品种总持仓'])
+                    ids=[a['id'] for a in cfg['assets'] if a['id'] in gaps]
+                    with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as f:
+                        print('oi_missing='+','.join(ids),file=f)
             if action in ('auto','research-only','oi-only') and len(attempts)<3:
                 if os.environ.get('DEFER_CLOSE')=='1':
                     with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as f:print('dispatch='+action,file=f)

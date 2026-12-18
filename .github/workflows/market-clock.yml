@@ -41,7 +41,9 @@ jobs:
           echo "pace=$(python3 tools/close_clock.py pace)" >> "$GITHUB_OUTPUT"
       - id: slot
         name: Identify the current Shanghai close
-        run: echo "day=$(python3 -m tools.close_batch slot)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "day=$(python3 -m tools.close_batch slot)" >> "$GITHUB_OUTPUT"
+          echo "early=$(python3 -m tools.early_oi slot)" >> "$GITHUB_OUTPUT"
       - id: batch
         if: steps.slot.outputs.day != ''
         uses: actions/cache/restore@v4
@@ -75,3 +77,25 @@ jobs:
         env:
           NEXT: ${{ steps.timer.outputs.pace }}
         run: gh workflow run market-clock.yml --repo "$GH_REPO" --ref main -f "pace=$NEXT"
+      # Independent of the book writer. The next tick is already armed.
+      - id: early_cache
+        if: steps.slot.outputs.early != '' && steps.slot.outputs.day != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: .early-oi
+          key: early-oi-v1-${{ steps.slot.outputs.day }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: early-oi-v1-
+      - id: collect
+        name: Check exchange totals at most twice, then reuse verified samples
+        if: steps.early_cache.outcome == 'success'
+        env:
+          GAPS: ${{ steps.plan.outputs.oi_missing }}
+        run: python3 -m tools.early_oi capture
+      - if: steps.collect.outputs.store == 'yes'
+        uses: actions/cache/save@v4
+        with:
+          path: .early-oi
+          key: ${{ steps.early_cache.outputs.cache-primary-key }}
+      - name: Publish verified missing totals only after close and account freeze
+        if: steps.collect.outputs.publish == 'yes' && steps.plan.outputs.dispatch == ''
+        run: gh workflow run pages.yml -R "$GH_REPO" --ref main -f task=oi-early -f from_clock=true

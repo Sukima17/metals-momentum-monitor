@@ -75,6 +75,10 @@ def route(now, schedule='', task='auto', proof=None):
     if work in ('open-day','open-night'):
         return dict(month=work,site='no',day=day,partial='no')
     expected=expected_close(now)
+    if task=='oi-early':
+        from tools.early_oi import can_overlay
+        return dict(month='none',lane='oi',day=expected,partial='no',
+                    site='yes' if can_overlay(now,proof) else 'no',reason='oi-early')
     if task=='check-close':
         from tools.close_batch import slot
         from tools.close_clock import ready
@@ -306,11 +310,14 @@ def main():
             with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as f:
                 print('month=none\nsite=no\npartial=no\nday='+now.date().isoformat(),file=f)
             print('开盘取证已交给独立采集器；云端收盘仍核验凭据');return
-        proof=live_status() if not outside_slot(now,sch) and sch not in OPENS and task in ('auto','oi-only','research-only') else {}
+        proof=live_status() if not outside_slot(now,sch) and sch not in OPENS and task in ('auto','oi-only','oi-early','research-only') else {}
         result=route(now,sch,task,proof);print(result)
         from refresh_cadence import oi_day,oi_slot
         result['oi_day']=oi_day(now) if result['site']=='yes' and task!='ledger-preview' else ''
         result['oi_slot']=oi_slot(now) if result['oi_day'] else ''
+        if task=='oi-early' and result['site']=='yes':
+            from tools.early_oi import slot
+            result.update(oi_day=result['day'],oi_slot='early-'+slot(now))
         result['previous_issue']=issue_key(proof)
         if result['site']=='no' and result['month']=='none' and proof.get('opening_missing') and not result.get('reason'):
             state=quality_state(proof,result['previous_issue'],now)

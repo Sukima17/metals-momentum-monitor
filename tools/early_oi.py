@@ -32,7 +32,7 @@ def calendar(day):
 def slot(now):
     local=now.astimezone(TZ)
     hm=local.strftime('%H:%M')
-    if trading(local.date()) and '16:00'<=hm<'18:16':
+    if trading(local.date()) and '16:00'<=hm<'18:00':
         return 'first' if hm<'16:35' else 'second'
     return ''
 
@@ -61,17 +61,19 @@ def read(path):
     return {}
 
 
-def download_table(key,folder,download=fetch):
+def download_table(key,folder,download=fetch,*,today):
     venue,dt=key
-    f=folder/(venue+'-'+dt+'.raw')
+    f=folder/(venue+'.raw')
     try:
-        if f.is_file():return valid_table(venue,dt,f.read_bytes())
+        if dt==today and f.is_file():
+            rows=valid_table(venue,dt,f.read_bytes())
+            if rows:return rows
     except ERRORS:pass
     try:
         b=download(key)
         rows=valid_table(venue,dt,b)
         if rows:
-            f.write_bytes(b)
+            if dt==today:f.write_bytes(b)
             return rows
     except ERRORS as e:
         print('交易所日表待核',venue,dt,type(e).__name__,flush=True)
@@ -81,10 +83,15 @@ def download_table(key,folder,download=fetch):
 def choose(symbol,dates,tables,series):
     daily=from_tables(symbol,dates,tables) if tables else None
     quote=from_style(symbol,dates,dict(code=CODES[symbol],rows=sorted(series.items())))
-    if daily and quote:
-        if daily['oi_totals']!=quote['oi_totals']:
+    for t in [dates[0]]+dates[-6:]:
+        legs=tables.get(t)
+        if legs and t in series and sum(legs.values())!=series[t]:
             return None,'conflict'
+    if daily and quote:
         return daily,'cross_checked'
+    # The old CZCE vendor history disagrees on multiple days, so an
+    # unavailable official table must not promote the vendor by itself.
+    if symbol in ('SF0','SM0'):return None,'missing'
     if daily and symbol in DIRECT:return daily,'exchange'
     if quote:return quote,'weighted'
     return None,'missing'
@@ -121,7 +128,7 @@ def published(day):
         name='style-interest-data.js'
         b=remote(name)
         if sha(b)!=audit['files'][name]:return {}
-        raw=json.JSONDecoder().raw_decode(b.decode().split('=',1)[1]) [0]['assets']
+        raw=json.JSONDecoder().raw_decode(b.decode().split('=',1)[1].lstrip())[0]['assets']
         return {s:{dt:n for dt,n in x['rows'] if dt not in x.get('monthlyDays',[]) and
                     dt>max(x.get('shfeThrough',''),x.get('sinaThrough',''))}
                 for s,x in raw.items() if x.get('code')==CODES.get(s)
@@ -141,7 +148,7 @@ def compute(day,folder,*,probe=False,download=fetch,reader=weighted,existing=Non
         venue,dt=k
         group=unpack(archive.get(dt,{}),venue,specs)
         if dt==day or len(group)!=list(specs.values()).count(venue):
-            group.update(download_table(k,folder,download))
+            group.update(download_table(k,folder,download,today=day))
         return k,group
     def vendor(s):
         try:
@@ -172,11 +179,13 @@ def compute(day,folder,*,probe=False,download=fetch,reader=weighted,existing=Non
             entries[s]=previous[s]
             status[s]=previous[s]['basis']
             continue
-        rec,kind=choose(s,dates,by_sym[s],quotes.get(s,{}))
+        quote=quotes.get(s) or (existing or {}).get(s,{})
+        quote={t:quote[t] for t in need if t in quote}
+        rec,kind=choose(s,dates,by_sym[s],quote)
         status[s]=kind
         if rec:
             entries[s]=dict(basis=kind,observed=datetime.now(TZ).isoformat(timespec='seconds'),
-                            quote=quotes.get(s,{}),total=rec['total_hold'])
+                            quote=quote,total=rec['total_hold'])
         if probe:
             prov=quotes.get(s,{})
             diffs=[t for t in need if prov.get(t) and by_sym[s].get(t) and prov[t]!=sum(by_sym[s][t].values())]
@@ -208,11 +217,12 @@ def samples(assets,day,now,folder=CACHE):
             seen=datetime.fromisoformat(info['observed'])
             if seen.tzinfo is None or seen>now or not slot(seen) or seen.astimezone(TZ).date().isoformat()!=day:continue
             v=a['exchange']
+            if v!=specs.get(s):continue
             legs={}
             if info['basis']!='weighted':
                 for t in [dates[0]]+dates[-6:]:
                     if (v,t) not in tables:
-                        tables[v,t]=(valid_table(v,t,(folder/(v+'-'+t+'.raw')).read_bytes())
+                        tables[v,t]=(valid_table(v,t,(folder/(v+'.raw')).read_bytes())
                                      if t==day else unpack(archive.get(t,{}),v,specs))
                     legs[t]=tables[v,t].get(s,{})
             rec,kind=choose(s,dates,legs,info['quote'])
@@ -222,9 +232,48 @@ def samples(assets,day,now,folder=CACHE):
     return records
 
 
-if __name__=='__main__' and sys.argv[1]=='compare':
-    from refresh_control import expected_close
-    day=os.environ['DAY']
-    if day!=date.fromisoformat(day).isoformat() or day>expected_close(datetime.now(TZ)):
-        raise ValueError('仅允许已收盘的交易日')
-    compute(day,CACHE,probe=True,existing=published(day))
+def can_overlay(now,receipt):
+    day=now.astimezone(TZ).date().isoformat()
+    r=receipt or {}
+    return bool(slot(now) and r.get('market_day')==r.get('expected')==r.get('book_day')==day
+                and r.get('close_complete') is True and r.get('freeze_complete') is True and
+                (r.get('research',{}).get('source_gaps') or {}).get('品种总持仓'))
+
+
+def collect_slot(now, folder=CACHE):
+    key=slot(now)
+    if not key:return {}
+    day=now.date().isoformat()
+    data=read(folder/'observations.json')
+    if data.get('day')!=day:data={}
+    attempts=data.get('attempts',[])
+    result={}
+    if (key not in attempts and now.hour==16
+            and len(data.get('entries',{}))<len(load_config()['assets'])):
+        data=compute(day,folder,existing=published(day))
+        data['attempts']=[*attempts,key]
+        atomic_json(folder/'observations.json',data)
+        result['store']='yes'
+    missing=set(os.environ.get('GAPS','').split(','))
+    ready=[a['symbol'] for a in load_config()['assets']
+           if a['id'] in missing and a['symbol'] in data.get('entries',{})]
+    if ready:
+        print('早批拟补充',ready)
+        result['publish']='yes'
+    return result
+
+
+if __name__=='__main__':
+    now=datetime.now(TZ)
+    if sys.argv[1]=='slot':
+        print(slot(now))
+    elif sys.argv[1]=='capture':
+        result=collect_slot(now)
+        with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as f:
+            for k,v in result.items():print(f'{k}={v}',file=f)
+    elif sys.argv[1]=='compare':
+        from refresh_control import expected_close
+        day=os.environ['DAY']
+        if day!=date.fromisoformat(day).isoformat() or day>expected_close(now):
+            raise ValueError('仅允许已收盘的交易日')
+        compute(day,CACHE,probe=True,existing=published(day))
