@@ -1,38 +1,21 @@
 {
-  "day": "2026-12-17",
-  "stamp": "2026-12-17T15:05:00+08:00",
-  "previous": "2026-12-16",
-  "previous_state_sha": "ca668117b488c604da767a39e20898ddefae42e3f51110f3316b884f96ecf8ae",
-  "state_sha": "27c82e1ddf1c7a2dc12bb760f90b8a6c05ed30ad9fbcfbfc3cc1bbd238d8492f",
-  "history_sha": "0da2dd52289e6e93c6ec4bd9dc78b191ba9f828bab8422522005af7b9eb650ef",
-  "paper_sha": "340b26cf09e35de1a3f4af3bd36187affffd15c6aee0b27f1bf594d3f41e317a",
-  "inputs_sha": "6a21ffaa0e48f1ddb99564cc99018be9c19e9a3b7c7a8cd9745d0ee4882c9729",
+  "day": "2026-12-18",
+  "stamp": "2026-12-18T15:05:00+08:00",
+  "previous": "2026-12-17",
+  "previous_state_sha": "27c82e1ddf1c7a2dc12bb760f90b8a6c05ed30ad9fbcfbfc3cc1bbd238d8492f",
+  "state_sha": "3d2a2ffaff53fa49619bd8b4930bf67b6a20d1518c4edb37332562c4ceea3234",
+  "history_sha": "f74538b07dc210683bb7ce3d7be19f9931758a54caf965bd596b65aa64c2e730",
+  "paper_sha": "9b9d497f9df4487f7bbd32c822f12f283c3a94e8aa1ee65c28637e9a941b6de2",
+  "inputs_sha": "1fc9a320fd1096c8f25d0451deb3bf0156493ebb04a9f38c1d8c466bb10de402",
   "frozen_portfolio": 13,
   "portfolio_fills": 7,
   "recovered": false,
   "note": "盯市已核齐，下一时段仅执行按时封存的目标",
   "stage": "frozen",
-  "frozen_at": "2026-12-17T17:05:55+08:00",
-  "recorded_at": "2026-12-17T17:05:54+08:00",
-  "valuation_sha": "1f3b86670f8cee71a820be8ff11aab1c64781cc94691e3e8b2f92e9a6e1b07a0",
-  "prices_observed_at": "2026-12-17T17:04:49+08:00",
-  "mark_state_sha": "a6ce00fd5ad522bc910786d89461e71e1a4bd820ccae172a99e2f9e185588071",
-  "close_differences": {
-    "LC0": {
-      "daily_close": 90840.0,
-      "last_5m_close": 90720.0
-    },
-    "PD0": {
-      "daily_close": 218.6,
-      "last_5m_close": 218.8
-    },
-    "I0": {
-      "daily_close": 627.0,
-      "last_5m_close": 626.5
-    },
-    "JM0": {
-      "daily_close": 1409.5,
-      "last_5m_close": 1410.0
-    }
-  }
+  "frozen_at": "2026-12-18T17:10:16+08:00",
+  "recorded_at": "2026-12-18T17:10:15+08:00",
+  "valuation_sha": "beee7298cf7bd75158829a008afe49f81bc6ae035ca5a708ef36c1c993665297",
+  "prices_observed_at": "2026-12-18T17:09:24+08:00",
+  "mark_state_sha": "332d850e09ceb6806011974750bf386bce98b01aa95e5d9ccb55fd900a1b17f3",
+  "close_differences": {}
 }
