@@ -89,18 +89,65 @@ def choose(symbol,dates,tables,series):
     if quote:return quote,'weighted'
     return None,'missing'
 
-def compute(day,folder,*,probe=False,download=fetch,reader=weighted):
+def history(folder,day):
+    # The bootstrap file contains independently subtotal-checked historical
+    # months. Never use the bootstrap or cached history as today's observation.
+    source=read(Path(__file__).resolve().parents[1]/'data'/'oi-history-20261217.json')
+    source.update(read(folder/'history.json'))
+    dates=calendar(day)
+    return {d:r for d,r in source.items() if dates[0]<=d<day}
+
+
+def unpack(row,venue,specs):
+    result={}
+    for s,v in specs.items():
+        if v!=venue:continue
+        try:
+            n,legs=row[s]
+            if (type(n) is not int or n<=0 or len(legs)<2 or
+                any(not m.isdigit() or len(m) not in (3,4) or not 1<=int(m[-2:])<=12 or
+                    type(q) is not int or q<0 for m,q in legs.items()) or n!=sum(legs.values())):continue
+            result[s]={s[:-1]+m:q for m,q in legs.items()}
+        except ERRORS:pass
+    return result
+
+
+def published(day):
+    """Reuse dated vendor history only. Never compare an exchange fallback to itself."""
+    from tools.site_inventory import remote,sha
+    try:
+        audit=json.loads(remote('site-audit.json'))
+        if audit.get('expected')!=day:return {}
+        name='style-interest-data.js'
+        b=remote(name)
+        if sha(b)!=audit['files'][name]:return {}
+        raw=json.JSONDecoder().raw_decode(b.decode().split('=',1)[1]) [0]['assets']
+        return {s:{dt:n for dt,n in x['rows'] if dt not in x.get('monthlyDays',[]) and
+                    dt>max(x.get('shfeThrough',''),x.get('sinaThrough',''))}
+                for s,x in raw.items() if x.get('code')==CODES.get(s)
+                and len(x['rows'])==len(dict(x['rows']))}
+    except ERRORS:return {}
+
+
+def compute(day,folder,*,probe=False,download=fetch,reader=weighted,existing=None):
     dates=calendar(day)
     need=[dates[0]]+dates[-6:]
     folder.mkdir(parents=True,exist_ok=True)
     specs={a['symbol']:a['exchange'] for a in load_config()['assets']}
     prior=read(folder/'observations.json')
     previous=prior.get('entries',{}) if prior.get('day')==day and not probe else {}
+    archive=history(folder,day)
     def daily(k):
-        return k,download_table(k,folder,download)
+        venue,dt=k
+        group=unpack(archive.get(dt,{}),venue,specs)
+        if dt==day or len(group)!=list(specs.values()).count(venue):
+            group.update(download_table(k,folder,download))
+        return k,group
     def vendor(s):
         try:
-            values=reader(CODES[s],date.fromisoformat(day))
+            values=(existing or {}).get(s,{})
+            if not all(type(values.get(t)) is int and values[t]>0 for t in need):
+                values=reader(CODES[s],date.fromisoformat(day))
             if all(type(values.get(t)) is int and values[t]>0 for t in need):
                 return s,{t:values[t] for t in need}
         except ERRORS as err:
@@ -109,6 +156,11 @@ def compute(day,folder,*,probe=False,download=fetch,reader=weighted):
     venues={v for s,v in specs.items() if v in EXCHANGES and s not in previous}
     with ThreadPoolExecutor(4) as pool:
         tables=dict(pool.map(daily,[(v,dt) for dt in reversed(need) for v in sorted(venues)]))
+    for (venue,dt),rows in tables.items():
+        for s,legs in rows.items():
+            if specs.get(s)==venue:
+                archive.setdefault(dt,{})[s]=[sum(legs.values()),{k[len(s)-1:]:n for k,n in legs.items()}]
+    atomic_json(folder/'history.json',archive)
     by_sym={s:{t:tables.get((v,t),{}).get(s,{}) for t in need} for s,v in specs.items()}
     # One vendor read only where no independently qualified exchange record is available.
     wanted=[s for s in specs if s not in previous and
@@ -145,6 +197,8 @@ def samples(assets,day,now,folder=CACHE):
     if state.get('day')!=day or now.astimezone(TZ).date().isoformat()!=day:return {}
     dates=calendar(day)
     if state.get('dates')!=dates:return {}
+    archive=history(folder,day)
+    specs={a['symbol']:a['exchange'] for a in load_config()['assets']}
     records={};tables={}
     for a in assets:
         s=a['symbol']
@@ -158,7 +212,8 @@ def samples(assets,day,now,folder=CACHE):
             if info['basis']!='weighted':
                 for t in [dates[0]]+dates[-6:]:
                     if (v,t) not in tables:
-                        tables[v,t]=valid_table(v,t,(folder/(v+'-'+t+'.raw')).read_bytes())
+                        tables[v,t]=(valid_table(v,t,(folder/(v+'-'+t+'.raw')).read_bytes())
+                                     if t==day else unpack(archive.get(t,{}),v,specs))
                     legs[t]=tables[v,t].get(s,{})
             rec,kind=choose(s,dates,legs,info['quote'])
             if rec and rec['total_hold']==info['total'] and kind==info['basis']:
@@ -172,4 +227,4 @@ if __name__=='__main__' and sys.argv[1]=='compare':
     day=os.environ['DAY']
     if day!=date.fromisoformat(day).isoformat() or day>expected_close(datetime.now(TZ)):
         raise ValueError('仅允许已收盘的交易日')
-    compute(day,CACHE,probe=True)
+    compute(day,CACHE,probe=True,existing=published(day))
