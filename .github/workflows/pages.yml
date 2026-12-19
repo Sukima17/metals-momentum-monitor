@@ -161,7 +161,7 @@ jobs:
           if [ -f .month-report/official/active.json ]; then python tools/verify_official.py .month-report/official; else python tools/verify_release_snapshot.py restored; fi
       - name: Test hold-through-gap, intact checkpoints and real close inputs
         run: |
-          python -m unittest -q test_continuous_official test_close_execution test_refresh_integrity test_research_release test_separate_mark test_refresh_cadence test_dual_forward test_watch_health test_close_clock test_decision_receipt test_site_inventory test_style_model_closes
+          python -m unittest -q test_continuous_official test_close_execution test_refresh_integrity test_research_release test_separate_mark test_refresh_cadence test_dual_forward test_watch_health test_close_clock test_decision_receipt test_site_inventory test_style_model_closes test_early_oi
           node test_refresh_header.cjs
           node test_decision_dates.cjs
           node test_trade_levels.cjs
@@ -291,6 +291,18 @@ jobs:
           OI_CHECKPOINT_SLOT: ''
           EXPECTED_DAY: ${{ needs.route.outputs.day }}
         run: python refresh_control.py receipt dist .month-report "$EXPECTED_DAY"
+      - name: Reuse same-day exchange observations only after the account checkpoint
+        id: early_oi
+        if: inputs.task != 'ledger-preview' && needs.route.outputs.oi_day == ''
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: .early-oi
+          key: early-oi-v1-${{ needs.route.outputs.day }}-${{ github.run_id }}-
+          restore-keys: early-oi-v1-${{ needs.route.outputs.day }}-
+      - name: Attach checked open interest without another refresh or account scan
+        if: steps.early_oi.outputs.cache-matched-key != ''
+        run: python tools/oi_overlay.py dist --attach-cached
       - name: Verify the approved main-continuous historical replay remains intact
         run: |
           python tools/verify_recovery_release.py dist
