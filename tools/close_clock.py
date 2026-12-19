@@ -37,7 +37,7 @@ def daily_verified(receipt,now,count):
             and not (modules.get('择优组合＋逐品种账户') or {}).get('missing')
             and bars.get('ready')==count and not bars.get('missing'))
 
-def ready(cfg,now):
+def ready(cfg,now,*,tail=False):
     from momentum_monitor import fetch_sina_daily_bars
     from tools import close_batch
     day=now.date().isoformat()
@@ -70,6 +70,15 @@ def ready(cfg,now):
             missing.extend(a['symbol']+' '+err for a,err in zip(batch,pool.map(one,batch)) if err)
             checked+=len(batch)
             if missing and early:break
+    # Only the cloud clock does this; no extra retries from routine scans.
+    if (tail and 0<len(missing)<=2 and len(missing)<checked and close_batch.slot(now)
+            and now.hour>=16 and os.environ.get('CLOSE_BATCH_DIR')):
+        for item in list(missing):
+            symbol,reason=item.split(' ',1)
+            if reason=='日线未到' and close_batch.retry_daily(symbol,now):
+                missing.remove(item)
+                acquired.append(symbol)
+                print('同源日线复查通过',symbol)
     result=f"{day} 日线核齐 {checked-len(missing)}/{len(assets)}；本轮新核实 {len(acquired)}"
     if missing:result+='；'+'、'.join(missing)+f'；未请求 {len(assets)-checked}'
     print(('::warning::' if missing and not early else '')+result,flush=True)
@@ -151,7 +160,7 @@ def tick(now):
                 r=live_status()
             action=decide(now,r,True)
             if action in ('auto','research-only') and not daily_verified(r,now,len(syms)):
-                action=decide(now,r,ready(cfg,now))
+                action=decide(now,r,ready(cfg,now,tail=True))
             # Persistent build/validation errors: back off instead of retrying every clock tick.
             attempts=[v for v in rs if v.get('display_title')=='云端收盘接力：'+action and
                       (t:=parse(v.get('created_at'))) and now-t<timedelta(hours=1)]

@@ -35,7 +35,7 @@ def fetch(url):
 def shanghai(day):
     stamp=day.replace('-','')
     doc=fetch(f'https://www.shfe.com.cn/data/tradedata/future/dailydata/kx{stamp}.dat')
-    if str(doc['report_date']).replace('-','')!=stamp:
+    if str(doc['report_date']).replace('-','')!=stamp or int(doc.get('o_year_num') or 0)<=0:
         return {},{},[]
     quotes,amounts,zero={},{},[]
     for x in doc['o_curinstrument']:
@@ -61,10 +61,10 @@ def east(code,exchange,day):
     data=fetch('https://push2his.eastmoney.com/api/qt/stock/kline/get?'+urlencode(args))['data']
     if not data or data.get('code','').upper()!=code:
         return None
-    for line in data['klines']:
-        d,o,c,h,l,v,amount,*_=line.split(',')
-        if d==day:
-            return list(map(float,[o,h,l,c,v,amount]))
+    matches=[line for line in data['klines'] if line.startswith(day+',')]
+    if len(matches)!=1:return None
+    _,o,c,h,l,v,amount,*_=matches[0].split(',')
+    return list(map(float,[o,h,l,c,v,amount]))
 
 ERRORS=(OSError, ValueError, TypeError, KeyError, IndexError, AttributeError, RuntimeError)
 
@@ -166,14 +166,17 @@ def collect(day, inputs, tape):
         row=update(history,previous,main,pool,amounts_here)
         if not row:
             return s,None
+        if a['exchange']=='SHFE' and row[6] and row[0] in amounts_here:
+            row.append('shfe')
         extra=gf.get(row[0])
         if extra and extra[:5]==main[:5] and pool[row[0]][:5]==main[:5]:
             row[6],row[10]=extra[5]*10000,extra[4]
         if not row[6]:
             try:
                 k=east(row[0],a['exchange'],day)
-                if k and k[:4]==main[:4] and positive(k[4]) and positive(k[5]):
+                if k and k[:5]==main[:5] and positive(k[5]):
                     row[6],row[10]=k[5],k[4]
+                    row.append('east')
             except ERRORS:
                 pass
         return s,row

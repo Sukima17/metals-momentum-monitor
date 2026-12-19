@@ -78,10 +78,15 @@
       (x.match?' · '+esc(x.match):''):'待核：'+esc(x.why?.adj||'缺同日两腿');
     const details=[['vwap','当日'],['week','本周'],['avwap','突破后']].filter(([k])=>x.why?.[k])
       .map(([k,name])=>name+'：'+esc(x.why[k])).join('；');
+    const reference=!Number.isFinite(x.vwap)&&Number.isFinite(x.contract_vwap)
+      ?'<p class="cr-shift"><b>上期所分月参考 · '+esc(x.active)+'　'+num(x.contract_vwap)+'</b>　分月与主连相差 '+
+        num(Math.abs(x.contract_volume-x.main_volume))+' 手，不计入已核日均价。</p>':'';
+    const volumeDays=Object.keys(x.contract_volume_days||{});
     return '<p class="cr-shift"><b>换月核对</b>　'+shift+'</p>'+
       metrics([['主连对应月 · 观察',x.active],['当日均价',num(x.vwap)],['本周均价',num(x.week)],
         ['突破后均价'+(x.avwap?' · '+x.anchor:''),num(x.avwap)]])+
-      (details?'<p class="cr-missing">'+details+'</p>':'')+
+      reference+(details?'<p class="cr-missing">'+details+'</p>':'')+
+      (volumeDays.length?'<small>历史分月与主连量有差异（'+esc(volumeDays.join('、'))+'），均价使用同一分月的成交额和成交量。</small><br>':'')+
       '<small>均价 = 同一分月成交额 ÷ 成交手数 ÷ 乘数。突破后从确认次日起算，跨月不拼接。 <a href="data-health.html">全部品种覆盖与缺项 →</a></small>';
   }
   function view(a,archive=false){

@@ -58,6 +58,22 @@ def save(symbol,now,series):
     atomic_json(f,dict(symbol=symbol,source='sina_daily',retrieved_at=now.isoformat(timespec='seconds'),bars=series))
 
 
+def retry_daily(symbol,now):
+    """Try the same Sina day feed without the CDN timestamp, once per laggard."""
+    from momentum_monitor import SINA_DAILY_ENDPOINT,request_text,parse_sina_rows
+    from http.client import HTTPException
+    if not path(symbol,now):return False
+    key=now.strftime('%Y_%m_%d')
+    url=SINA_DAILY_ENDPOINT.format(variable=symbol+key)+f'?symbol={symbol}&type={key}'
+    try:
+        series=parse_sina_rows(request_text(url,attempts=1),60,'日')
+        validate(series,slot(now))
+        save(symbol,now,series)
+        return True
+    except (OSError,HTTPException,ValueError,TypeError,KeyError,IndexError,RuntimeError):
+        return False
+
+
 def digest(cfg,now):
     result=hashlib.sha256()
     for a in cfg['assets']:

@@ -11,6 +11,34 @@ def positive(x):
     return isinstance(x,(int,float)) and isfinite(x) and x>0
 
 
+def fill_turnover(row,bar,multiplier,source):
+    """Do not change prices, roll bridges or any previously verified amount."""
+    if (not bar or len(bar)!=6 or row[6] is not None or bar[:4]!=row[1:5]
+            or not positive(multiplier) or not all(map(positive,bar))
+            or bar[4]!=row[5] or not bar[2]<=bar[5]/bar[4]/multiplier<=bar[1]):
+        return False
+    row[6],row[10]=bar[5],bar[4]
+    row[11:12]=[source]
+    return True
+
+
+def restore_turnover(day,assets,tape,root):
+    import json
+    path=root/'data'/'review-turnover'/(day+'.json')
+    if not path.exists():return
+    saved=json.loads(path.read_bytes())
+    if saved['day']!=day:return
+    for a in assets:
+        row=tape.get(a['symbol'],{}).get(day)
+        rec=saved['observations'].get(row[0]) if row else None
+        if not rec or a.get('daily_date')!=day:continue
+        bar=rec['bar']
+        if rec['source']=='shfe' and a['exchange']=='SHFE' and bar==[*row[1:5],row[10],row[6]]:
+            row[11:12]=['shfe']
+        elif rec['source']=='east' and a['exchange']=='DCE':
+            fill_turnover(row,bar,a['multiplier'],'east')
+
+
 def calculate(day,a,tape):
     bars = a.get('daily_candles') or []
     why = {}
@@ -32,6 +60,11 @@ def calculate(day,a,tape):
         return fail('当日主连与分月量价未匹配')
     end = len(days)-1
     out['active'] = last[0]
+    if (last[11:12]==['shfe'] and a.get('exchange')=='SHFE' and last[0][:-4]==a['symbol'][:-1]
+            and positive(last[10]) and last[10]!=last[5] and positive(last[6])):
+        ref=last[6]/last[10]/a['multiplier']
+        if last[3]<=ref<=last[2]:
+            out.update(contract_vwap=ref,contract_volume=last[10],main_volume=last[5])
     def avg(key,start):
         amount = volume = 0
         for i in range(start,end+1):
@@ -47,6 +80,8 @@ def calculate(day,a,tape):
                 return
             amount += r[6]
             volume += r[10]
+            if i!=end and r[10]!=r[5]:
+                out.setdefault('contract_volume_days',{})[days[i]]=r[10]
         out[key]=amount/volume/a['multiplier']
     avg('vwap',end)
     week = date.fromisoformat(day).isocalendar()[:2]
@@ -113,10 +148,12 @@ def assemble(day, assets, prior, fetch=False):
     if prior and prior.get('version')==1 and prior.get('day','')<=day:
         for key,v in prior.get('tape',{}).items():
             if key in tape:
-                tape[key].update(v)
+                tape[key].update({dt:list(row) for dt,row in v.items()})
         if prior['day']==day:
             zero=prior.get('zero',zero)
+    restore_turnover(day,assets,tape,root)
     needs={}
+    retry={}
     for a in assets:
         s=a['symbol']
         bars=a.get('daily_candles') or []
@@ -129,11 +166,27 @@ def assemble(day, assets, prior, fetch=False):
             old=series.get(before)
             row=series.get(d)
             bridge=old and row and old[0]!=row[0] and (old[0]!=row[7] or not positive(row[8]))
+            if (row and not bridge and not row[6] and a['exchange']=='DCE'
+                    and d in dates[-2:] and row[1:5]==[b[k] for k in OHLC]
+                    and row[0][:-4]==s[:-1] and row[0][-4:].isdigit()):
+                retry[(row[0],d)]=(row,a['multiplier'])
+                continue
             if row and not bridge and (d!=day or row[6] or d<='2026-12-15'):
                 continue
             needs.setdefault(d,[]).append(dict(previous=before,prices=[b[k] for k in OHLC],
                 symbol=s,exchange=a['exchange'],rep=(a.get('move_watch') or {}).get('contract')))
     if fetch:
+        # Already matched the month and OHLC. Recheck the amount only, not
+        # the entire futures chain. Never fetch more than two sessions.
+        if retry:
+            from concurrent.futures import ThreadPoolExecutor
+            from tools.close_feed import east,ERRORS
+            def amount(key):
+                try:return east(key[0],'DCE',key[1])
+                except ERRORS:return None
+            with ThreadPoolExecutor(3) as pool:
+                for (row,mult),bar in zip(retry.values(),pool.map(amount,retry)):
+                    fill_turnover(row,bar,mult,'east')
         # Prioritise this close, plus at most one missing session per ordinary update.
         for d in sorted(sorted(needs)[-2:]):
             job=dict(day=d,inputs=needs[d],tape=tape)
@@ -157,6 +210,7 @@ def assemble(day, assets, prior, fetch=False):
                     tape[key][d]=row
             except (subprocess.SubprocessError,ValueError,OSError):
                 print('::warning::观察数据源未齐，保留已核实部分 '+d)
+    restore_turnover(day,assets,tape,root)
     result={}
     for a in assets:
         s=a['symbol']
