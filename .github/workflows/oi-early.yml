@@ -6,6 +6,10 @@ on:
         description: Confirmed Shanghai trading date (YYYY-MM-DD), no publish
         required: true
         type: string
+      replay:
+        type: boolean
+        description: Check stored observations against the current published close, no live quotes
+        default: false
 permissions:
   contents: read
 jobs:
@@ -17,6 +21,18 @@ jobs:
         with:
           persist-credentials: false
       - name: Compare exchange totals with independent weighted observations, never write the site or books
+        if: inputs.replay != true
         env:
           DAY: ${{ inputs.day }}
         run: python3 -m tools.early_oi compare
+      - if: inputs.replay
+        uses: actions/cache/restore@v4
+        with:
+          path: .early-oi
+          key: early-oi-v1-${{ inputs.day }}-${{ github.run_id }}-
+          restore-keys: early-oi-v1-${{ inputs.day }}-
+          fail-on-cache-miss: true
+      - if: inputs.replay
+        env:
+          DAY: ${{ inputs.day }}
+        run: python3 -m tools.verify_early_oi

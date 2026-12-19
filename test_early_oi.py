@@ -22,6 +22,44 @@ def table(dt=DAY,subtotal=100,suffix='2702'):
 
 
 class Early(unittest.TestCase):
+    def test_sealed_close_attaches_previous_capture_without_network_or_account(self):
+        from tools import oi_overlay as overlay
+        from refresh_control import PAYLOADS
+        import hashlib
+        with TemporaryDirectory() as d:
+            root=Path(d)
+            site=root/'site'
+            site.mkdir()
+            (root/'SHFE.raw').write_bytes(table())
+            row=dict(total=100,basis='exchange',quote={},observed=NOW.isoformat())
+            oi.atomic_json(root/'observations.json',dict(day=DAY,dates=DATES,entries={'CU0':row}))
+            asset=dict(id='copper',symbol='CU0',exchange='SHFE',daily_date=DAY,
+                       daily_candles=[{'date':t} for t in DATES])
+            account={'frozen':59,'marked':23,'accounts':23,'targets':59}
+            data=dict(assets=[asset],paper_trading=account,capital_flow_summary={})
+            for name in PAYLOADS:oi.atomic_json(site/name,data if name=='latest.json' else account)
+            digest=lambda name:hashlib.sha256((site/name).read_bytes()).hexdigest()
+            doc=dict(expected=DAY,book_day=DAY,market_day=DAY,close_complete=True,freeze_complete=True,
+                     intent='auto',run='17',account_receipt=account,sha256={k:digest(k) for k in PAYLOADS},
+                     research={'source_gaps':{'品种总持仓':['copper']}})
+            oi.atomic_json(site/'refresh-status.json',doc)
+            def put(a,rec):a['position_changes']=rec
+            with patch.object(overlay,'apply_sample',side_effect=put),patch.object(overlay,'audit',return_value={'source_gaps':{}}), \
+                 patch.object(overlay,'collect',side_effect=AssertionError),patch.object(overlay.m,'daily_position_sample',side_effect=AssertionError), \
+                 patch.dict(os.environ,GITHUB_RUN_ID='17',GITHUB_ACTIONS='true',DAILY_OI_CLAIM=''):
+                self.assertFalse(overlay.attach_cached(site,NOW.replace(hour=15),root))
+                self.assertTrue(overlay.attach_cached(site,NOW.replace(hour=17),root))
+                self.assertFalse(overlay.attach_cached(site,NOW.replace(hour=17),root))
+            result=oi.read(site/'refresh-status.json')
+            final=oi.read(site/'latest.json')
+            self.assertEqual(final['assets'][0]['position_changes']['total_hold'],100)
+            self.assertEqual(result['account_receipt'],account)
+            self.assertEqual(result['intent'],'auto')
+            self.assertEqual(final['paper_trading'],account)
+            for name in PAYLOADS:
+                self.assertEqual(result['sha256'][name],digest(name))
+                if name!='latest.json':self.assertEqual(digest(name),doc['sha256'][name])
+
     def test_windows(self):
         self.assertEqual([oi.slot(NOW.replace(hour=h,minute=m)) for h,m in
             [(15,59),(16,0),(16,34),(16,35),(17,10),(18,16)]],['','first','first','second','second',''])
