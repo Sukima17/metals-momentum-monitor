@@ -308,6 +308,12 @@ jobs:
           python tools/verify_recovery_release.py dist
           python tools/verify_three.py dist
       - uses: actions/configure-pages@v5
+      - name: Rebuild independent wave views from completed CTA closes
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 4 --max-time 60 "https://sukima17.github.io/metals-momentum-monitor/cta-wave-history.json?run=$GITHUB_RUN_ID" -o dist/cta-wave-history.json
+          python -m pip install --disable-pip-version-check --target "$RUNNER_TEMP/wave-packages" numpy==2.3.5
+          PYTHONPATH="$RUNNER_TEMP/wave-packages" python tools/cta_wave/produce.py dist
       - name: Audit every published page and dated source
         env:
           OBSERVE_CLOSE: '1'

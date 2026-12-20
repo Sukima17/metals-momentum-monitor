@@ -1,0 +1,233 @@
+{
+  "CU0": {
+    "name": "铜",
+    "en": "Copper",
+    "ex": "SHFE",
+    "unit": "CNY/t",
+    "sector": "nonferrous"
+  },
+  "AL0": {
+    "name": "铝",
+    "en": "Aluminium",
+    "ex": "SHFE",
+    "unit": "CNY/t",
+    "sector": "nonferrous"
+  },
+  "PB0": {
+    "name": "铅",
+    "en": "Lead",
+    "ex": "SHFE",
+    "unit": "CNY/t",
+    "sector": "nonferrous"
+  },
+  "ZN0": {
+    "name": "锌",
+    "en": "Zinc",
+    "ex": "SHFE",
+    "unit": "CNY/t",
+    "sector": "nonferrous"
+  },
+  "NI0": {
+    "name": "镍",
+    "en": "Nickel",
+    "ex": "SHFE",
+    "unit": "CNY/t",
+    "sector": "nonferrous"
+  },
+  "LC0": {
+    "name": "碳酸锂",
+    "en": "Lithium carbonate",
+    "ex": "GFEX",
+    "unit": "CNY/t",
+    "sector": "nonferrous"
+  },
+  "SN0": {
+    "name": "锡",
+    "en": "Tin",
+    "ex": "SHFE",
+    "unit": "CNY/t",
+    "sector": "nonferrous"
+  },
+  "AO0": {
+    "name": "氧化铝",
+    "en": "Alumina",
+    "ex": "SHFE",
+    "unit": "CNY/t",
+    "sector": "nonferrous"
+  },
+  "AU0": {
+    "name": "黄金",
+    "en": "Gold",
+    "ex": "SHFE",
+    "unit": "CNY/g",
+    "sector": "precious"
+  },
+  "AG0": {
+    "name": "白银",
+    "en": "Silver",
+    "ex": "SHFE",
+    "unit": "CNY/kg",
+    "sector": "precious"
+  },
+  "PT0": {
+    "name": "铂",
+    "en": "Platinum",
+    "ex": "GFEX",
+    "unit": "CNY/g",
+    "sector": "precious"
+  },
+  "PD0": {
+    "name": "钯",
+    "en": "Palladium",
+    "ex": "GFEX",
+    "unit": "CNY/g",
+    "sector": "precious"
+  },
+  "RB0": {
+    "name": "螺纹钢",
+    "en": "Steel rebar",
+    "ex": "SHFE",
+    "unit": "CNY/t",
+    "sector": "ferrous"
+  },
+  "HC0": {
+    "name": "热卷",
+    "en": "Hot-rolled coil",
+    "ex": "SHFE",
+    "unit": "CNY/t",
+    "sector": "ferrous"
+  },
+  "SS0": {
+    "name": "不锈钢",
+    "en": "Stainless steel",
+    "ex": "SHFE",
+    "unit": "CNY/t",
+    "sector": "ferrous"
+  },
+  "I0": {
+    "name": "铁矿石",
+    "en": "Iron ore",
+    "ex": "DCE",
+    "unit": "CNY/t",
+    "sector": "ferrous"
+  },
+  "J0": {
+    "name": "焦炭",
+    "en": "Coke",
+    "ex": "DCE",
+    "unit": "CNY/t",
+    "sector": "ferrous"
+  },
+  "JM0": {
+    "name": "焦煤",
+    "en": "Coking coal",
+    "ex": "DCE",
+    "unit": "CNY/t",
+    "sector": "ferrous"
+  },
+  "SF0": {
+    "name": "硅铁",
+    "en": "Ferrosilicon",
+    "ex": "CZCE",
+    "unit": "CNY/t",
+    "sector": "ferrous"
+  },
+  "SM0": {
+    "name": "锰硅",
+    "en": "Silicomanganese",
+    "ex": "CZCE",
+    "unit": "CNY/t",
+    "sector": "ferrous"
+  },
+  "CAD": {
+    "name": "铜",
+    "en": "Copper",
+    "ex": "LME",
+    "unit": "USD/t",
+    "sector": "nonferrous"
+  },
+  "AHD": {
+    "name": "铝",
+    "en": "Aluminium",
+    "ex": "LME",
+    "unit": "USD/t",
+    "sector": "nonferrous"
+  },
+  "PBD": {
+    "name": "铅",
+    "en": "Lead",
+    "ex": "LME",
+    "unit": "USD/t",
+    "sector": "nonferrous"
+  },
+  "ZSD": {
+    "name": "锌",
+    "en": "Zinc",
+    "ex": "LME",
+    "unit": "USD/t",
+    "sector": "nonferrous"
+  },
+  "NID": {
+    "name": "镍",
+    "en": "Nickel",
+    "ex": "LME",
+    "unit": "USD/t",
+    "sector": "nonferrous"
+  },
+  "SND": {
+    "name": "锡",
+    "en": "Tin",
+    "ex": "LME",
+    "unit": "USD/t",
+    "sector": "nonferrous"
+  },
+  "HG": {
+    "name": "铜",
+    "en": "Copper",
+    "ex": "COMEX",
+    "unit": "US cents/lb",
+    "sector": "nonferrous"
+  },
+  "GC": {
+    "name": "黄金",
+    "en": "Gold",
+    "ex": "COMEX",
+    "unit": "USD/troy oz",
+    "sector": "precious"
+  },
+  "SI": {
+    "name": "白银",
+    "en": "Silver",
+    "ex": "COMEX",
+    "unit": "USD/troy oz",
+    "sector": "precious"
+  },
+  "XPT": {
+    "name": "铂",
+    "en": "Platinum",
+    "ex": "NYMEX",
+    "unit": "USD/troy oz",
+    "sector": "precious"
+  },
+  "XPD": {
+    "name": "钯",
+    "en": "Palladium",
+    "ex": "NYMEX",
+    "unit": "USD/troy oz",
+    "sector": "precious"
+  },
+  "FEF": {
+    "name": "铁矿石",
+    "en": "Iron ore",
+    "ex": "SGX",
+    "unit": "USD/t",
+    "sector": "ferrous"
+  },
+  "HRC": {
+    "name": "美国热卷",
+    "en": "US Midwest HRC",
+    "ex": "COMEX",
+    "unit": "USD/short ton",
+    "sector": "ferrous"
+  }
+}

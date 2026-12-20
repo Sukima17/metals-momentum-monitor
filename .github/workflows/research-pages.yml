@@ -5,7 +5,7 @@ on:
       task:
         description: Normal research overlay, or update only the verified dashboard shell
         type: choice
-        options: [research, refresh-header, portfolio-details, portfolio-risk, cta-style-p1, style-all, cta-p2, close-review]
+        options: [research, refresh-header, portfolio-details, portfolio-risk, cta-style-p1, style-all, cta-p2, cta-waves, close-review]
         default: research
       day:
         description: Reviewed domestic close in this release (blank = refresh foreign only)
@@ -69,10 +69,15 @@ jobs:
           (cd site && sha256sum latest.json paper-history.json selective-forward.json refresh-status.json overview-close.json) > "$RUNNER_TEMP/before-risk.sha256"
           cp dist/{index.html,portfolio-risk.html,portfolio-risk.css,portfolio-risk.js} site/
       - name: Overlay approved views on the verified release without writing any data
-        if: inputs.task == 'cta-style-p1' || inputs.task == 'style-all' || inputs.task == 'cta-p2' || inputs.task == 'close-review'
+        if: inputs.task == 'cta-style-p1' || inputs.task == 'style-all' || inputs.task == 'cta-p2' || inputs.task == 'cta-waves' || inputs.task == 'close-review'
         id: views
         run: |
           echo "base_release=$(jq -r .release site/site-audit.json)" >> "$GITHUB_OUTPUT"
+          if [[ "${{ inputs.task }}" == "cta-waves" ]]; then
+            node --check dist/cta-wave.js
+            node --check dist/cta.js
+            exit 0
+          fi
           if [[ "${{ inputs.task }}" == "close-review" ]]; then
             set -euo pipefail
             python -m unittest -q test_daily_review test_site_inventory test_dual_forward
@@ -105,11 +110,25 @@ jobs:
           node test_cta_lab.cjs
           python -m unittest test_style_interest
       - name: Validate research coverage; protect everything outside the two pages
-        if: inputs.task != 'refresh-header' && inputs.task != 'portfolio-details' && inputs.task != 'portfolio-risk' && inputs.task != 'cta-style-p1' && inputs.task != 'style-all' && inputs.task != 'cta-p2' && inputs.task != 'close-review'
+        if: inputs.task != 'refresh-header' && inputs.task != 'portfolio-details' && inputs.task != 'portfolio-risk' && inputs.task != 'cta-style-p1' && inputs.task != 'style-all' && inputs.task != 'cta-p2' && inputs.task != 'cta-waves' && inputs.task != 'close-review'
         env:
           DAY: ${{ inputs.day }}
         run: |
           if [[ -n "$DAY" ]]; then python tools/publish_research.py site --day "$DAY"; else python tools/publish_research.py site; fi
+      - name: Recompute wave research from the verified CTA snapshot
+        if: github.event_name == 'schedule' || inputs.task == 'research' || inputs.task == 'cta-waves' || inputs.task == 'cta-p2' || inputs.task == 'cta-style-p1'
+        env:
+          TASK: ${{ inputs.task }}
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --target "$RUNNER_TEMP/wave-packages" numpy==2.3.5
+          flags=()
+          if [[ "$TASK" == "cta-waves" ]]; then
+            flags+=(--overlay)
+            if [[ ! -e site/cta-wave-history.json && ! -e site/cta-wave.js ]]; then flags+=(--initial); fi
+          fi
+          PYTHONPATH="$RUNNER_TEMP/wave-packages" python tools/cta_wave/produce.py site "${flags[@]}"
+          node test_cta_pulse.cjs site
       - uses: actions/configure-pages@v5
       - name: Audit every published page and dated source
         run: python3 tools/site_inventory.py site
@@ -137,7 +156,7 @@ jobs:
     steps:
       - run: sleep 60
       - name: Refuse to supersede a newer main or live release
-        if: inputs.task == 'cta-style-p1' || inputs.task == 'style-all' || inputs.task == 'cta-p2' || inputs.task == 'close-review'
+        if: inputs.task == 'cta-style-p1' || inputs.task == 'style-all' || inputs.task == 'cta-p2' || inputs.task == 'cta-waves' || inputs.task == 'close-review'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
