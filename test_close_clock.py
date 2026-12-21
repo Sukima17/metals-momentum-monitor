@@ -129,7 +129,7 @@ class CloseClock(unittest.TestCase):
     @patch('momentum_monitor.fetch_sina_daily_bars')
     def test_wait_for_all_dated_bars_without_scanning_every_symbol_early(self,fetch):
         from tools.close_clock import ready
-        t=datetime(2026,12,15,15,16,tzinfo=TZ)
+        t=datetime(2026,12,15,15,14,tzinfo=TZ)
         cfg={'assets':[{'symbol':'CU0'},{'symbol':'NI0'}]}
         bar=dict(datetime='2026-12-15',open=3,close=4,low=2,high=5,settle=3)
         fetch.return_value=[dict(bar,datetime='2026-12-14')]

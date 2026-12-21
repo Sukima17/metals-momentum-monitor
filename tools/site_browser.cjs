@@ -42,8 +42,13 @@ const cfg=require('../config.json'),base=process.env.AUDIT_URL||'https://sukima1
     const dated=m.assets.filter(a=>ov.rows[a.id]?.action&&ov.rows[a.id].date===a.daily_date).map(a=>[a.id,a.daily_date]);
     await p.waitForFunction(pairs=>pairs.every(([id,date])=>{
       const row=document.querySelector('#operationRows [data-asset="'+id+'"]');
-      return row?.querySelector('.rd-verdict')&&row.querySelector('.rd-date')?.textContent.includes(date)
-        &&row.dataset.freshness===(DecisionDates.expected()===date?'current':'previous');
+      const day=DecisionDates.expected(),kind=row?.dataset.freshness,label=row?.querySelector('.rd-date')?.textContent;
+      if(!row?.querySelector('.rd-verdict')||!label)return false;
+      if(day&&date<day&&['individual','provisional'].includes(kind)){
+        return label.includes(day)&&label.includes(kind==='individual'?'单品种确认':'收盘初判')
+          &&!row.querySelector('.rd-cells')?.textContent.includes('同日正式记录');
+      }
+      return label.includes(date)&&kind===(day===date?'current':'previous');
     }),dated);
     if(path.includes('mobile')){const [h,v]=await Promise.all(['paper-history.json','selective-forward.json'].map(checked));await require('./site_book_tabs.cjs').checkTabs(p,h,v);}
    }else if(path==='portfolio-risk.html'){

@@ -126,21 +126,25 @@ function auditPanel(a,r){
     box('旧阶段最近处理计划（封存）',old?dOf(old.signal_date)+' ｜ '+(old.sizing_basis?.method||'方法未留存')+' ｜ '+(old.reason||'原因未记录')+'；不代表新成交或当前冻结目标。':'无对应的可核验记录。')+
     '<p class="snap">影子现任和月末挑战者是留档研究，不是当日换方法。四法趋势共识仅供观察，不参与正式交易。</p></div>';
 }
-  function row(a,r,lane,opened,ballotsOpen){
+  function row(a,r,lane,opened,ballotsOpen,base){
     const want=DecisionDates.expected();
-    const state=DecisionDates.researchState(a,r,want),asOf=a.daily_date;
+    const stage=r.stage, state=stage||DecisionDates.researchState(a,r,want),asOf=stage?r.date:a.daily_date;
     if(state==='missing')return '<article class="rd-row" data-asset="'+esc(a.id)+'"><div class="rd-head"><a href="'+esc(ResearchLinks.url(a.id))+'">'+esc(a.name)+'</a><b>等待确认收盘</b></div><p>应核 '+esc(want||'交易日历待维护')+' · 最近确认日 K '+esc(a.daily_date||'待核')+'；尚无同批研究结论。</p></article>';
     const p=market.paper_trading?.positions?.find(x=>x.asset_id===a.id),scope=market.paper_trading?.scope,inside=Array.isArray(scope)?scope.some(x=>x.id===a.id):null;
     const q=p?.signed_lots,hold=inside===false?'池外':!market.paper_trading?.book_day?'账本待核':!Number.isInteger(q)?'待核':q===0?'空仓':q>0?'持多':'持空';
     const action=r.action||'待核',w=a.move_watch||{},v=a.operation_view||{},same=['daily_four_factor','four_factor_fib_atr'].includes(r.key);
-    const {box,panel}=consensusView(a,r,lane,ballotsOpen);
+    const {box,panel}=consensusView(stage?{...a,daily_date:r.date}:a,r,lane,ballotsOpen);
     const observed=(date,label)=>!date||!label?'待核':label+(date===want?'':' · '+date);
     const context=[['异动观察','蓄势：'+observed(w.setup_date,w.setup?.state)+' / '+(w.move_date||'观察日待核')+'：'+(w.move?.state||'待核')],['PPO 动能',observed(a.trend_diagnostics?.date,v.risk_checks?.momentum?.label)],['资金结构',observed(a.position_changes?.as_of,v.capital_reference)],['近月月差',observed(a.calendar_spread?.as_of?.slice(0,10),v.calendar_reference)+(a.calendar_spread?.status==='ok'?' · '+TradeLevels.spreadCheck(a.calendar_spread):'')]];
-    const freshness='<span class="rd-date '+state+'">'+(state==='current'?'最新确认':'非最新 · 历史')+' '+esc(asOf)+'</span>';
+    const label=stage==='individual'?'单品种确认':stage==='provisional'?'收盘初判':state==='current'?'最新确认':'非最新 · 历史';
+    const freshness='<span class="rd-date '+state+'">'+label+' '+esc(asOf)+'</span>';
     const hd='<div class="rd-head">'+freshness+'<a href="'+esc(ResearchLinks.url(a.id))+'">'+esc(a.name)+'</a><small>'+esc(a.symbol)+'</small><b class="rd-verdict '+(action.includes('多')?'up':action.includes('空')?'down':'')+'">'+esc(action)+'</b><span class="rd-hold">择优组合：'+esc(hold)+(inside&&market.paper_trading?.book_day!==want?' · '+esc(market.paper_trading?.book_day)+' 账':'')+(p?.carry_unmapped?' · 月份待核':'')+'</span></div>';
-    const cells=cell('适配方法',r.method?(r.side===0?'无方向':dir(r.side)):r.action?'无合格方法':'待核',r.method||'不以其他框替代')+directionCell(a,r,inside)+cell('四因子触发',r.factor||'待核',same?'同源 · 不重复确认':r.lc!=null?'多 '+r.lc+'/4 · 空 '+r.sc+'/4':'')+riskCell(r);
+    const cells=cell('适配方法',r.method?(r.side===0?'无方向':dir(r.side)):r.action?'无合格方法':'待核',r.method||'不以其他框替代')+(stage&&inside!==false?cell('择优组合规则方向','待整批确认','研究不用于调仓'):directionCell(a,r,inside))+cell('四因子触发',r.factor||'待核',same?'同源 · 不重复确认':r.lc!=null?'多 '+r.lc+'/4 · 空 '+r.sc+'/4':'')+riskCell(r);
     const c=a.strategy_selection?.candidates?.find(x=>x.key===r.key),fit=c?'适配记录：'+c.trades+' 笔，Sharpe '+Number(c.sharpe).toFixed(2)+'，扣费收益 '+Number(c.net_return_pct).toFixed(2)+'%。':'';
-    return '<article class="rd-row" data-freshness="'+state+'" data-asset="'+esc(a.id)+'"><div class="rd-line">'+hd+'<div class="rd-cells">'+cells+'</div>'+box+'</div><div class="rd-strip">'+context.map(([k,t])=>'<span><b>'+k+'</b>'+esc(t||'待核')+'</span>').join('')+'</div>'+panel+'<details class="rd-more"'+(opened?' open':'')+'><summary>判断依据</summary><p><b>'+esc(action)+'：</b>'+esc(r.reason||r.error||'等待同日研究数据')+'。研究结论不是订单。</p>'+officialDetail(a,r,inside)+'<p>'+esc(fit)+' 当日原方法排名首选：'+esc(a.strategy_selection?.selected?.name||'无')+'；研究排除20日风险调整趋势后：'+esc(r.method||'—')+'。Q = '+esc(Number.isFinite(r.q)?r.q.toFixed(2):'—')+'。'+esc(a.volatility_control?.note||'')+'</p><p>观察源：'+(lane==='main'?'主连（可能含换月价差）':'分月衔接')+'；只观察，不参与投票、调仓或交易。 <a href="'+esc(ResearchLinks.url(a.id))+'">品种研究 →</a></p>'+auditPanel(a,r)+'</details></article>';
+    const stageInfo=stage?'<p><b>'+label+' · '+esc(r.date)+'</b> '+(stage==='individual'?'日线与结算价已核验':'完整 5 分钟线合成，待日线确认')+' · 收盘 '+esc(r.close)+'。不参与盯市、冻结或成交。'+esc(r.note||'')+'</p>':'';
+    const evidence=stage?stageInfo:officialDetail(a,r,inside)+'<p>'+esc(fit)+' 当日原方法排名首选：'+esc(a.strategy_selection?.selected?.name||'无')+'；研究排除20日风险调整趋势后：'+esc(r.method||'—')+'。Q = '+esc(Number.isFinite(r.q)?r.q.toFixed(2):'—')+'。'+esc(a.volatility_control?.note||'')+'</p>';
+    const audit=stage?(base.date?'<h4>以下为上次正式快照 · '+esc(base.date)+'，不是本次研究依据</h4>'+auditPanel(a,base):''):auditPanel(a,r);
+    return '<article class="rd-row" data-freshness="'+state+'" data-asset="'+esc(a.id)+'"><div class="rd-line">'+hd+'<div class="rd-cells">'+cells+'</div>'+box+'</div><div class="rd-strip">'+context.map(([k,t])=>'<span><b>'+k+'</b>'+esc(t||'待核')+'</span>').join('')+'</div>'+panel+'<details class="rd-more"'+(opened?' open':'')+'><summary>判断依据</summary><p><b>'+esc(action)+'：</b>'+esc(r.reason||r.error||'等待同日研究数据')+'。研究结论不是订单。</p>'+evidence+'<p>观察源：'+(lane==='main'?'主连（可能含换月价差）':'分月衔接')+'；只观察，不参与投票、调仓或交易。 <a href="'+esc(ResearchLinks.url(a.id))+'">品种研究 →</a></p>'+audit+'</details></article>';
   }
   function draw(){
     const all=market.assets||[],opts=$('#rdAsset'),saved=opts.value;
@@ -149,23 +153,60 @@ function auditPanel(a,r){
     if(typeof window!=='undefined')window.CloseReview?.render(market,opts.value);
     const open=new Set([...document.querySelectorAll('.rd-row:has(.rd-more[open])')].map(x=>x.dataset.asset));
     const openedVotes=new Set([...document.querySelectorAll('.rd-cons-toggle[aria-expanded=true]')].map(x=>x.dataset.fixed));
-    const get=a=>{const r=reading?.rows?.[a.id];return r&&r.date===a.daily_date?r:{error:'缺同批次确认收盘研究数据'}};
+    const want=DecisionDates.expected();
+    const base=a=>{const r=reading?.rows?.[a.id];return r&&r.date===a.daily_date?r:{error:'缺同批次确认收盘研究数据'}};
+    const get=a=>{
+      const p=staged.get(a.id);
+      return p&&p.date===want&&(!a.daily_date||a.daily_date<want)?p:base(a);
+    };
     const visible=all.filter(a=>(!opts.value||opts.value===a.id)&&($('#rdAction').value==='全部'||$('#rdAction').value===(get(a).action||'待核')));
-    const want=DecisionDates.expected(),states=all.map(a=>DecisionDates.researchState(a,get(a),want));
-    const n=states.filter(x=>x==='current').length,old=states.filter(x=>x==='previous').length;
-    $('#operationDate').textContent='应核 '+(want||'日历待核')+' · 最新确认 '+n+'/'+all.length+(old?' · 非最新 '+old+'（仅回看，不用于当期冻结）':'')+(all.length-n-old?' · 待核 '+(all.length-n-old):'');
-    $('#operationCount').textContent=visible.length+' / '+all.length+' 个品种 · 四法仅观察，不参与调仓';
-    $('#operationRows').innerHTML=visible.map(a=>row(a,get(a),$('#rdLane').value,open.has(a.id),openedVotes.has(a.id))).join('')||'没有匹配品种。';
+    const states=all.map(a=>get(a).stage||DecisionDates.researchState(a,base(a),want));
+    const count=k=>states.filter(x=>x===k).length;
+    const n=count('current');
+    $('#operationDate').textContent='应核 '+(want||'日历待核')+' · 最新确认 '+n+'/'+all.length+
+      [['individual','单品种确认'],['provisional','收盘初判'],['previous','非最新'],['missing','待核']].map(([k,label])=>count(k)?' · '+label+' '+count(k):'').join('');
+    $('#operationCount').textContent=visible.length+' / '+all.length+' 个品种 · 四法仅观察，不参与调仓'+(n<all.length?' · 初判和单品种确认仅供研究，正式盯市与冻结另核':'');
+    $('#operationRows').innerHTML=visible.map(a=>row(a,get(a),$('#rdLane').value,open.has(a.id),openedVotes.has(a.id),base(a))).join('')||'没有匹配品种。';
     for(const btn of document.querySelectorAll('.rd-cons-toggle'))btn.onclick=()=>{const panel=document.getElementById(btn.getAttribute('aria-controls'));panel.hidden=!panel.hidden;btn.setAttribute('aria-expanded',String(!panel.hidden));btn.querySelector('.rd-chevron').textContent=panel.hidden?'展开四票 ▾':'收起四票 ▴'};
     for(const el of [opts,$('#rdAction'),$('#rdLane')])el.onchange=draw;
   }
+  // The overlay is deliberately private to this view, never merged into latest.json.
+  const staged=new Map();
+  const stageURL='https://raw.githubusercontent.com/Sukima17/metals-momentum-monitor/codex/intraday-prices/overview-stage.json';
+  async function readStage(day,id){
+    if(!day||location.hostname!=='sukima17.github.io'||market.assets?.every(a=>a.daily_date===day))return;
+    try{
+      const res=await fetch(stageURL+'?slot='+Math.floor(Date.now()/60000),{cache:'no-store',signal:AbortSignal.timeout(5000)});
+      if(!res.ok)return;
+      const data=await res.json(),at=Date.parse(data?.published_at);
+      if(id!==serial||data?.schema!==1||data.day!==day||!Number.isFinite(at)||at>Date.now()+90000||
+        at<Date.parse(day+'T15:05:00+08:00')||at>=Date.parse(day+'T21:00:00+08:00'))return;
+      for(const a of market.assets||[]){
+        const r=data.rows?.[a.id],prev=staged.get(a.id);
+        if(!r||r.date!==day||r.symbol!==a.symbol||!Number.isFinite(r.close)||r.close<=0||
+           !['顺势做多','顺势做空','观察偏多','观察偏空','观望'].includes(r.action)||
+           !['provisional','individual'].includes(r.stage)||r.stage==='individual'&&at<Date.parse(day+'T15:15:00+08:00'))continue;
+        if(prev?.date===day&&(prev.at>at||prev.stage==='individual'&&r.stage!=='individual'))continue;
+        staged.set(a.id,{...r,at});
+      }
+    }catch{} // Keep the dated official view when the optional feed is unavailable.
+  }
   async function render(data){
-    market=data;const key=data.generated_at;if(!key||stamp===key){draw();return}
-    stamp=key;reading=null;const id=++serial;draw();
-    try{const res=await fetch('overview-close.json?t='+encodeURIComponent(key),{cache:'no-store'});if(!res.ok)throw Error('研究包未就绪');
-      const blob=await res.json();if(blob.snapshot!==key)throw Error('快照批次不一致');if(serial===id)reading=blob;
-    }catch(e){if(serial===id)stamp=null}
-    if(serial===id)draw();
+    market=data;
+    const id=++serial,key=data.generated_at,day=DecisionDates.expected();
+    if(stamp!==key){stamp=key;reading=null}
+    draw();
+    const preview=readStage(day,id);
+    if(key&&!reading){
+      try{
+        const res=await fetch('overview-close.json?t='+encodeURIComponent(key),{cache:'no-store'});
+        if(!res.ok)throw Error('研究包未就绪');
+        const blob=await res.json();
+        if(serial===id&&blob.snapshot===key){reading=blob;draw()}
+      }catch{}
+    }
+    await preview;
+    if(serial===id&&staged.size)draw();
   }
   return {render};
 })();

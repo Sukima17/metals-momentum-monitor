@@ -2,13 +2,17 @@ name: Intraday prices only
 on:
   workflow_dispatch:
     inputs:
+      stage_only:
+        description: Reuse the close cache for the read-only overview, without refreshing prices
+        type: boolean
+        default: false
       symbols:
         description: Optional comma-separated missing instruments; blank checks the market
         required: false
         type: string
   schedule:
     - cron: "*/15 1-3,5-6,13-18 * * 1-5"
-    - cron: "0 7 * * 1-5"
+    - cron: "5 7 * * 1-5"
 permissions:
   contents: write
 concurrency:
@@ -24,7 +28,25 @@ jobs:
         with:
           persist-credentials: false
       - name: Update only the independent quote file (never deploy Pages or access accounts)
+        if: ${{ !inputs.stage_only }}
         env:
           GH_TOKEN: ${{ github.token }}
+          CLOSE_SLOT: ${{ github.event.schedule == '5 7 * * 1-5' }}
           QUOTE_SYMBOLS: ${{ inputs.symbols }}
         run: python3 intraday_prices.py --publish ${{ github.event_name == 'workflow_dispatch' && '--manual' || '' }}
+      - id: slot
+        run: echo "day=$(python3 -m tools.close_batch slot)" >> "$GITHUB_OUTPUT"
+      - name: Restore verified daily inputs (read only)
+        if: steps.slot.outputs.day != ''
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: .close-inputs
+          key: close-inputs-v1-${{ steps.slot.outputs.day }}-preview-${{ github.run_id }}
+          restore-keys: close-inputs-v1-${{ steps.slot.outputs.day }}-
+      - name: Publish dated observations only to the price feed branch
+        if: steps.slot.outputs.day != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOSE_BATCH_DIR: .close-inputs
+        run: python3 -m tools.staged_overview

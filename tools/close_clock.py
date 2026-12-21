@@ -59,7 +59,7 @@ def ready(cfg,now,*,tail=False):
     if not assets:raise ValueError('收盘品种列表为空')
     # Early probes are intentionally cheap; one lagging contract cannot keep
     # hiding the others for the rest of the afternoon.
-    early=now.strftime('%H:%M')<'15:30'
+    early=now.strftime('%H:%M')<'15:15'
     if early and (first:=one(assets[0])):
         print(day,assets[0]['symbol'],first,'；其余',len(assets)-1,'个未请求')
         return False
@@ -85,6 +85,8 @@ def ready(cfg,now,*,tail=False):
     if os.environ.get('CLOSE_BATCH_DIR') and os.environ.get('GITHUB_OUTPUT'):
         with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as f:
             if acquired or not missing:print('batch_checked=yes',file=f)
+            if tail and missing and (acquired or '15:15' <= now.strftime('%H:%M') < '15:30'):
+                print('preview=yes',file=f)
             if not missing:print('batch='+close_batch.digest(cfg,now),file=f)
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:print(result,file=f)
