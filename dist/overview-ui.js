@@ -163,8 +163,13 @@ function auditPanel(a,r){
     const states=all.map(a=>get(a).stage||DecisionDates.researchState(a,base(a),want));
     const count=k=>states.filter(x=>x===k).length;
     const n=count('current');
-    $('#operationDate').textContent='应核 '+(want||'日历待核')+' · 最新确认 '+n+'/'+all.length+
-      [['individual','单品种确认'],['provisional','收盘初判'],['previous','非最新'],['missing','待核']].map(([k,label])=>count(k)?' · '+label+' '+count(k):'').join('');
+    const available=n+count('individual')+count('provisional');
+    const today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+    const title=want===today?'今日研究':'本期研究';
+    const breakdown=[['current','整批已核'],['individual','单品种确认'],['provisional','收盘初判'],['previous','上次结论'],['missing','待核']]
+      .map(([k,label])=>count(k)?' · '+label+' '+count(k):'').join('');
+    $('#operationDate').textContent=(want||'日历待核')+' · '+(n===all.length?
+      '正式研究已发布 '+n+'/'+all.length:title+' '+available+'/'+all.length+breakdown+' · 整批待确认');
     $('#operationCount').textContent=visible.length+' / '+all.length+' 个品种 · 四法仅观察，不参与调仓'+(n<all.length?' · 初判和单品种确认仅供研究，正式盯市与冻结另核':'');
     $('#operationRows').innerHTML=visible.map(a=>row(a,get(a),$('#rdLane').value,open.has(a.id),openedVotes.has(a.id),base(a))).join('')||'没有匹配品种。';
     for(const btn of document.querySelectorAll('.rd-cons-toggle'))btn.onclick=()=>{const panel=document.getElementById(btn.getAttribute('aria-controls'));panel.hidden=!panel.hidden;btn.setAttribute('aria-expanded',String(!panel.hidden));btn.querySelector('.rd-chevron').textContent=panel.hidden?'展开四票 ▾':'收起四票 ▴'};

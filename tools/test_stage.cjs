@@ -25,6 +25,8 @@ async function see(status,action){
  stage.rows.copper=observation;
  const html=await see('provisional','收盘初判');
  assert.ok(!html.includes('顺势做多'));
+ assert.match(els['#operationDate'].textContent,/今日研究 1\/1.*收盘初判 1.*整批待确认/);
+ assert.doesNotMatch(els['#operationDate'].textContent,/最新确认 0/);
  stage={...stage,published_at:day+'T15:25:00+08:00',rows:{copper:{...observation,stage:'individual'}}};
  await see('individual','单品种确认');
  stage.rows.copper=observation;
