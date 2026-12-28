@@ -1,21 +1,30 @@
 {
-  "day": "2026-12-25",
-  "stamp": "2026-12-25T15:05:00+08:00",
-  "previous": "2026-12-24",
-  "previous_state_sha": "ae636bed0135c6845460465ae70b5a677c867a36ec5bd5314bced3548fc5562f",
-  "state_sha": "90021912e5bf3234fba88062b25b0e8719a1887ce63b13891eae37d2b37bcb81",
-  "history_sha": "54dda855b8ea35f83797e88df3cf14dd0a137e24db50a59b988354c5e9df225c",
-  "paper_sha": "8734e1023ba286582686ee576907f82aafdff425c5964a7ca17b294e5273eb18",
-  "inputs_sha": "2f0d79c6b5abe77e6248e694c6c5ed8bf067d96be57aa792dc9668aa584c6757",
+  "day": "2026-12-28",
+  "stamp": "2026-12-28T15:05:00+08:00",
+  "previous": "2026-12-25",
+  "previous_state_sha": "90021912e5bf3234fba88062b25b0e8719a1887ce63b13891eae37d2b37bcb81",
+  "state_sha": "525c66beaaa553043d05038b7b186a8448c2ec44ef728dea9a99b72215102060",
+  "history_sha": "98c834a95ba6e91930d56cac3c5ff4b35735b07a205773a97904a135c05b9456",
+  "paper_sha": "1395f4be2799f38766554a274d79d522bb0122b929707b26567e126c8623f662",
+  "inputs_sha": "9cc7c08b69d7c4d2378fa07653d7fb2e67c41ce2fb41af5ca7341bd9171222a7",
   "frozen_portfolio": 13,
-  "portfolio_fills": 7,
+  "portfolio_fills": 9,
   "recovered": false,
   "note": "盯市已核齐，下一时段仅执行按时封存的目标",
   "stage": "frozen",
-  "frozen_at": "2026-12-25T16:54:35+08:00",
-  "recorded_at": "2026-12-25T16:54:34+08:00",
-  "valuation_sha": "336bd96d66b669de253e7cd930ed98745967d6a3e8e7193f23c87e60d46ea05e",
-  "prices_observed_at": "2026-12-25T16:53:46+08:00",
-  "mark_state_sha": "8170ac68f3b25b4f3f27821bb82ec8224c7fd879fc3efcdfac46c843aff0521b",
-  "close_differences": {}
+  "frozen_at": "2026-12-28T16:55:03+08:00",
+  "recorded_at": "2026-12-28T16:55:03+08:00",
+  "valuation_sha": "cf17bbb2de1b3ecd8f488bcc8a6c5b902f15dfbfeddd5e0b1ae250d4c4ed534e",
+  "prices_observed_at": "2026-12-28T16:54:16+08:00",
+  "mark_state_sha": "62e4044c6ef79c2b522ef23cb0b9c5051dafa2242a191def0c499f3734c7b557",
+  "close_differences": {
+    "J0": {
+      "daily_close": 1988.5,
+      "last_5m_close": 1990.0
+    },
+    "SF0": {
+      "daily_close": 5878.0,
+      "last_5m_close": 5876.0
+    }
+  }
 }
