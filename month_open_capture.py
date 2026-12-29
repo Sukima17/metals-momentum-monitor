@@ -1,12 +1,14 @@
 """Run at the next actual session open. Archive contemporaneous top-of-book; never invent prior quotes."""
 import json,re,sys
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime,timedelta
+from datetime import datetime
 from urllib.parse import urlencode
 from month_data import ASSETS,ROOT,TZ,m,num,write_once
-from allocation_clock import session_next
+from domestic_sessions import session_day
 
 def capture(root,anchor,trade_day):
+    if not trade_day or anchor.hour not in (9,21) or anchor.minute or session_day(anchor,root)!=trade_day:
+        return 0
     node=m.SINA_MARKET_NODES[root+'0']
     path=ROOT/'opening'/trade_day/(root+'-'+anchor.strftime('%Y%m%d%H%M')+'.json')
     if path.exists():return 0
@@ -26,9 +28,9 @@ def capture(root,anchor,trade_day):
     if out:write_once(path,dict(quotes=out))
     return len(out)
 if __name__=='__main__':
-    now=datetime.now(TZ);anchor=now.replace(minute=0,second=0,microsecond=0);d=now.date().isoformat()
+    now=datetime.now(TZ);anchor=now.replace(minute=0,second=0,microsecond=0)
     if now.hour not in (9,21) or (now-anchor).total_seconds()>30:sys.exit('不在开盘取证窗口；未写入任何填补数据')
-    td=session_next(d) if now.hour==21 else d
+    td=session_day(anchor)
     if not td:sys.exit('交易日待核')
     with ThreadPoolExecutor(4) as ex:
         for r,n in zip(ASSETS,ex.map(lambda r:capture(r,anchor,td),ASSETS)):print(r,n)

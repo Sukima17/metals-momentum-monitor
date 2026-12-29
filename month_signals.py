@@ -1,18 +1,18 @@
 """Build signal K lines without future back-adjustment. Raw legs alone set cash risk."""
 import json
 from collections import defaultdict
-from datetime import date,timedelta
-from allocation_clock import session_next
+from datetime import datetime
+from domestic_sessions import session_day
 from close_packet import build
 from month_data import ASSETS,CFG,ROOT,cleanbar
 import momentum_monitor as m
 from research_backtest import compare_strategies
 
-def trading_day(stamp):
-    day=stamp[:10];hh=int(stamp[11:13])
-    if hh>=20:return session_next(day)
-    if hh<4:return session_next((date.fromisoformat(day)-timedelta(days=1)).isoformat())
-    return day
+def trading_day(stamp, symbol=None):
+    root = symbol.rstrip('0123456789') if symbol is not None else None
+    return session_day(datetime.fromisoformat(stamp), root)
+
+
 class Source:
     def __init__(self,vintage):
         self.daily={};self.hour={};self.hourdays=defaultdict(dict)
@@ -26,7 +26,8 @@ class Source:
                     self.hour[s]=bars
                     grouped=defaultdict(list)
                     for b in bars:
-                        if cleanbar(b):grouped[trading_day(b['datetime'])].append(b)
+                        if cleanbar(b) and (day := trading_day(b['datetime'], s)):
+                            grouped[day].append(b)
                     self.hourdays[s]=grouped
 def scaled(b,k):
     return {**b,**{f:b[f]*k for f in ('open','high','low','close')}}
@@ -43,7 +44,7 @@ class Series:
             # No earlier mapping, signal, position or fill is created by this seed.
             warm=[b for b in src.daily.get(symbol,[]) if b['datetime'][:10]<day and cleanbar(b)][-450:]
             self.raw=warm[:];self.adj=[scaled(b,k) for b in warm]
-            hs=[b for b in src.hour.get(symbol,[]) if (trading_day(b['datetime']) or '9999')<day and cleanbar(b)][-180:]
+            hs=[b for b in src.hour.get(symbol,[]) if (trading_day(b['datetime'], symbol) or '9999')<day and cleanbar(b)][-180:]
             self.hr=hs[:];self.ha=[scaled(b,k) for b in hs]
         self.raw.append(bar);self.adj.append(scaled(bar,k))
         hours=src.hourdays[symbol].get(day,[])

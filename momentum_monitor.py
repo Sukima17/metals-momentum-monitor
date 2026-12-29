@@ -34,6 +34,7 @@ from zoneinfo import ZoneInfo
 from allocation_clock import session_next, exact_bar, book_lock, freeze_timely, close_available
 from close_packet import build as build_close_packet, for_freeze, close_direction
 from market_universe import fetch_market_breadth
+from domestic_sessions import is_trading_day, night_day, session_day
 from research_backtest import compare_strategies
 from move_watch import inspect as inspect_move, forming_move
 
@@ -1028,7 +1029,7 @@ def prepare_bars(
 
 
 def _next_weekday(value: datetime) -> str:
-    """Infer the trading date for a domestic-futures night-session bar."""
+    """Legacy weekday fallback for non-domestic CSV data only."""
     candidate = value.date() + timedelta(days=1)
     while candidate.weekday() >= 5:
         candidate += timedelta(days=1)
@@ -1055,12 +1056,15 @@ def build_live_daily_bar(
     confirmed_date = completed_daily[-1]["datetime"][:10]
     cutoff = local_now.replace(tzinfo=None)
 
+    domestic = asset.get("exchange") != "LME"
+    root = asset.get("symbol", "").removesuffix("0") or None
     # Some providers publish a forming daily bar. Prefer it when present, while
     # retaining an explicit provisional/confirmed state.
     raw_candidates = [
         row for row in raw_daily
         if row.get("datetime", "")[:10] > confirmed_date
         and datetime.fromisoformat(row["datetime"]).replace(tzinfo=None) <= cutoff
+        and (not domestic or is_trading_day(datetime.fromisoformat(row["datetime"]).date()))
     ]
     if raw_candidates:
         bar = dict(sorted(raw_candidates, key=lambda row: row["datetime"])[-1])
@@ -1077,15 +1081,18 @@ def build_live_daily_bar(
             "provisional": True,
         }
 
-    # Sina's daily endpoint normally publishes only completed sessions. Map
-    # evening bars to the next weekday so Friday night and Monday day session
-    # are aggregated into one trading-day bar.
+    # Both sides of midnight belong to the session that opened at 21:00.
     grouped: dict[str, list[dict[str, Any]]] = {}
     for row in five_minute:
         stamp = datetime.fromisoformat(row["datetime"])
         if stamp > cutoff:
             continue
-        trading_date = _next_weekday(stamp) if stamp.time() >= dt_time(20, 0) else stamp.date().isoformat()
+        if domestic:
+            trading_date = session_day(stamp, root)
+            if not trading_date:
+                continue
+        else:
+            trading_date = _next_weekday(stamp) if stamp.time() >= dt_time(20, 0) else stamp.date().isoformat()
         if trading_date > confirmed_date:
             grouped.setdefault(trading_date, []).append(row)
     if not grouped:
@@ -3615,17 +3622,20 @@ def scan_once() -> dict[str, Any]:
 
 
 def in_research_session(now: datetime | None = None) -> bool:
-    now = now or datetime.now()
-    if now.weekday() >= 5:
-        return False
-    current = now.time()
-    windows = (
-        (dt_time(8, 55), dt_time(11, 35)),
-        (dt_time(13, 25), dt_time(15, 5)),
-        (dt_time(20, 55), dt_time(23, 59, 59)),
-        (dt_time(0, 0), dt_time(2, 35)),
+    tz = ZoneInfo("Asia/Shanghai")
+    now = now or datetime.now(tz)
+    if now.tzinfo is not None:
+        now = now.astimezone(tz)
+    current, day = now.time(), now.date()
+    # Preserve the local monitor's five-minute lead and lag around sessions.
+    if current >= dt_time(20, 55):
+        return night_day(day) is not None
+    if current <= dt_time(2, 35):
+        return night_day(day - timedelta(days=1)) is not None
+    return is_trading_day(day) and (
+        dt_time(8, 55) <= current <= dt_time(11, 35)
+        or dt_time(13, 25) <= current <= dt_time(15, 5)
     )
-    return any(start <= current <= end for start, end in windows)
 
 
 class MonitorHandler(SimpleHTTPRequestHandler):
@@ -3700,7 +3710,7 @@ def scheduler_loop(interval: int) -> None:
                 print(f"[{now.isoformat(timespec='seconds')}] breadth refresh complete")
             except Exception:
                 traceback.print_exc()
-        if now.weekday() < 5 and dt_time(15, 20) <= now.time() <= dt_time(15, 35) and last_daily_date != now.date().isoformat():
+        if is_trading_day(now.date()) and dt_time(15, 20) <= now.time() <= dt_time(15, 35) and last_daily_date != now.date().isoformat():
             try:
                 scan_once()
                 last_daily_date = now.date().isoformat()

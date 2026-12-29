@@ -4,6 +4,7 @@ from datetime import datetime,timedelta
 from zoneinfo import ZoneInfo
 from month_data import cleanbar
 from allocation_clock import session_next
+from domestic_sessions import session_day
 from month_route import has_open,eligible
 
 def book(seed):
@@ -34,9 +35,9 @@ def opening(contract,delta,chain,quotes,strict,day):
             if received.tzinfo is None or not 0<=(received-stamp).total_seconds()<=30:return None
             local=stamp.astimezone(ZoneInfo('Asia/Shanghai'))
             # Accept documented opening-session prints only; Friday night belongs to Monday.
-            sd=local.date().isoformat()
-            if not (local.minute==0 and local.second<=5 and
-                    ((local.hour==9 and sd==day) or (local.hour==21 and session_next(sd)==day))):return None
+            root=contract.rstrip('0123456789')
+            if not (local.hour in (9,21) and local.minute==0 and local.second<=5 and
+                    day and session_day(local,root)==day):return None
         except (KeyError,ValueError,TypeError):return None
         k='ask' if delta>0 else 'bid'
         ref=q.get(k);size=q.get(k+'_qty')
