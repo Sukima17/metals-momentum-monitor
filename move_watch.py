@@ -3,6 +3,9 @@ from datetime import datetime, timedelta
 import math
 from statistics import fmean, pstdev
 
+from allocation_clock import session_next
+from domestic_sessions import DAY_ONLY, NIGHT_MINUTES, night_day
+
 
 def valid(b):
     try:
@@ -33,17 +36,16 @@ def squeeze(bars):
 
 
 def expected_ends(prev, today, family):
-    """Five-minute bar END stamps. Nonstandard/holiday nights are not certified."""
+    """Five-minute END stamps for adjacent, calendar-verified trading dates."""
+    if not today or session_next(prev) != today: return set()
     d=datetime.fromisoformat(today); p=datetime.fromisoformat(prev)
-    if (d-p).days not in (1,3): return set()
     def at(day,h,m):return day.replace(hour=h,minute=m,second=0)
     spans=[(at(d,9,0),at(d,10,15)),(at(d,10,30),at(d,11,30)),(at(d,13,30),at(d,15,0))]
-    if family not in ("LC","SF","SM","PT","PD"):
-        if family in ("AG","AU"): end=at(p+timedelta(days=1),2,30)
-        elif family in ("CU","AL","AO","ZN","PB","NI","SN","SS"):end=at(p+timedelta(days=1),1,0)
-        elif family in ("I","J","JM","RB","HC"):end=at(p,23,0)
-        else:return set()
-        spans.append((at(p,21,0),end))
+    if family not in DAY_ONLY:
+        if family not in NIGHT_MINUTES: return set()
+        if night_day(p.date()) == today:
+            start = at(p,21,0)
+            spans.append((start, start + timedelta(minutes=NIGHT_MINUTES[family])))
     return { (start+timedelta(minutes=i)).isoformat(sep=" ") for start,end in spans
              for i in range(5,int((end-start).total_seconds()/60)+1,5)}
 
