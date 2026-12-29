@@ -1,30 +1,26 @@
 {
-  "day": "2026-12-28",
-  "stamp": "2026-12-28T15:05:00+08:00",
-  "previous": "2026-12-25",
-  "previous_state_sha": "90021912e5bf3234fba88062b25b0e8719a1887ce63b13891eae37d2b37bcb81",
-  "state_sha": "525c66beaaa553043d05038b7b186a8448c2ec44ef728dea9a99b72215102060",
-  "history_sha": "98c834a95ba6e91930d56cac3c5ff4b35735b07a205773a97904a135c05b9456",
-  "paper_sha": "1395f4be2799f38766554a274d79d522bb0122b929707b26567e126c8623f662",
-  "inputs_sha": "9cc7c08b69d7c4d2378fa07653d7fb2e67c41ce2fb41af5ca7341bd9171222a7",
+  "day": "2026-12-29",
+  "stamp": "2026-12-29T15:05:00+08:00",
+  "previous": "2026-12-28",
+  "previous_state_sha": "525c66beaaa553043d05038b7b186a8448c2ec44ef728dea9a99b72215102060",
+  "state_sha": "76280b42eef1b1f0b12b9208e11da320d273ae2fd49d70fe81985b6675b01872",
+  "history_sha": "da3782baace07e7066e5c8e22dae4fbefde4a2277f443ac3af65e1d15d5e9772",
+  "paper_sha": "3e53b4a23e0576d7f8729a8beaadb947f672cdeb10d56d1df0918ab50f4589fb",
+  "inputs_sha": "83849fa0862a33eefbf870c45541599bfdad2a9d5a7af185881f6769f5848ed7",
   "frozen_portfolio": 13,
-  "portfolio_fills": 9,
+  "portfolio_fills": 8,
   "recovered": false,
   "note": "盯市已核齐，下一时段仅执行按时封存的目标",
   "stage": "frozen",
-  "frozen_at": "2026-12-28T16:55:03+08:00",
-  "recorded_at": "2026-12-28T16:55:03+08:00",
-  "valuation_sha": "cf17bbb2de1b3ecd8f488bcc8a6c5b902f15dfbfeddd5e0b1ae250d4c4ed534e",
-  "prices_observed_at": "2026-12-28T16:54:16+08:00",
-  "mark_state_sha": "62e4044c6ef79c2b522ef23cb0b9c5051dafa2242a191def0c499f3734c7b557",
+  "frozen_at": "2026-12-29T16:56:26+08:00",
+  "recorded_at": "2026-12-29T16:56:25+08:00",
+  "valuation_sha": "290c3c509dd8d92d14e18949b5b71e908ba0d77c2e51761c0ea8b31957c90f7e",
+  "prices_observed_at": "2026-12-29T16:55:39+08:00",
+  "mark_state_sha": "bbb82006a22edd9b9c3c512ff7ff264379b496cafea1405f2c88c9b9421b9fff",
   "close_differences": {
-    "J0": {
-      "daily_close": 1988.5,
-      "last_5m_close": 1990.0
-    },
-    "SF0": {
-      "daily_close": 5878.0,
-      "last_5m_close": 5876.0
+    "PD0": {
+      "daily_close": 227.6,
+      "last_5m_close": 227.9
     }
   }
 }
