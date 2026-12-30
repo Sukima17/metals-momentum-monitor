@@ -1,26 +1,34 @@
 {
-  "day": "2026-12-29",
-  "stamp": "2026-12-29T15:05:00+08:00",
-  "previous": "2026-12-28",
-  "previous_state_sha": "525c66beaaa553043d05038b7b186a8448c2ec44ef728dea9a99b72215102060",
-  "state_sha": "76280b42eef1b1f0b12b9208e11da320d273ae2fd49d70fe81985b6675b01872",
-  "history_sha": "da3782baace07e7066e5c8e22dae4fbefde4a2277f443ac3af65e1d15d5e9772",
-  "paper_sha": "3e53b4a23e0576d7f8729a8beaadb947f672cdeb10d56d1df0918ab50f4589fb",
-  "inputs_sha": "83849fa0862a33eefbf870c45541599bfdad2a9d5a7af185881f6769f5848ed7",
+  "day": "2026-12-30",
+  "stamp": "2026-12-30T15:05:00+08:00",
+  "previous": "2026-12-29",
+  "previous_state_sha": "76280b42eef1b1f0b12b9208e11da320d273ae2fd49d70fe81985b6675b01872",
+  "state_sha": "a8aff4705049507ca7383845f9174a53f1eba588c23cd03318d9fa5d72059859",
+  "history_sha": "af596b60c27e9a08ac51a20d7fc1b2fca1a1feb75325d4ccb7405285ddda7dd2",
+  "paper_sha": "97687ff1613b103ca49d11aef1e3d32ffc746d1507901bb1ae9d5bd4219828fa",
+  "inputs_sha": "d2dcc487fabd2c6f63dea894b52478b667c5c9f5dfb0cb8015bdd0b81c2e3acb",
   "frozen_portfolio": 13,
   "portfolio_fills": 8,
   "recovered": false,
   "note": "盯市已核齐，下一时段仅执行按时封存的目标",
   "stage": "frozen",
-  "frozen_at": "2026-12-29T16:56:26+08:00",
-  "recorded_at": "2026-12-29T16:56:25+08:00",
-  "valuation_sha": "290c3c509dd8d92d14e18949b5b71e908ba0d77c2e51761c0ea8b31957c90f7e",
-  "prices_observed_at": "2026-12-29T16:55:39+08:00",
-  "mark_state_sha": "bbb82006a22edd9b9c3c512ff7ff264379b496cafea1405f2c88c9b9421b9fff",
+  "frozen_at": "2026-12-30T17:07:35+08:00",
+  "recorded_at": "2026-12-30T17:07:34+08:00",
+  "valuation_sha": "a92b97f17ce3804e14ae0ed7bb48313bea6755f06bdd60f161cab273f51db98a",
+  "prices_observed_at": "2026-12-30T17:06:10+08:00",
+  "mark_state_sha": "2db2075f4dfaeb02b9c5fe28c81ac64291eabf498903ddeb0565c275630ae039",
   "close_differences": {
-    "PD0": {
-      "daily_close": 227.6,
-      "last_5m_close": 227.9
+    "LC0": {
+      "daily_close": 85580.0,
+      "last_5m_close": 85600.0
+    },
+    "JM0": {
+      "daily_close": 1377.0,
+      "last_5m_close": 1376.5
+    },
+    "SM0": {
+      "daily_close": 5932.0,
+      "last_5m_close": 5934.0
     }
   }
 }
