@@ -1,34 +1,30 @@
 {
-  "day": "2026-12-30",
-  "stamp": "2026-12-30T15:05:00+08:00",
-  "previous": "2026-12-29",
-  "previous_state_sha": "76280b42eef1b1f0b12b9208e11da320d273ae2fd49d70fe81985b6675b01872",
-  "state_sha": "a8aff4705049507ca7383845f9174a53f1eba588c23cd03318d9fa5d72059859",
-  "history_sha": "af596b60c27e9a08ac51a20d7fc1b2fca1a1feb75325d4ccb7405285ddda7dd2",
-  "paper_sha": "97687ff1613b103ca49d11aef1e3d32ffc746d1507901bb1ae9d5bd4219828fa",
-  "inputs_sha": "d2dcc487fabd2c6f63dea894b52478b667c5c9f5dfb0cb8015bdd0b81c2e3acb",
+  "day": "2026-12-31",
+  "stamp": "2026-12-31T15:05:00+08:00",
+  "previous": "2026-12-30",
+  "previous_state_sha": "a8aff4705049507ca7383845f9174a53f1eba588c23cd03318d9fa5d72059859",
+  "state_sha": "ff1c9038ab9ffb978a7243f585ed966a6b0abec9f0d74757b7ea468516ff3e99",
+  "history_sha": "b2cf72c66e46237af8213bdae3f0e2bf48dbb53c604019726e5c816ee9edf751",
+  "paper_sha": "7cd8dbaf4c73ef45399bc0385e897d6f9054709e1bea6e48b53415af10810496",
+  "inputs_sha": "4630e556d592b5deedaa929b9b0ec8484e0e982842ccabc64ddba9084b6aeac9",
   "frozen_portfolio": 13,
-  "portfolio_fills": 8,
+  "portfolio_fills": 7,
   "recovered": false,
   "note": "盯市已核齐，下一时段仅执行按时封存的目标",
   "stage": "frozen",
-  "frozen_at": "2026-12-30T17:07:35+08:00",
-  "recorded_at": "2026-12-30T17:07:34+08:00",
-  "valuation_sha": "a92b97f17ce3804e14ae0ed7bb48313bea6755f06bdd60f161cab273f51db98a",
-  "prices_observed_at": "2026-12-30T17:06:10+08:00",
-  "mark_state_sha": "2db2075f4dfaeb02b9c5fe28c81ac64291eabf498903ddeb0565c275630ae039",
+  "frozen_at": "2026-12-31T17:01:02+08:00",
+  "recorded_at": "2026-12-31T17:01:01+08:00",
+  "valuation_sha": "c2bc06bc4b2a3ab999cd5ece4c448a0a442c0ce9b14c4411ac8e82abfae6e085",
+  "prices_observed_at": "2026-12-31T16:59:59+08:00",
+  "mark_state_sha": "316a4a7107555608ccaa96b392d5efdbaf4db7b1b6795b84f14821ec1f9fd932",
   "close_differences": {
-    "LC0": {
-      "daily_close": 85580.0,
-      "last_5m_close": 85600.0
+    "I0": {
+      "daily_close": 606.5,
+      "last_5m_close": 606.0
     },
-    "JM0": {
-      "daily_close": 1377.0,
-      "last_5m_close": 1376.5
-    },
-    "SM0": {
-      "daily_close": 5932.0,
-      "last_5m_close": 5934.0
+    "SF0": {
+      "daily_close": 5866.0,
+      "last_5m_close": 5870.0
     }
   }
 }
